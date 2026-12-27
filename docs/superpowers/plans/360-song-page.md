@@ -1,11 +1,23 @@
-# The music page
-<!-- dangle: depends=350 -->
+# The song page: see and hear a song
+<!-- dangle: depends=343,069 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
-A MIDI file opens as a page that shows and plays its notes and lets people choose what each track plays. It carries out "Music" in `docs/design/sound-and-tables.md`. Picture: `ui-mockup.html#midi`.
+A song opens as a page to see its notes and parts, hear it, and choose what plays them. Both kinds of file open here: `.song.yaml` (`docs/design/music.md`) and `.mid`. There is one page for music, not two. 362 adds changing the notes of song files.
+
+**This plan runs before the sound page (320).** What it needs of 320 it makes itself, as 320 describes it, and 320 will use it: `tuning.rs` with undo for the file beside a sound, `try_out`, `retune` and `at` of the speaker, and the top row of the page as a component. If 320 is there already, use its code.
+
+## For a song file
+
+- **Parts** along the top of the grid, under the bar numbers: each a block with its name, as wide as its bars. A press goes there. Double click plays that part round and round.
+- **Rows** under the notes, 24 points each: the patterns of each part as blocks in the colour of their instrument, with name and what was added ("tune +12"). A pattern that begins again shows a thin line at each beginning. At most 6 rows are seen at once, then it scrolls.
+- Marks show as a small flag over their bars, with the words when pointed at; locked places have a small lock and a fine hatching.
+- The instruments of the file are the tracks below. Volume, "Plays as" and Silent are written into the song file with the commands of 342, for a `.mid` into the file beside it.
+- Mistakes of 341 stand in one line at the bottom, "tune, bar 2 is 1/8 too long", with Open, which shows the text at that line.
+- The tab's menu has **Show as text**, and for a `.mid` **Make a song of it** (342), which opens the new file.
+- A file changed from outside, such as by an agent, is shown and heard within a second, at the same place.
 
 Files: `crates/strobe-core/src/tuning.rs`; `ext/strobe-native/src/lib.rs`, new `src/notes.rs`; `src/studio.ts`, new `src/music.tsx`, `src/sound.tsx` (shared top row), `src/panes.tsx`, `docs/design/window.md`, new `Music.test.tsx`.
 
@@ -30,7 +42,7 @@ Playing: `try_out` of 320 with the song's `Take`. A changed track makes a new `T
 - Pointing at a note shows "E4, strength 90, bar 3" at the bottom right.
 - For drums the rows have names ("Bass drum", "Snare", "Closed hi-hat") in place of keys, only those that are used.
 
-Notes cannot be changed here. Pressing one plays it. No words about what is missing.
+Pressing a note plays it; changing notes is 362. No words about what is missing.
 
 ## The right panel
 
@@ -42,13 +54,14 @@ When the instruments are not installed the groups are grey, with the line: "The 
 
 **In a game:** "Adds nothing: waves only." or "Adds 3.8 MB for Piano."
 
-## Where the note editor goes (800s)
+## For 362
 
-Write this as a comment at the top of `music.tsx`: `fn note_at(x, y) -> Hit` in `notes.rs` already answers which note, and which part of it (body, end, strength), is under a point; this page uses it to show and play a note. The editor adds a `Tool`, commands with undo on `Song`, and writing the `.mid`. Nothing on this page has to move for it.
+`fn note_at(x, y) -> Hit` in `notes.rs` answers which note, and which part of it (body, end, strength), is under a point, and for a song file also its pattern and bar. This page uses it to show and play a note; 362 uses it to change one.
 
 ## Tests
 
 - `tuning.rs`: commands and undo for tracks. The `.mid` has the same bytes after all of them.
+- A song file with two parts, a mark, a lock and a mistake in one bar: a picture; press the second part and hear from there (the playhead); Silent is written into the file and its comments stay; the file changed from outside; a `.mid` made into a song.
 - `note_at` at the body, the end, the strength line, between two notes, and where notes of two tracks lie on each other (the front one wins).
 - 100,000 notes: one picture under 8 ms in a release build. Print it.
 - Window (`Music.test.tsx`): a small song written by the test (melody, bass, drums, 8 bars); open, picture; bring the bass to the front, picture; choose Triangle; Silent; undo; Play and see the playhead move; without instruments, see the line (`STROBE_INSTRUMENTS=/nowhere`).
@@ -56,7 +69,7 @@ Write this as a comment at the top of `music.tsx`: `fn note_at(x, y) -> Hit` in 
 
 ## Left out
 
-Changing, adding or writing notes (800s), a keyboard one can play, showing the score, recording from a MIDI keyboard.
+Changing notes and parts (362), a keyboard one can play, showing the score, recording from a MIDI keyboard.
 
 ## When you are done
 

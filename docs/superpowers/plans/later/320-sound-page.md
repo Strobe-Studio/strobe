@@ -3,6 +3,8 @@
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
+> 360 (the song page) runs before this and may have made `tuning.rs`, `try_out`, `retune`, `at` and the page's top row already. Use them and add what is missing.
+
 ## Goal
 
 A sound opens as a page to hear it, trim it and set how it plays, without changing the file. It carries out "The sound view" in `docs/design/sound-and-tables.md`. Picture: `ui-mockup.html#sound`.

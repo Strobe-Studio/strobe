@@ -5,6 +5,8 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Also read `docs/design/publish.md` and plans 340, 350, 410, 450 and 480 (perhaps in `done/`).
 
+> **Song files came first.** 341 (`.song.yaml`, `docs/design/music.md`) and 343 (`singer.rs`, going from part to part) have landed before this. So wherever `.mid` stands below, song files are meant as well. `singer.rs` is there: check it against the section below, and add only what is missing. New for the browser: the engine gets `singer_go(n, section, at, then)`, `singer_level(n, track, to, over)` and `singer_place(n)`, and going "now" or on the "beat" stops the nodes that wait and sings anew from there, with a fade of 10 ms. The pack holds the worked out `Song` (410), so no YAML reader comes into the web player; test it with `cargo tree`.
+
 ## Goal
 
 A web game with `.mid` music starts it at once, repeats it without a gap and uses little memory. The instruments its songs need travel in the game, with their notice. The player code is our own `song.rs`, `waves.rs` and `sampled.rs`; no browser plays MIDI by itself.

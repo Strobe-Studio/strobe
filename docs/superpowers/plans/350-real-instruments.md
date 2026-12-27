@@ -26,6 +26,8 @@ It is found at `STROBE_INSTRUMENTS` (a file), else at that place, else beside th
 
 `plays` takes a name for each of the 128 General MIDI instruments, short and in lower case with dashes: `piano bright-piano … bass-acoustic bass-finger bass-pick … violin … flute … drums`. Write the table in `bank.rs` once, with the program number, the label for people ("Finger bass") and the group ("Basses") for the menu. `drums` is bank 128, program 0; other kits are `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush`, if the font has them: check by reading its list of presets, and drop what is not there.
 
+Song files (341) use the same names in `plays`. Keep the table where both can read it.
+
 Without `plays`, a track now gets the instrument its program asks for, when the instruments are there.
 
 **Whoever has no instruments hears waves. A finished game must not depend on that:** exporting a song that needs them without having them is an error with the message above.

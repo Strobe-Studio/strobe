@@ -1,16 +1,6 @@
 # Directed animation and larger games
 
-What steps 800 to 890 and 970 to 990 build. Maps, 910 to 950, are in `maps.md` and come much earlier. Several of these need an experiment first; each plan says which one at its top. If the experiment fails, the part made by hand still stands.
-
-## Music: the note editor
-
-A `.mid` opens as a grid of notes: time across, pitch up, one color for the track in front and a dim one for the others. Picture: `ui-mockup.html#midi`.
-
-- Click to add, drag to move, drag the end to make longer, Delete to remove. The strength of each note is a line at the bottom that can be dragged. Notes land on a grid from 1/4 to 1/32, or freely with Alt.
-- Tempo, bar length, and for each track a name, a volume and what it plays as. How music sounds and where that is kept is settled in `sound-and-tables.md` (`music/<name>.mid.json`); the editor only adds changing the notes.
-- The file stays an ordinary MIDI file. What Strobe does not show, it keeps.
-
-It is meant for sketches: "a melody like this". Mixing, effects and recording belong to a music program.
+What steps 820 to 890 and 970 to 990 build. Making music is in `music.md`. Maps, 910 to 950, are in `maps.md` and come much earlier. Several of these need an experiment first; each plan says which one at its top. If the experiment fails, the part made by hand still stands.
 
 ## Lip sync
 

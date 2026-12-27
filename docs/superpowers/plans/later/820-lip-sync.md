@@ -1,6 +1,6 @@
 # Lip sync that can be corrected
 
-<!-- dangle: depends=800 -->
+<!-- dangle: depends=362 -->
 
 > **Find out first:** run Rhubarb Lip Sync (MIT, a program of its own) on three recordings: clear English, mumbled English, another language with its `phonetic` mode. Render a mouth over each and watch it. Write down which are good enough to start from. If none is, build everything here but the call to it: setting mouths by hand from the wave is worth having alone.
 

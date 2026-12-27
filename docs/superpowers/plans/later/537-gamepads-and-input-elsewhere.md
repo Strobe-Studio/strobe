@@ -24,7 +24,7 @@ In TypeScript `KeyName` and the names of buttons are unions. Keys that `World` u
 
 - Browser, by the same numbers as `Voice`: `AudioBufferSourceNode` with `playbackRate`, `GainNode`, `StereoPannerNode`. Music longer than 20 seconds: decode ahead is fine; let the last piece go. Before the first tap: a loop is remembered and starts when sound is unlocked, a short one is dropped.
 - Programs: the speaker's `start_one`, `change` and `end` of 536.
-- `.mid` files play like the others. In programs and in the Play tab a song is worked out when its scene opens, for every name written as plain text in the code. In browsers 355's `Song` plays it a little at a time; if 355 has not landed, 450's message appears and the rest plays.
+- Songs (`.mid`, and `.song.yaml` with the parts of 343) play like the others. In programs and in the Play tab a song is worked out when its scene opens, for every name written as plain text in the code. In browsers 355's `Song` plays it a little at a time; if 355 has not landed, 450's message appears and the rest plays.
 - `strobe check` finds names written as plain text in `sound("…")` and `music("…")`; in `project.d.ts` they are the union `SoundName`.
 
 ## Tests

@@ -60,7 +60,7 @@ music/theme.mid.json
 - `plays` may also name a SoundFont of the project, `"plays":"music/my-piano.sf2"`, with `"program":0` for the instrument in it.
 - Looked at and not chosen: GeneralUser GS (32 MB; its author says the source of some samples is not certain), MuseScore General (MIT, but 206 MB unpacked), `oxisynth` (LGPL), the `rustysynth-ext` fork (few users).
 
-**The note editor** is a later step (`directed-animation.md`, 800 to 890). The music view already draws the notes, tracks, bars and note strength from `strobe_core::music::Song`, reads them with `midly`, and has one function that turns a point into a note. The editor adds commands with undo to `Song` and writes the file back; the view and the playing stay as they are.
+**Songs made in Strobe are text files,** `music/theme.song.yaml`: patterns, put together into parts, that people change on a page and agents as text (`music.md`, plans 341 to 364). They play through the same `Song`, waves and instruments as described here. A `.mid` is played and looked at but not changed; it can be made into a song file.
 
 ## Tables
 
@@ -97,4 +97,4 @@ Beach ball,ball,4,1.6,15,=[@weight]*[@bounce]+LEVEL*2
 
 ## Left out for now
 
-The note editor, effects such as echo, sounds inside clips (they come with game logic), pitch without changing the length, cell colours and formats, sorting and filters, Excel files.
+Effects such as echo, sounds inside clips (they come with game logic), pitch without changing the length, cell colours and formats, sorting and filters, Excel files.

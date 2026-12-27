@@ -6,10 +6,12 @@ Every setting lies in a short YAML file that people and agents can edit. The Pre
 
 | Kept as | What |
 |---|---|
-| YAML | settings: yours and the project's |
-| JSON | scenes, clips, boards, maps, play scripts, what lies beside a sound: your work, written by the editor |
+| YAML | settings: yours and the project's. Songs (`music.md`), and **every new kind of file that people or agents write by hand** |
+| JSON | scenes, clips, boards, maps, play scripts, what lies beside a sound: written by the editor or by plans that came before this rule |
 | CSV | tables |
 | Markdown | documents |
+
+**Why not YAML for scenes as well:** measured on the example scene it takes 11 % more tokens than the compact JSON we write, not fewer, since a drawing is mostly short names and rows of numbers. The window also writes and reads them all the time.
 
 A published game holds no YAML. `strobe-player`, `-gpu`, `-sound`, `-game`, `-map` and `-table` never read these files: what a game needs of `strobe.yaml` is packed as before (410).
 

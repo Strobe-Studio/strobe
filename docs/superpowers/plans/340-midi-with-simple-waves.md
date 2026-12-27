@@ -1,11 +1,13 @@
 # MIDI files play, with simple waves
-<!-- dangle: depends=330 -->
+<!-- dangle: depends=591 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
 A `.mid` in `music/` plays wherever a sound does, with waves made by our own code, so it costs a finished game nothing. It carries out "Music" in `docs/design/sound-and-tables.md`, without the real instruments (350) and the page (360).
+
+This is also the player for songs written as text (341, `docs/design/music.md`): they become the same `Song`. Nothing here may assume that a song came from a MIDI file. It really needs only 300; 591 is there for the order.
 
 Files: `crates/strobe-sound/Cargo.toml`, new `src/song.rs`, new `src/waves.rs`, `src/take.rs`, `src/mix.rs`; `crates/strobe-core/src/project.rs`, `check.rs`; the template's `project-layout` skill.
 
@@ -54,7 +56,7 @@ impl Song { pub fn seconds(&self, tick: u32) -> f64; pub fn tick(&self, seconds:
 - A note on with strength 0 is a note off. A note that never ends goes on to the end of its track. The same key struck again ends the first one. Time counted in frames (SMPTE) is supported through one fixed tempo.
 - Broken files: read what can be read, and an error only when nothing is left: "theme.mid could not be read as MIDI."
 - Limits, so a strange file cannot hang the editor: 200,000 notes, 1 hour.
-- `Song` is plain data that can be changed and compared: **the note editor of the 800s edits this struct** and adds the writing. Say so in the file's first comment.
+- `Song` is plain data that can be compared. It is worked out from a file and never edited: people change song files (362), a `.mid` stays as it is. Say so in the file's first comment.
 
 ## waves.rs
 
@@ -94,7 +96,7 @@ In `project-layout`: `.mid` files are played directly; the file beside it says w
 
 ## Left out
 
-Real instruments (350), the page (360), changing notes (800s), echo, MIDI keyboards.
+Real instruments (350), the page (360), song files (341), changing notes (362), echo, MIDI keyboards.
 
 ## When you are done
 

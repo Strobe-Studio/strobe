@@ -129,6 +129,7 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`. `Math.random` is the same one inside a game.
 - `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
 - `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing.
+- `const music = sounds.music("theme")`, then `music.go("fight")` goes to another part of a song on the next bar (343).
 - `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.stop()`.
 - `game.time` (seconds played, only while it runs), `game.steps`, `game.scene` (its name), `game.say("text")` for the console.
 - `game.pause()`, `game.resume()`, `game.paused`. Paused, only an open menu (`"menu": true`) and what is in it moves, reacts and gets `update`. Another scene always starts running. No `Date` for game rules: the test below could not repeat it.

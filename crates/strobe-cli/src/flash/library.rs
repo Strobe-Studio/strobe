@@ -1,6 +1,8 @@
 //! What each symbol of a game is called and where it goes, the list of them all, and the notes.
 use super::*;
 use super::clips::{Book, Fit, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
+use super::older::Fla;
+use super::scripts::{FOLDER, Link, sheets};
 use strobe_core::project::file_name;
 
 /// How the names of Flash's own components begin.
@@ -30,23 +32,25 @@ impl Shelf {
 struct Name { name: String, from: &'static str, place: String }
 
 /// Brings in everything a game is made of: each symbol as a clip, also those that only code uses.
-pub fn game(file: &str, folder: &str, components: bool) -> Result<(), String> {
+/// `older` is the .fla it was made from, which has the scripts, and what the project is called after it.
+pub fn game(file: &str, folder: &str, components: bool, older: Option<(&str, &Fla)>) -> Result<(), String> {
     let buf = unpack(file)?;
     let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
     let mut notes = Notes::default();
     let book = Book::read(&movie.tags);
 
     let mut exported: BTreeMap<u16, String> = BTreeMap::new();
-    let links = movie.tags.iter().flat_map(|t| match t {
+    let title = older.map_or_else(|| title(file), |o| o.0.to_owned());
+    let links: Vec<(u16, String)> = movie.tags.iter().flat_map(|t| match t {
         Tag::ExportAssets(all) => all.iter().map(|e| (e.id, words(e.name))).collect(),
         Tag::SymbolClass(all) => all.iter().map(|e| (e.id, words(e.class_name))).collect(),
         _ => vec![],
-    });
+    }).filter(|(id, _)| book.sorts.contains_key(id)).collect();
     // Number 0 is the main timeline, and sounds and letters have names too.
-    for (id, name) in links.filter(|(id, _)| book.sorts.contains_key(id)) {
-        match exported.get(&id) {
-            Some(n) if *n != name => notes.add(NAMES, "A symbol has more than one exported name. The first one counts.", format!("{name}, which is also {n}")),
-            _ => { exported.insert(id, name); }
+    for (id, name) in &links {
+        match exported.get(id) {
+            Some(n) if n != name => notes.add(NAMES, "A symbol has more than one exported name. The first one counts.", format!("{name}, which is also {n}")),
+            _ => { exported.insert(*id, name.clone()); }
         }
     }
 
@@ -122,7 +126,7 @@ pub fn game(file: &str, folder: &str, components: bool) -> Result<(), String> {
     maker.fits.insert(0, Fit::stage(stage.map(|n| n.clamp(1.0, 8192.0))));
     for id in files.keys().filter(|id| maker.fits[id].size.iter().any(|n| *n >= 8192.0)) { notes.add(LEFT, "Larger than a clip can be, which is 8192. Its box holds only a part of it.", called(*id)); }
 
-    let mut scene = maker.scene(0, &title(file), &mut notes);
+    let mut scene = maker.scene(0, &title, &mut notes);
     scene.background = movie.header.background_color().map_or("#ffffff".into(), css);
     let mut made = vec![("scenes/main.scene.json".to_owned(), scene)];
     for (id, path) in &files { made.push((path.clone(), maker.scene(*id, names[id].place.rsplit('/').next().unwrap_or(""), &mut notes))); }
@@ -133,7 +137,12 @@ pub fn game(file: &str, folder: &str, components: bool) -> Result<(), String> {
     }
 
     let quote = |s: &str| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_owned() };
-    let (mut list, mut plain) = (String::from("symbol,name,from,kind,file,frames,labels,used\n"), BTreeMap::<Sort, usize>::new());
+    let sheets = older.map(|(_, fla)| {
+        let mut to: HashMap<String, Link> = HashMap::new();
+        for (id, name) in &links { if let Some(n) = names.get(id) { to.entry(name.clone()).or_insert(Link { id: *id, clip: n.place.clone() }); } }
+        sheets(fla, &to, &mut notes)
+    });
+    let (mut list, mut plain) = (format!("symbol,name,from,kind,file,frames,labels,used{}\n", if sheets.is_some() { ",script" } else { "" }), BTreeMap::<Sort, usize>::new());
     for (id, sort) in &here {
         let line = book.lines.get(id);
         let (name, from, path) = match names.get(id) {
@@ -150,7 +159,8 @@ pub fn game(file: &str, folder: &str, components: bool) -> Result<(), String> {
         };
         if book.pictured.contains(id) { notes.add(LEFT, "A drawing is filled with a picture. For now it is grey.", called(*id)); }
         let labels = line.map_or(String::new(), |l| l.labels.iter().map(|l| format!("{} {}", l.at, l.name)).collect::<Vec<_>>().join(", "));
-        let _ = writeln!(list, "{id},{},{from},{},{},{},{},{}", quote(&name), sort.word().to_lowercase(), quote(&path), line.map_or(1, |l| l.frames.len()), quote(&labels), used.get(&path).unwrap_or(&0));
+        let script = sheets.as_ref().map_or(String::new(), |s| format!(",{}", quote(&s.of.get(id).map_or(String::new(), |f| f.join("; ")))));
+        let _ = writeln!(list, "{id},{},{from},{},{},{},{},{}{script}", quote(&name), sort.word().to_lowercase(), quote(&path), line.map_or(1, |l| l.frames.len()), quote(&labels), used.get(&path).unwrap_or(&0));
     }
 
     let as3 = movie.header.is_action_script_3();
@@ -169,25 +179,35 @@ pub fn game(file: &str, folder: &str, components: bool) -> Result<(), String> {
     if parts > 0 { kinds.push(format!("Flash's own components: {parts} symbols left out")); }
     if !book.others.is_empty() { kinds.push(format!("Changing texts, pictures and videos: {} left out", book.others.len())); }
 
+    let mut about = String::from("This is material for making the game anew, not a copy that runs. `library.csv` lists every symbol with its number in the `.swf`, its file, and how many clips and scenes use it. One that nothing uses is placed by the old game's code.");
+    if let Some(s) = &sheets { let _ = write!(about, "\n\n{}", s.about()); }
     let project = fresh(folder)?;
-    let name: String = title(file).chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
-    project.add("strobe.json", &format!("{{\"strobe\": 1, \"name\": \"{name}\"}}\n"))?;
+    let name = begin(&project, &title)?;
     for a in book.movie.art.values() { for (file, text) in a.files.iter().zip(&a.text).filter(|(f, _)| used.contains_key(*f)) { project.add(file, text)?; } }
     for (path, s) in &made { project.add(path, &s.to_text())?; }
     project.add("references/flash/library.csv", &list)?;
-    project.add("references/flash/README.md", &report(&name, &first, &kinds, &notes))?;
+    project.add("references/flash/README.md", &report(&name, &first, &kinds, &notes, &about))?;
+    for (path, text) in sheets.iter().flat_map(|s| &s.files) { project.add(&format!("{FOLDER}/{path}"), text)?; }
 
     println!("{first}");
     for k in &kinds { println!("  {k}"); }
     println!("  Notes: {} kinds, in {folder}/references/flash/README.md", notes.0.len());
+    if let Some(s) = &sheets { println!("{}", s.says); }
     Ok(())
 }
 
+/// Writes the file that makes a folder a project. Gives the name it has in there.
+pub fn begin(project: &Project, title: &str) -> Result<String, String> {
+    let name: String = title.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
+    project.add("strobe.json", &format!("{{\"strobe\": 1, \"name\": \"{name}\"}}\n"))?;
+    Ok(name)
+}
+
 /// The notes as a document: each once, with how often and the first places.
-fn report(name: &str, first: &str, kinds: &[String], notes: &Notes) -> String {
+pub fn report(name: &str, first: &str, kinds: &[String], notes: &Notes, about: &str) -> String {
     let mut o = format!("# From {name}\n\n{first}.\n\n");
     for k in kinds { let _ = writeln!(o, "- {k}"); }
-    o += "\nThis is material for making the game anew, not a copy that runs. `library.csv` lists every symbol with its number in the `.swf`, its file, and how many clips and scenes use it. One that nothing uses is placed by the old game's code.\n";
+    let _ = write!(o, "{}{about}\n", if kinds.is_empty() { "" } else { "\n" });
     let mut group = "";
     for ((g, says), places) in &notes.0 {
         if *g != group { let _ = write!(o, "\n## {g}\n\n"); group = g; }

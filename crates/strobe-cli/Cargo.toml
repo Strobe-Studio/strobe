@@ -14,3 +14,4 @@ strobe-core = { path = "../strobe-core" }
 strobe-player = { path = "../strobe-player" }
 strobe-export = { path = "../strobe-export" }
 swf = "0.5"
+cfb = "0.17"

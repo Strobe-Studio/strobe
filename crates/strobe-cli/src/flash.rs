@@ -1,9 +1,13 @@
 //! Makes a Strobe project from a Flash animation (.swf): its drawings as SVG, its
 //! movement as drawn frames and in-betweens, its soundtrack, and its subtitles as a document.
 //! Or, for a game, every symbol as a clip of its own: that is in clips.rs and library.rs.
+//! An older .fla gives the scripts to it: older.rs and scripts.rs.
 mod clips;
 mod library;
+mod older;
+mod scripts;
 pub use library::game;
+pub use scripts::import_fla;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;

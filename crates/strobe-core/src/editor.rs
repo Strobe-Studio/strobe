@@ -3,8 +3,9 @@ use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use strobe_player::format::{color, every};
-use strobe_player::play::{self, Now, Open, Place};
-use strobe_player::{point, tween::shapes_at};
+use strobe_player::hit::{far, hits, off_line};
+use strobe_player::play::{Now, Place};
+use strobe_player::tween::shapes_at;
 use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape, Values};
 
 type P = [f32; 2];
@@ -113,13 +114,6 @@ fn turn(p: P, around: P, deg: f32) -> P {
     let d = [p[0] - around[0], p[1] - around[1]];
     [around[0] + d[0] * c - d[1] * s, around[1] + d[0] * s + d[1] * c]
 }
-fn far(a: P, b: P) -> f32 { ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt() }
-fn off_line(p: P, a: P, b: P) -> f32 {
-    let d = [b[0] - a[0], b[1] - a[1]];
-    let l = d[0] * d[0] + d[1] * d[1];
-    let t = if l > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l).clamp(0.0, 1.0) } else { 0.0 };
-    far(p, [a[0] + d[0] * t, a[1] + d[1] * t])
-}
 /// Drops the points a line does not need (Ramer-Douglas-Peucker).
 fn simplify(p: &[P], by: f32) -> Vec<P> {
     if p.len() < 3 { return p.to_vec() }
@@ -130,31 +124,6 @@ fn simplify(p: &[P], by: f32) -> Vec<P> {
     l.pop();
     l.extend(simplify(&p[i..], by));
     l
-}
-fn hits(s: &Shape, place: Place, p: P, slack: f32, art: &Library, around: &Values) -> bool {
-    if s.kind == Kind::Clip {
-        let Some(Open { size, values, shapes }) = play::open(s, art, place, around) else { return false };
-        let Some(back) = s.placing(size).inverse() else { return false };
-        let q = back.transform_point(point(p[0], p[1])).to_array();
-        let slack = slack * size[0] / s.w.max(1e-3);
-        return shapes.iter().rev().any(|(s, place)| hits(s, *place, q, slack, art, &values))
-    }
-    if s.kind == Kind::Art {
-        let Some(a) = s.src.as_ref().and_then(|n| art.art.get(n)) else { return false };
-        let a = match s.to.as_ref().and_then(|n| art.art.get(n)) { Some(b) => &a.mix(b, s.mix), None => &**a };
-        let Some(back) = s.placing(a.size).inverse() else { return false };
-        let q = back.transform_point(point(p[0], p[1]));
-        return a.hit([q.x, q.y], slack * a.size[0] / s.w.max(1e-3))
-    }
-    if s.kind == Kind::Pixels {
-        let (Some(a), Some(back)) = (s.src.as_ref().and_then(|n| art.pictures.get(n)), s.placing([1.0, 1.0]).inverse()) else { return false };
-        return a.hit(back.transform_point(point(p[0], p[1])).to_array())
-    }
-    let (o, closed) = s.outline();
-    if o.is_empty() { return false }
-    let edges = || (0..if closed { o.len() } else { o.len() - 1 }).map(|i| (o[i], o[(i + 1) % o.len()]));
-    let inside = s.fill.is_some() && edges().filter(|(a, b)| (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]).count() % 2 == 1;
-    inside || edges().any(|(a, b)| off_line(p, a, b) <= slack + if s.stroke.is_some() { s.width / 2.0 } else { 0.0 })
 }
 /// The places to grab a shape by, turned with it.
 fn handles(s: &Shape, unit: f32) -> Vec<(Handle, P)> {
@@ -602,7 +571,7 @@ impl Editor {
         let [sw, sh] = self.scene.size;
         let ink = |c: &str| color(c).unwrap_or([0.0, 0.0, 0.0, 1.0]);
         p.fill(&Shape::new("", Kind::Rect, 0.0, 0.0, sw, sh).path(), color(&self.scene.background).unwrap_or([1.0; 4]));
-        p.scene_at(&self.scene, playing.unwrap_or(self.now()), &self.art);
+        match playing { Some(now) => p.scene_at(&self.scene, now, &self.art), None => p.edited(&self.scene, self.now(), &self.art) }
         if let Some(d) = &self.draft { p.shape(d, &self.art); }
         // What is outside the frame shows faintly while editing, and not at all while playing.
         let (l, t) = (o[0] / k + 1.0, o[1] / k + 1.0);

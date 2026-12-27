@@ -1,6 +1,6 @@
 ---
 name: scenes
-description: Use when making or changing a Strobe scene (scenes/*.scene.json) or clip (library/*.clip.json) - layers, drawings on frames, tweens, timing, settings, captions and sound.
+description: Use when making or changing a Strobe scene (scenes/*.scene.json) or clip (library/*.clip.json) - layers, drawings on frames, tweens, timing, settings, buttons, actions, captions and sound.
 ---
 
 # Scenes
@@ -111,7 +111,7 @@ A clip is a drawing with its own size, layers and timeline, in `library/`. Scene
 
 - Leave `background` out, so the clip is see-through. Shapes may stick out of `size`; they are not cut off.
 - `labels` name frames, each name once. They work in scenes too.
-- A clip with a label `up` is a button: it plays only from `up` to the next label. It does not react yet.
+- A clip with a label `up` is a button: see Buttons and actions.
 
 A scene, or another clip, shows it with shapes of the kind `clip`:
 
@@ -196,6 +196,72 @@ A name starts with a letter and holds only letters, digits and `_`. Names that e
 | `set.<name>` | The same type | On an instance: passes the setting on to it. |
 
 **Other sizes:** an instance stretches the whole clip, corners and all. With `"resize": "pins"` on the clip it is laid out again: each shape directly on a layer keeps its distance to the edges in its `pin`: `left`, `right`, `top`, `bottom`. Both sides: it grows with the clip. One side: it keeps its size and moves with that edge. Neither: it keeps its size, and its middle stays at the same part of the clip.
+
+## Buttons and actions
+
+These work in the running game. In a video a button only shows `up`, and actions do nothing.
+
+A clip with a label `up` is a button. The game moves it between `up`, `over` (the mouse is on it), `down` (it is held) and `off` by itself, and plays the frames from that label to the next one. Leave out the states it does not need: without `off` it shows `up` at half strength. This is `library/Start.clip.json`:
+
+```json
+{
+"strobe": 1, "name": "Start", "size": [200, 60], "fps": 24, "length": 3,
+"labels": [{"at":1,"name":"up"},{"at":2,"name":"over"},{"at":3,"name":"down"}],
+"calls": [
+  {"at":3,"sound":"click"}],
+"layers": [
+{"id": "layer-1", "name": "Button", "keys": [
+  {"at": 1, "shapes": [{"id":"back","kind":"rect","x":0,"y":0,"w":200,"h":60,"fill":"#ffcf3f"}]},
+  {"at": 2, "shapes": [{"id":"back","kind":"rect","x":0,"y":0,"w":200,"h":60,"fill":"#ffe08a"}]},
+  {"at": 3, "shapes": [{"id":"back","kind":"rect","x":0,"y":3,"w":200,"h":57,"fill":"#e0a800"}]}]},
+{"id": "layer-2", "name": "hit", "keys": [
+  {"at": 1, "shapes": [{"id":"area","kind":"rect","x":-10,"y":-10,"w":220,"h":80,"fill":"#ff00ff"}]}]}
+]}
+```
+
+- **A layer named `hit`** sets where it can be pressed, and is never drawn. The outlines on it count, also without a fill. One drawing on frame 1 is enough for all states. Without this layer only what is painted can be pressed: give thin lettering and small buttons one.
+
+What one button does is on its instance:
+
+```
+{"id":"shape-9","kind":"clip","src":"library/Start.clip.json","name":"startButton","x":540,"y":600,"w":200,"h":60,"press":{"goto":"level-1"},"says":"Start the game"}
+```
+
+| Field of an instance | Meaning |
+|---|---|
+| `press` | One action, done when it is pressed: down and up on it. Works on any clip, also one without `up`. |
+| `says` | What a screen reader says for it. |
+| `off` | `true`: it is switched off and does not react. |
+
+An action is one of these. On `press` it works on the scene or clip that holds the button, on a frame on the timeline it is in:
+
+| Action | What it does |
+|---|---|
+| `{"stop":true}` | Stops the timeline. |
+| `{"play":"open"}` | Plays from that label to the next one, round and round. |
+| `{"goto":"level-1"}` | Opens that scene: its file's name without folder and ending. When the timeline has a label of that name, it goes there and stands still. |
+| `{"sound":"click"}` | Plays a sound from `audio/`, or else from `music/`: the file's name without folder and ending. Not heard yet. |
+| `{"link":"https://example.com"}` | Opens an address: `https://`, `http://` or `mailto:`. |
+| `{"call":"land"}` | Calls a method of the scene's or clip's own code. Only a name, never code: `land`, not `land()`. |
+
+**On frames:** `calls` in a scene or clip file, next to `labels`. Several on one frame run in their order. This door stays shut until something plays `open`, and stays open after that:
+
+```
+"labels": [{"at":1,"name":"shut"},{"at":2,"name":"open"}],
+"calls": [
+  {"at":1,"stop":true},
+  {"at":12,"sound":"creak"},
+  {"at":12,"stop":true}],
+```
+
+A call runs when the timeline comes to its frame, on frame 1 when the clip appears. Jumping over a frame does not run it. An instance with `"play":"hold"` runs none.
+
+**Menus:** `"menu": true` in a scene or clip file, next to `labels`. While such a clip can be seen, only what is in it reacts to the pointer, and nothing behind or beside it:
+
+```
+"strobe": 1, "name": "Pause", "size": [600, 400], "fps": 24, "length": 1,
+"menu": true,
+```
 
 There are no text shapes or cameras yet. Do not invent fields for them. Lettering is drawn as paths.
 

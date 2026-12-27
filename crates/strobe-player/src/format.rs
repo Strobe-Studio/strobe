@@ -2,8 +2,8 @@
 //! the first shape are at the back.
 use lyon::math::{Angle, Point, Transform, point, vector};
 use lyon::path::{Path, Winding, builder::BorderRadii, iterator::PathIterator};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 use crate::settings::{self, Setting, Type};
 
@@ -33,6 +33,12 @@ pub struct Scene {
     /// Names for frames.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<Label>,
+    /// While it can be seen, only what is in it reacts to the pointer.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub menu: bool,
+    /// What happens on frames without code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<FrameCall>,
     /// What each instance of this clip can fill in for itself, in the order people see them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<Setting>,
@@ -61,6 +67,82 @@ pub struct Caption { pub at: u32, pub text: String }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Label { pub at: u32, pub name: String }
+
+/// Something that happens without code. One field each.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    /// A method's name, never code.
+    Call(String),
+    /// A label of the same timeline, or a scene's name.
+    Goto(String),
+    Play(String), Stop(bool),
+    /// A file's name without folder and ending.
+    Sound(String),
+    Link(String) }
+
+/// An action on a frame. Several may be on one frame; they run in the order of the list.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FrameCall { pub at: u32, #[serde(flatten)] pub action: Action }
+
+impl Action {
+    fn read(fields: Map<String, Value>) -> Result<Action, String> {
+        const NONE: &str = "a call needs one of call, goto, play, stop, sound or link";
+        let mut found = None;
+        let mut strange = None;
+        for (name, v) in fields {
+            let text = |make: fn(String) -> Action| match &v { Value::String(s) => Ok(make(s.clone())), _ => Err(format!("\"{name}\" of a call takes text")) };
+            let action = match name.as_str() {
+                "call" => text(Action::Call)?,
+                "goto" => text(Action::Goto)?,
+                "play" => text(Action::Play)?,
+                "sound" => text(Action::Sound)?,
+                "link" => text(Action::Link)?,
+                "stop" => Action::Stop(v.as_bool().ok_or("\"stop\" of a call takes only true")?),
+                _ => { strange = Some(name); continue }
+            };
+            if found.replace(action).is_some() { return Err("a call has two of them: call, goto, play, stop, sound or link. Write a call for each".into()) }
+        }
+        match (found, strange) {
+            (Some(a), None) => Ok(a),
+            (Some(_), Some(s)) => Err(format!("a call has no \"{s}\"")),
+            (None, Some(s)) => Err(format!("{NONE}, not \"{s}\"")),
+            (None, None) => Err(NONE.into()),
+        }
+    }
+
+    /// What is wrong with it, given the labels of the timeline it is for.
+    fn check(&self, labels: &[Label]) -> Result<(), String> {
+        let bare = |what: &str, name: &str, whole: bool| if name.trim().is_empty() { Err(format!("\"{what}\" needs a name")) }
+            else if whole { Err(format!("\"{name}\" is a file. Write only its name, without folder and ending.")) } else { Ok(()) };
+        match self {
+            Action::Call(n) if settings::reachable(n) => Ok(()),
+            Action::Call(n) => {
+                let name = n.split('(').next().unwrap_or(n).trim().rsplit('.').next().unwrap_or(n);
+                Err(format!("\"{n}\" is not a name. {}", if settings::reachable(name) { format!("Write only {name}.") } else { "A name starts with a letter and has only letters, digits and _.".into() }))
+            }
+            Action::Goto(n) => bare("goto", n, (n.contains('/') || n.ends_with(".json")) && !labels.iter().any(|l| l.name == *n)),
+            Action::Sound(n) => bare("sound", n, n.contains('/') || Type::Sound.names(n)),
+            Action::Play(n) => bare("play", n, false),
+            Action::Stop(true) => Ok(()),
+            Action::Stop(false) => Err("\"stop\" takes only true. Leave it out instead.".into()),
+            Action::Link(a) if ["https://", "http://", "mailto:"].iter().any(|s| a.starts_with(s)) => Ok(()),
+            Action::Link(a) => Err(format!("the link \"{a}\" has to begin with https://, http:// or mailto:")),
+        }
+    }
+}
+
+// By hand, since serde cannot say which fields are wrong in one that is flattened.
+impl<'de> Deserialize<'de> for Action {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { Action::read(Map::deserialize(d)?).map_err(D::Error::custom) }
+}
+impl<'de> Deserialize<'de> for FrameCall {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut fields: Map<String, Value> = Map::deserialize(d)?;
+        let at = fields.remove("at").and_then(|v| u32::try_from(v.as_u64()?).ok()).ok_or(D::Error::custom("a call needs \"at\", the number of its frame"))?;
+        Ok(FrameCall { at, action: Action::read(fields).map_err(D::Error::custom)? })
+    }
+}
 
 /// A sound file that starts on a frame.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -209,6 +291,15 @@ pub struct Shape {
     /// Which part of it follows which setting of the clip it is in: fill, stroke, opacity, show, src or set.<name>.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tie: BTreeMap<String, String>,
+    /// What a press on an instance does, to the scene or clip that holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<Action>,
+    /// What a screen reader says for an instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
+    /// An instance that is switched off does not react to the pointer.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off: bool,
     /// The edges it keeps its distance to, in a clip that is laid out again for another size.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pin: Vec<Edge>,
@@ -270,7 +361,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), pin: vec![], inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), press: None, says: None, off: false, pin: vec![], inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -419,7 +510,7 @@ impl Shape {
         (out, closed)
     }
 
-    fn check(&self, depth: usize, settings: &[Setting]) -> Result<(), String> {
+    fn check(&self, depth: usize, settings: &[Setting], labels: &[Label]) -> Result<(), String> {
         let bad = |what: &str| Err(format!("shape \"{}\": {what}", self.id));
         if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted].iter().chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).chain(self.view.iter().flatten()).chain(self.pivot.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
         if self.w < 0.0 || self.h < 0.0 || self.width < 0.0 { return bad("sizes cannot be negative") }
@@ -434,6 +525,8 @@ impl Shape {
             if !self.src.as_ref().is_some_and(|s| s.to_lowercase().ends_with(".clip.json")) { return bad("a clip needs a .clip.json file: \"src\"") }
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a clip has no fill, stroke, points or shapes inside: change them in its own file, or colour it with \"tint\"") }
         }
+        if self.kind != Kind::Clip && (self.press.is_some() || self.says.is_some() || self.off) { return bad("only an instance of a clip has \"press\", \"says\" and \"off\": make a clip of it") }
+        if let Some(Err(e)) = self.press.as_ref().map(|a| a.check(labels)) { return bad(&e) }
         if self.first < 1 { return bad("first counts frames from 1") }
         if self.kind == Kind::Group {
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() { return bad("a group has no fill, stroke or points: give them to the shapes inside") }
@@ -446,12 +539,12 @@ impl Shape {
         if self.skew.abs() >= 90.0 { return bad("skew stays under 90 degrees") }
         for c in [&self.fill, &self.stroke, &self.tint].into_iter().flatten() { if color(c).is_none() { return bad(&format!("\"{c}\" is not a colour like #ff8800")) } }
         if let Err(e) = settings::check_ties(self, settings) { return bad(&e) }
-        self.inside.iter().try_for_each(|s| s.check(depth + 1, settings))
+        self.inside.iter().try_for_each(|s| s.check(depth + 1, settings, labels))
     }
 
     /// A copy without what is inside.
     pub(crate) fn bare(&self) -> Shape {
-        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), set: self.set.clone(), tie: self.tie.clone(), pin: self.pin.clone(), inside: vec![], ..*self }
+        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), set: self.set.clone(), tie: self.tie.clone(), press: self.press.clone(), says: self.says.clone(), pin: self.pin.clone(), inside: vec![], ..*self }
     }
 
     /// Its text with rounded numbers. Each shape inside gets a line of its own, two spaces further in.
@@ -486,7 +579,7 @@ fn view_for(view: [f32; 2], size: [f32; 2]) -> Option<[f32; 2]> {
 
 impl Scene {
     pub fn new(name: impl Into<String>) -> Self {
-        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), resize: Resize::Stretch, audio: vec![], captions: vec![], labels: vec![], settings: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
+        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), resize: Resize::Stretch, audio: vec![], captions: vec![], labels: vec![], menu: false, calls: vec![], settings: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
     }
 
     /// Reads and checks the file of a scene or a clip. The message says what to fix.
@@ -495,6 +588,8 @@ impl Scene {
         if s.strobe != VERSION { return Err(format!("This file uses format {}, and this version of Strobe reads format {VERSION}.", s.strobe)) }
         s.captions.sort_by_key(|c| c.at);
         s.labels.sort_by_key(|l| l.at);
+        // Those on one frame keep their order.
+        s.calls.sort_by_key(|c| c.at);
         for l in &mut s.layers {
             l.keys.sort_by_key(|k| k.at);
             for k in &mut l.keys { settle(&mut k.shapes); }
@@ -515,6 +610,10 @@ impl Scene {
             if !names.insert(&l.name) { return Err(format!("two labels have the name \"{}\"", l.name)) }
             if !(1..=self.length).contains(&l.at) { return Err(format!("the label \"{}\" is on frame {}, and there are frames 1 to {}", l.name, l.at, self.length)) }
         }
+        for c in &self.calls {
+            if !(1..=self.length).contains(&c.at) { return Err(format!("a call is on frame {}, and there are frames 1 to {}", c.at, self.length)) }
+            c.action.check(&self.labels).map_err(|e| format!("frame {}: {e}", c.at))?;
+        }
         settings::check(&self.settings)?;
         if self.layers.is_empty() { return Err("at least one layer is needed".into()) }
         let mut ids = HashSet::new();
@@ -527,7 +626,7 @@ impl Scene {
                 for s in every(&k.shapes) {
                     if !ids.insert(&s.id) { return Err(format!("frame {} of \"{}\" has two shapes with the id \"{}\"", k.at, l.name, s.id)) }
                 }
-                for s in &k.shapes { s.check(1, &self.settings)?; }
+                for s in &k.shapes { s.check(1, &self.settings, &self.labels)?; }
             }
         }
         Ok(())
@@ -562,12 +661,14 @@ impl Scene {
     pub fn to_text(&self) -> String {
         let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
         let r = |n: f32| (n * 100.0).round() / 100.0;
-        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}{}{},\n{}{}{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length,
+        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}{}{},\n{}{}{}{}{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length,
             if self.background.is_empty() { String::new() } else { format!(", \"background\": {}", q(&self.background)) },
             if self.resize == Resize::Pins { ", \"resize\": \"pins\"" } else { "" },
             if self.audio.is_empty() { String::new() } else { format!("\"audio\": {},\n", serde_json::to_string(&self.audio).unwrap_or_default()) },
             if self.captions.is_empty() { String::new() } else { format!("\"captions\": [\n{}],\n", self.captions.iter().map(|c| format!("  {}", serde_json::to_string(c).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) },
             if self.labels.is_empty() { String::new() } else { format!("\"labels\": {},\n", serde_json::to_string(&self.labels).unwrap_or_default()) },
+            if self.menu { "\"menu\": true,\n" } else { "" },
+            if self.calls.is_empty() { String::new() } else { format!("\"calls\": [\n{}],\n", self.calls.iter().map(|c| format!("  {}", serde_json::to_string(c).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) },
             if self.settings.is_empty() { String::new() } else { format!("\"settings\": [\n{}],\n", self.settings.iter().map(|s| format!("  {}", serde_json::to_string(s).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) });
         for (i, l) in self.layers.iter().enumerate() {
             o += if i > 0 { ",\n" } else { "\n" };
@@ -756,6 +857,74 @@ mod tests {
         for (from, to, says) in [("squash", "idle", "two labels"), (r#""at":4,"name":"squash""#, r#""at":7,"name":"squash""#, "frame 7"), (r#""at":1,"name":"idle""#, r#""at":0,"name":"idle""#, "frame 0")] {
             let e = Scene::parse(&CLIP.replace(from, to)).unwrap_err();
             assert!(e.contains(says), "{e}");
+        }
+    }
+
+    const CALLS: &str = r#""calls": [
+  {"at":1,"call":"land"},
+  {"at":2,"stop":true},
+  {"at":2,"play":"idle"},
+  {"at":3,"goto":"level-2"},
+  {"at":4,"sound":"click"},
+  {"at":5,"link":"https://example.com"}],
+"#;
+
+    #[test]
+    fn actions_survive_a_round_trip() {
+        let text = CLIP.replace("\"layers\"", &format!("\"menu\": true,\n{CALLS}\"layers\""));
+        let c = Scene::parse(&text).unwrap();
+        assert_eq!((c.to_text(), c.menu, c.calls.len()), (text.clone(), true, 6));
+        // Calls come in any order. Those on one frame keep theirs.
+        let last = "  {\"at\":5,\"link\":\"https://example.com\"}";
+        let turned = text.replace(&format!(",\n{last}"), "").replace("\"calls\": [\n", &format!("\"calls\": [\n{last},\n"));
+        assert_ne!(turned, text);
+        assert_eq!(Scene::parse(&turned).unwrap(), c);
+        assert_eq!(c.calls[1..3].iter().map(|c| c.action.clone()).collect::<Vec<_>>(), [Action::Stop(true), Action::Play("idle".into())]);
+        let line = r#"{"id":"shape-9","kind":"clip","name":"playButton","x":540.0,"y":600.0,"w":260.0,"h":60.0,"src":"library/Button.clip.json","press":{"goto":"level-1"},"says":"Start the game","off":true}"#;
+        let s = scene(vec![shape(line)]);
+        assert!(s.to_text().contains(line), "{}", s.to_text());
+        assert_eq!(Scene::parse(&s.to_text()).unwrap(), s);
+        // In a tween they are those of the first key.
+        let b = Shape { press: None, says: None, off: false, x: 0.0, ..shape(line) };
+        let half = crate::tween::between(&shape(line), &b, 0.5);
+        assert_eq!((half.x, half.press, half.says.as_deref(), half.off), (270.0, Some(Action::Goto("level-1".into())), Some("Start the game"), true));
+        // Old files say nothing of all this.
+        for word in ["menu", "calls", "press", "says", "off"] { assert!(!Scene::parse(CLIP).unwrap().to_text().contains(&format!("\"{word}\""))); }
+    }
+
+    #[test]
+    fn mistakes_with_actions_are_explained() {
+        for (action, says) in [
+            ("", "a call needs one of call, goto, play, stop, sound or link"),
+            (r#""cal":"land""#, "not \"cal\""),
+            (r#""call":"land","stop":true"#, "a call has two of them"),
+            (r#""call":"land","loud":true"#, "a call has no \"loud\""),
+            (r#""call":5"#, "takes text"),
+            (r#""call":"land()""#, "\"land()\" is not a name. Write only land."),
+            (r#""call":"this.land()""#, "Write only land."),
+            (r#""call":"9 lives""#, "starts with a letter"),
+            (r#""stop":false"#, "only true"),
+            (r#""stop":1"#, "only true"),
+            (r#""goto":"scenes/a.scene.json""#, "without folder and ending"),
+            (r#""goto":"""#, "needs a name"),
+            (r#""play":" ""#, "needs a name"),
+            (r#""sound":"click.wav""#, "without folder and ending"),
+            (r#""link":"example.com""#, "https://"),
+        ] {
+            let comma = if action.is_empty() { "" } else { "," };
+            let e = Scene::parse(&CLIP.replace("\"layers\"", &format!("\"calls\": [{{\"at\":3{comma}{action}}}],\n\"layers\""))).unwrap_err();
+            assert!(e.contains(says), "{e}");
+            let press = format!(r#"{{"id":"b","kind":"clip","src":"library/B.clip.json","x":0,"y":0,"w":9,"h":9,"press":{{{action}}}}}"#);
+            let e = match serde_json::from_str::<Shape>(&press) { Ok(s) => wrong(vec![s]), Err(e) => e.to_string() };
+            assert!(e.contains(says), "{e}");
+        }
+        for (call, says) in [(r#"{"call":"a"}"#, "needs \"at\""), (r#"{"at":0,"call":"a"}"#, "frame 0"), (r#"{"at":7,"call":"a"}"#, "frames 1 to 6")] {
+            let e = Scene::parse(&CLIP.replace("\"layers\"", &format!("\"calls\": [{call}],\n\"layers\""))).unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
+        for more in [r#""press":{"stop":true}"#, r#""says":"Hi""#, r#""off":true"#] {
+            let e = wrong(vec![shape(&format!(r#"{{"id":"r","kind":"rect","x":0,"y":0,"w":9,"h":9,{more}}}"#))]);
+            assert!(e.contains("\"r\"") && e.contains("only an instance"), "{e}");
         }
     }
 

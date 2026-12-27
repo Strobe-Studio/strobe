@@ -1,11 +1,14 @@
 //! Everything on the stage of a running game, and how it moves on.
 //!
 //! Whatever walks the tree goes from the outside in, layers and shapes back to front.
-use crate::node::{Clip, Clock, Node, Prop, Run, Shelf};
+use crate::actions::{Due, Ear};
+use crate::buttons::Hand;
+use crate::input::Input;
+use crate::node::{Clip, Clock, Node, Prop, Shelf, listed};
 use serde::Serialize;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use strobe_player::play::{self, DEPTH, Since};
 use strobe_player::{Kind, Layer, Library, Living, Painter, Play, Resize, Scene, Shape, Shown, Values, settings};
@@ -40,15 +43,42 @@ pub enum News {
     Gone(Id),
     /// What plays once is over. The label is the part that code played.
     End { id: Id, label: Option<String> },
+    /// The mouse has come to an instance that reacts, or has left it.
+    Over(Id), Out(Id),
+    /// Something that was held down on an instance was let go: on it, which comes before its press, or beside it.
+    Release(Id),
+    /// It went down and was let go on the same instance.
+    Press(Id),
+    /// An action asks for a method of an instance. "by" is the button that was pressed.
+    Call { id: Id, name: String, by: Option<Id> },
+    /// Another scene, without folder and ending, opens at the end of the step.
+    Scene(String),
+    /// A sound file's name without folder and ending, in audio/ or else in music/.
+    Sound { name: String, volume: f32 },
+    /// An address for the system or the browser to open.
+    Link(String),
     Trouble(String),
 }
 
-pub struct World { files: Box<dyn Files>, shelf: Shelf, stage: Stage, step: u32, news: Vec<News>, next: Id,
+pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pub(crate) stage: Stage, step: u32, pub(crate) news: Vec<News>, next: Id,
     /// Counts how often layers were looked at, to tell which instances are still there.
-    looks: u64 }
+    looks: u64,
+    /// The mouse and the fingers that are down.
+    pub(crate) hands: Vec<Hand>,
+    /// What frames asked for, until all timelines have moved on, and the trouble with it that was told.
+    pub(crate) due: Vec<Due>, pub(crate) told: HashSet<String>,
+    /// The scene to open at the end of the step.
+    pub(crate) wanted: Option<String> }
 
 /// The instances by number. Never walked in the order of the map.
-struct Stage(HashMap<Id, Box<Node>>);
+pub(crate) struct Stage(pub HashMap<Id, Box<Node>>);
+
+impl Stage {
+    /// Whether an instance is another one, or inside it at any depth.
+    pub fn is_in(&self, mut id: Id, other: Id) -> bool {
+        loop { if id == other { return true } if id == 0 { return false } id = self.0.get(&id).map_or(0, |n| n.holder); }
+    }
+}
 
 const GONE: &str = "This clip is gone. It is not on the stage any more.";
 static NONE: Values = Values::new();
@@ -65,12 +95,6 @@ fn gather<'a>(s: Cow<Shape>, layer: &'a Layer, key: usize, list: u32, lists: &mu
     for s in s.inside.iter().filter_map(|s| settings::tied(s, values)) { gather(s, layer, key, list, lists, values, out); }
 }
 
-/// "a, b and c".
-fn listed<'a>(names: impl Iterator<Item = &'a str>) -> String {
-    let names: Vec<&str> = names.collect();
-    match names.as_slice() { [] => "none".into(), [one] => (*one).into(), [most @ .., last] => format!("{} and {last}", most.join(", ")) }
-}
-
 /// A file's name without its folder and ending.
 fn stem(file: &str) -> &str { let name = file.rsplit('/').next().unwrap_or(file); name.split('.').next().unwrap_or(name) }
 
@@ -79,26 +103,55 @@ impl World {
     pub fn open(mut files: Box<dyn Files>, scene: &str, step: u32) -> Result<World, String> {
         let mut shelf = Shelf::default();
         let clip = shelf.get(&mut *files, scene).map_err(|e| e.unwrap_or_default())?;
+        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None };
+        world.begin(scene, clip);
+        Ok(world)
+    }
+
+    /// Puts a scene on the empty stage.
+    fn begin(&mut self, scene: &str, clip: Clip) {
         let [w, h] = clip.scene.size;
         let shape = Shape { src: Some(scene.into()), ..Shape::new("", Kind::Clip, 0.0, 0.0, w, h) };
         let mut node = Node::new(scene.into(), 0, clip, 0, shape);
         node.clock = Clock::Free { steps: 0, had: 0.0 };
         node.fill(&NONE);
-        let mut world = World { files, shelf, stage: Stage(HashMap::from([(0, Box::new(node))])), step: step.max(1), news: vec![], next: 1, looks: 0 };
-        world.news.push(News::New { id: 0, file: scene.into(), holder: 0, name: None });
-        world.walk(0, false);
-        if let Some(n) = world.stage.0.get_mut(&0) { n.fresh = false; }
-        Ok(world)
+        node.arrive(&mut Ear { id: 0, news: &mut self.news, due: &mut self.due, jumps: 0 });
+        self.stage.0.insert(0, Box::new(node));
+        self.news.push(News::New { id: 0, file: scene.into(), holder: 0, name: None });
+        self.walk(0, false);
+        if let Some(n) = self.stage.0.get_mut(&0) { n.fresh = false; }
+    }
+
+    /// Opens another scene in place of this one, which stays when the other cannot be read.
+    fn change(&mut self, name: &str) {
+        let path = format!("scenes/{name}.scene.json");
+        let mut shelf = Shelf::default();
+        match shelf.get(&mut *self.files, &path) {
+            Err(e) => self.news.extend(e.map(News::Trouble)),
+            Ok(clip) => {
+                self.take_away(0);
+                self.shelf = shelf;
+                self.told.clear();
+                for h in &mut self.hands { h.forget_all(); }
+                self.begin(&path, clip);
+            }
+        }
     }
 
     /// The scene that is open, for its size and background.
     pub fn scene(&self) -> &Scene { &self.stage.0[&0].clip.scene }
 
-    /// One step: timelines move on, instances come and go.
-    pub fn step(&mut self) {
-        let (step, news) = (self.step, &mut self.news);
-        if let Some(n) = self.stage.0.get_mut(&0) { n.tick(None, true, step, |label| news.push(News::End { id: 0, label })); }
+    /// The file of the scene that is open.
+    pub fn file(&self) -> &str { &self.stage.0[&0].file }
+
+    /// One step: the pointer is taken in, timelines move on, instances come and go, calls on frames run, and another scene
+    /// opens if one was asked for.
+    pub fn step(&mut self, input: &Input) {
+        self.point(&input.fingers);
+        if let Some(n) = self.stage.0.get_mut(&0) { n.tick(None, true, self.step, &mut Ear { id: 0, news: &mut self.news, due: &mut self.due, jumps: 0 }); }
         self.walk(0, true);
+        self.tell_due();
+        if let Some(name) = self.wanted.take() { self.change(&name); }
     }
 
     /// What happened since the last call, in order.
@@ -111,19 +164,7 @@ impl World {
         let scale = (w / scene.size[0]).min(h / scene.size[1]).max(0.0);
         p.begin([(w - scene.size[0] * scale) / 2.0, (h - scene.size[1] * scale) / 2.0], scale);
         if !root.visible() { return }
-        // A setting can bring in a clip that the scene's file does not name.
-        let more = { let base = self.files.library(&root.file); self.shelf.beyond(&base.clips, &root.file) };
-        let all;
-        let library = if more.is_empty() { self.files.library(&root.file) } else {
-            let mut l = self.files.library(&root.file).clone();
-            for file in more {
-                let own = self.files.library(&file);
-                l.art.extend(own.art.iter().map(|(n, a)| (n.clone(), a.clone())));
-                l.pictures.extend(own.pictures.iter().map(|(n, a)| (n.clone(), a.clone())));
-            }
-            all = l;
-            &all
-        };
+        let library = &*self.shelf.library(&mut *self.files, &root.file);
         let alpha = root.kept(Prop::Alpha).unwrap_or(1.0) as f32;
         if alpha < 1.0 { p.push(alpha, Default::default()); }
         p.living(&self.stage, scene, root.beat.now, &root.own, library);
@@ -146,7 +187,8 @@ impl World {
             Prop::Turn => s.rot as f64,
             Prop::Alpha => s.opacity as f64,
             Prop::Visible => yes(n.visible()),
-            Prop::Depth | Prop::Off => 0.0,
+            Prop::Depth => 0.0,
+            Prop::Off => yes(n.off()),
             Prop::Frame => n.beat.now.frame as f64,
             Prop::Playing => yes(self.plays(id)),
         }
@@ -180,7 +222,8 @@ impl World {
                 self.resized(id);
             }
             Prop::Alpha => n.keep(what, to.clamp(0.0, 1.0)),
-            Prop::Visible | Prop::Off => n.keep(what, if to != 0.0 { 1.0 } else { 0.0 }),
+            Prop::Visible => n.keep(what, if to != 0.0 { 1.0 } else { 0.0 }),
+            Prop::Off => { n.keep(what, if to != 0.0 { 1.0 } else { 0.0 }); if self.switched(id) { self.redo(id); } }
             Prop::X | Prop::Y | Prop::Turn | Prop::Depth => n.keep(what, to),
         }
         if matches!(what, Prop::Visible | Prop::Depth) && id != 0 && let Some(h) = self.stage.0.get_mut(&holder) { h.arranged = true; }
@@ -193,17 +236,7 @@ impl World {
     /// Plays from somewhere, or goes there and stands.
     pub fn play(&mut self, id: Id, from: From, how: How) -> Result<(), String> {
         let n = self.stage.0.get_mut(&id).ok_or(GONE)?;
-        let clip = &n.clip.scene;
-        let part = |label: &str| play::part(clip, label).ok_or_else(|| format!("{} has no label \"{label}\". It has {}.", n.file, listed(clip.labels.iter().map(|l| l.name.as_str()))));
-        if let Some(then) = &how.then { part(then)?; }
-        let end = clip.length.max(1);
-        let (label, first, last, frame) = match from {
-            From::Here => (None, 1, end, n.beat.now.frame),
-            From::Frame(f) => (None, 1, end, f.clamp(1, end)),
-            From::Label(l) => { let p = part(&l)?; (Some(l), *p.start(), *p.end(), *p.start()) }
-        };
-        n.clock = Clock::Code(Run { label, first, last, frame, once: how.once || how.then.is_some(), then: how.then, on: how.run, steps: 0, used: 0 });
-        (n.beat.now.frame, n.beat.rest, n.beat.last, n.beat.over) = (frame, 0.0, false, false);
+        n.land(from, how, &mut Ear { id, news: &mut self.news, due: &mut self.due, jumps: 0 })?;
         self.redo(id);
         Ok(())
     }
@@ -250,7 +283,7 @@ impl World {
     }
 
     /// Looks again at what is in an instance, between two steps.
-    fn redo(&mut self, id: Id) {
+    pub(crate) fn redo(&mut self, id: Id) {
         if let Some(n) = self.stage.0.get_mut(&id) { (n.stale, n.moved, n.leapt) = (true, 0, false); }
         self.walk(id, false);
     }
@@ -263,9 +296,8 @@ impl World {
         if std::mem::take(&mut n.stale) { self.look(id, &mut n); }
         for &c in &n.children {
             let Some(child) = self.stage.0.get_mut(&c) else { continue };
-            let news = &mut self.news;
-            child.tick(Some(&n), go, self.step, |label| news.push(News::End { id: c, label }));
-            if child.fresh { news.push(News::New { id: c, file: child.file.clone(), holder: id, name: child.shape.name.clone() }); }
+            child.tick(Some(&n), go, self.step, &mut Ear { id: c, news: &mut self.news, due: &mut self.due, jumps: 0 });
+            if child.fresh { self.news.push(News::New { id: c, file: child.file.clone(), holder: id, name: child.shape.name.clone() }); }
             self.walk(c, go);
             if let Some(child) = self.stage.0.get_mut(&c) { child.fresh = false; }
         }
@@ -295,10 +327,11 @@ impl World {
             if let Some(c) = known && let Some(child) = self.stage.0.get_mut(&c) {
                 // While it fades from one group to another it is there twice, and is still one thing.
                 if child.seen == self.looks { continue }
-                let size = child.size();
+                let (size, off) = (child.size(), child.off());
                 if child.key != key { (child.key, child.since) = (key, Since::of(&shape, Some((layer, key)))); }
                 (child.shape, child.list, child.seen) = (shape, list, self.looks);
                 if child.fill(&around) || child.clip.scene.resize == Resize::Pins && child.size() != size { child.stale = true; }
+                if child.off() != off { self.switched(c); }
                 n.children.push(c);
                 continue
             }
@@ -311,7 +344,9 @@ impl World {
             child.fill(&around);
             n.by.entry(child.shape.id.clone()).or_default().push(c);
             n.children.push(c);
+            let off = child.off();
             self.stage.0.insert(c, Box::new(child));
+            if off { self.switched(c); }
         }
         for c in was {
             let Some(child) = self.stage.0.get(&c).filter(|c| c.seen != self.looks) else { continue };

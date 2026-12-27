@@ -78,22 +78,22 @@ pub struct Shown<'a> { pub id: u32, pub now: Now, pub shape: Shape, pub depth: O
 
 /// Where we are while drawing.
 #[derive(Clone, Copy)]
-struct At<'a> { place: Place<'a>, library: &'a Library,
+pub(crate) struct At<'a> { pub place: Place<'a>, pub library: &'a Library,
     /// The settings of the clip we are in. A scene in a film has none.
-    values: &'a Values,
+    pub values: &'a Values,
     /// In a running game: who knows its instances, and the number of the one we are in.
-    living: Option<(&'a dyn Living, u32)> }
+    pub living: Option<(&'a dyn Living, u32)> }
 
 static NONE: Values = Values::new();
 
 impl<'a> At<'a> {
-    fn node(&self, s: &Shape) -> Option<Shown<'a>> { let (living, holder) = self.living?; living.node(holder, self.place.layer.map_or("", |(l, _)| &l.id), s) }
+    pub fn node(&self, s: &Shape) -> Option<Shown<'a>> { let (living, holder) = self.living?; living.node(holder, self.place.layer.map_or("", |(l, _)| &l.id), s) }
 
     /// Whether code moves things in this clip out of their order, or shows what is on a hidden layer.
-    fn arranged(&self) -> bool { self.living.is_some_and(|(l, holder)| l.arranged(holder)) }
+    pub fn arranged(&self) -> bool { self.living.is_some_and(|(l, holder)| l.arranged(holder)) }
 
     /// The order to draw shapes in that are beside each other.
-    fn order<'b>(&self, shapes: impl ExactSizeIterator<Item = (&'b Shape, Place<'a>)>) -> Vec<usize> {
+    pub fn order<'b>(&self, shapes: impl ExactSizeIterator<Item = (&'b Shape, Place<'a>)>) -> Vec<usize> {
         if !self.arranged() { return (0..shapes.len()).collect() }
         play::order(&shapes.map(|(s, place)| if s.kind == Kind::Clip { At { place, ..*self }.node(s)?.depth } else { None }).collect::<Vec<_>>())
     }
@@ -270,6 +270,11 @@ impl Painter {
     /// The same for a scene that has repeated: clips that are there all along go on where they were.
     pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) {
         self.layers(&play::shown(scene, now, 0, scene.size, &NONE), At { place: Place::LOOSE, library, values: &NONE, living: None });
+    }
+
+    /// The same for the scene or clip that is being edited: with its layer called hit.
+    pub fn edited(&mut self, scene: &Scene, now: Now, library: &Library) {
+        self.layers(&play::edited(scene, now), At { place: Place::LOOSE, library, values: &NONE, living: None });
     }
 
     /// A frame of a scene in a running game, which says what each instance shows. The scene itself is number 0.

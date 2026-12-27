@@ -3,6 +3,7 @@
 pub mod art;
 pub mod clock;
 pub mod format;
+pub mod hit;
 pub mod paint;
 pub mod picture;
 pub mod play;
@@ -11,7 +12,7 @@ pub mod tween;
 
 pub use lyon::math::{Transform, point};
 pub use art::{Art, Library};
-pub use format::{Blend, Ease, Edge, Key, Kind, Layer, Play, Resize, Scene, Shape};
+pub use format::{Action, Blend, Ease, Edge, FrameCall, Key, Kind, Layer, Play, Resize, Scene, Shape};
 pub use paint::{Living, Painter, Shown, Step, Vertex};
 pub use picture::Picture;
 pub use play::Now;

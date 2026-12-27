@@ -1,9 +1,12 @@
 //! One instance on the stage: its clock, its place, and what code has set.
-use crate::world::{Files, Id};
+use crate::actions::Ear;
+use crate::world::{Files, From, How, Id, News};
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 use strobe_player::play::{self, Beat, Since};
-use strobe_player::{Now, Play, Scene, Shape, Values, settings};
+use strobe_player::{Library, Now, Play, Scene, Shape, Values, settings};
 
 /// What code reads and sets as a number. The order counts: code passes the number.
 #[repr(u8)]
@@ -34,10 +37,23 @@ impl Shelf {
     }
 
     /// The files that are not among these, sorted.
-    pub fn beyond(&self, known: &HashMap<String, Arc<Scene>>, but: &str) -> Vec<String> {
+    fn beyond(&self, known: &HashMap<String, Arc<Scene>>, but: &str) -> Vec<String> {
         let mut out: Vec<String> = self.0.iter().filter(|(f, c)| c.is_some() && *f != but && !known.contains_key(*f)).map(|(f, _)| f.clone()).collect();
         out.sort();
         out
+    }
+
+    /// What is needed to draw a scene. A setting can bring in a clip that the scene's file does not name.
+    pub fn library<'a>(&self, files: &'a mut dyn Files, scene: &str) -> Cow<'a, Library> {
+        let more = self.beyond(&files.library(scene).clips, scene);
+        if more.is_empty() { return Cow::Borrowed(files.library(scene)) }
+        let mut all = files.library(scene).clone();
+        for file in more {
+            let own = files.library(&file);
+            all.art.extend(own.art.iter().map(|(n, a)| (n.clone(), a.clone())));
+            all.pictures.extend(own.pictures.iter().map(|(n, a)| (n.clone(), a.clone())));
+        }
+        Cow::Owned(all)
     }
 }
 
@@ -55,38 +71,42 @@ pub(crate) enum Clock {
 /// A timeline that code plays: round and round in a part, or once.
 #[derive(Clone, Debug)]
 pub(crate) struct Run { pub label: Option<String>, pub first: u32, pub last: u32, pub frame: u32, pub once: bool, pub then: Option<String>, pub on: bool,
-    /// Steps since it began to play, and how many whole frames of them are used.
-    pub steps: u64, pub used: u64 }
+    /// The part of a frame it had when it began to play, the steps since then, and how many whole frames of them are used.
+    pub had: f64, pub steps: u64, pub used: u64 }
 
 /// The frames that so many steps are worth. Counted from the start each time, so nothing is lost to rounding.
 fn worth(steps: u64, fps: f32, step: u32) -> f64 { steps as f64 * fps as f64 / step as f64 }
 
 impl Run {
-    /// One step. Gives how many frames it passed, and says when a part that plays once is over.
-    fn go(&mut self, clip: &Scene, step: u32, mut ended: impl FnMut(Option<String>)) -> u32 {
+    /// One step. Gives how many whole frames it is worth.
+    fn due(&mut self, fps: f32, step: u32) -> u32 {
         if !self.on { return 0 }
         self.steps += 1;
-        let whole = (worth(self.steps, clip.fps, step) + 1e-6) as u64;
-        let passed = (whole - self.used) as u32;
+        let whole = (self.had + worth(self.steps, fps, step) + 1e-6) as u64;
+        let passed = whole - self.used;
         self.used = whole;
-        let mut left = passed;
-        if self.once {
-            let ahead = self.last - self.frame;
-            if left <= ahead { self.frame += left; return passed }
-            ended(self.label.clone());
-            self.once = false;
-            let Some((label, part)) = self.then.take().and_then(|l| play::part(clip, &l).map(|p| (l, p))) else {
-                (self.frame, self.on) = (self.last, false);
-                return ahead
-            };
-            left -= ahead + 1;
-            (self.label, self.first, self.last, self.frame) = (Some(label), *part.start(), *part.end(), *part.start());
-        }
-        self.frame = self.first + (self.frame - self.first + left) % (self.last - self.first + 1);
-        passed
+        passed as u32
     }
 
-    fn rest(&self, fps: f32, step: u32) -> f64 { if self.on { (worth(self.steps, fps, step) - self.used as f64).max(0.0) } else { 0.0 } }
+    /// The next frame. False when it stands. Says when a part that plays once is over.
+    fn next(&mut self, clip: &Scene, ended: impl FnOnce(Option<String>)) -> bool {
+        if !self.on { return false }
+        if self.frame < self.last { self.frame += 1; return true }
+        if !self.once { self.frame = self.first; return true }
+        ended(self.label.clone());
+        self.once = false;
+        let Some((label, part)) = self.then.take().and_then(|l| play::part(clip, &l).map(|p| (l, p))) else { self.on = false; return false };
+        (self.label, self.first, self.last, self.frame) = (Some(label), *part.start(), *part.end(), *part.start());
+        true
+    }
+
+    fn rest(&self, fps: f32, step: u32) -> f64 { if self.on { (self.had + worth(self.steps, fps, step) - self.used as f64).max(0.0) } else { 0.0 } }
+}
+
+/// "a, b and c".
+pub(crate) fn listed<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<&str> = names.collect();
+    match names.as_slice() { [] => "none".into(), [one] => (*one).into(), [most @ .., last] => format!("{} and {last}", most.join(", ")) }
 }
 
 pub(crate) struct Node {
@@ -110,6 +130,8 @@ pub(crate) struct Node {
     pub moved: u32,
     /// Its frame changed in this step without passing those between, because the timeline around it says so.
     pub leapt: bool,
+    /// It was sent to another frame, or what it follows was.
+    pub jumped: bool,
     /// What code has set: one bit for each Prop, and the numbers.
     pub bits: u16,
     pub kept: [f64; Prop::COUNT],
@@ -125,6 +147,11 @@ pub(crate) struct Node {
     pub fresh: bool,
     /// What its layers show may have changed.
     pub stale: bool,
+    /// It has a label up, so it shows its states by itself: the label of the one it shows.
+    pub button: bool,
+    pub shows: &'static str,
+    /// Code listens to the pointer on it.
+    pub listens: bool,
     /// The last time it was found on a layer of its holder.
     pub seen: u64,
 }
@@ -132,7 +159,8 @@ pub(crate) struct Node {
 impl Node {
     pub fn new(file: String, holder: Id, clip: Clip, deep: usize, shape: Shape) -> Node {
         let now = Now { frame: 1, passed: 0, fps: clip.scene.fps };
-        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, bits: 0, kept: [0.0; Prop::COUNT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), arranged: false, fresh: true, stale: true, seen: 0 }
+        let button = deep > 0 && clip.scene.labels.iter().any(|l| l.name == "up");
+        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, jumped: false, bits: 0, kept: [0.0; Prop::COUNT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), arranged: false, fresh: true, stale: true, button, shows: "up", listens: false, seen: 0 }
     }
 
     pub fn is_coded(&self) -> bool { matches!(self.clock, Clock::Code(_)) }
@@ -141,8 +169,17 @@ impl Node {
     pub fn kept(&self, what: Prop) -> Option<f64> { (self.bits & 1 << what as u8 != 0).then(|| self.kept[what as usize]) }
     pub fn visible(&self) -> bool { self.kept(Prop::Visible).map_or(!self.hidden, |v| v != 0.0) }
 
+    pub fn off(&self) -> bool { self.kept(Prop::Off).map_or(self.shape.off, |v| v != 0.0) }
+
     /// A shape of the timeline with what code has set put over it.
     pub fn dress(&self, s: &Shape) -> Shape {
+        let mut s = self.set_over(s);
+        // A button without a drawing for it shows in this way that it is switched off.
+        if self.button && self.shows == "up" && self.off() { s.opacity *= 0.5; }
+        s
+    }
+
+    fn set_over(&self, s: &Shape) -> Shape {
         let mut s = s.clone();
         if self.bits == 0 { return s }
         let [px, py] = s.pivot.unwrap_or([0.5; 2]).map(f64::from);
@@ -169,16 +206,41 @@ impl Node {
         changed
     }
 
+    /// The frames of one of its labels, or what is wrong with that.
+    pub fn part(&self, label: &str) -> Result<RangeInclusive<u32>, String> {
+        let clip = &self.clip.scene;
+        play::part(clip, label).ok_or_else(|| format!("{} has no label \"{label}\". It has {}.", self.file, listed(clip.labels.iter().map(|l| l.name.as_str()))))
+    }
+
+    /// Plays from somewhere, or goes there and stands. What is in it has to be looked at then.
+    pub fn start(&mut self, from: From, how: How) -> Result<(), String> {
+        if let Some(then) = &how.then { self.part(then)?; }
+        let (was, end) = (self.beat.now.frame, self.clip.scene.length.max(1));
+        let (label, first, last, frame) = match from {
+            From::Here => (None, 1, end, was),
+            From::Frame(f) => (None, 1, end, f.clamp(1, end)),
+            From::Label(l) => { let p = self.part(&l)?; (Some(l), *p.start(), *p.end(), *p.start()) }
+        };
+        self.clock = Clock::Code(Run { label, first, last, frame, once: how.once || how.then.is_some(), then: how.then, on: how.run, had: 0.0, steps: 0, used: 0 });
+        (self.beat.now.frame, self.beat.rest, self.beat.last, self.beat.over) = (frame, 0.0, false, false);
+        if frame != was { (self.moved, self.leapt, self.jumped, self.stale) = (0, false, true, true); }
+        Ok(())
+    }
+
     /// Moves its clock on by a step, or only puts it right. "holder" has done so before; a scene has none.
-    pub fn tick(&mut self, holder: Option<&Node>, go: bool, step: u32, mut ended: impl FnMut(Option<String>)) {
+    pub fn tick(&mut self, holder: Option<&Node>, go: bool, step: u32, ear: &mut Ear) {
         let (was, go) = (self.beat, go && !self.fresh);
         let clip = self.clip.scene.clone();
         let own = self.shape.play == Play::Own;
+        self.jumped = false;
         if own && matches!(self.clock, Clock::Holder) && let Some(h) = holder { self.let_go(h); }
         self.beat = match (&mut self.clock, holder) {
             (Clock::Code(run), _) => {
-                self.moved = if go { run.go(&clip, step, &mut ended) } else { 0 };
-                Beat { rest: run.rest(clip.fps, step), ..Now { frame: run.frame, passed: was.now.passed.wrapping_add(self.moved), fps: clip.fps }.into() }
+                let left = if go { run.due(clip.fps, step) } else { 0 };
+                (self.beat.rest, self.moved, self.leapt) = (run.rest(clip.fps, step), 0, false);
+                self.go_on(left, step, ear);
+                if self.beat.now.frame != was.now.frame { self.stale = true; }
+                return
             }
             (Clock::Free { steps, had }, holder) => {
                 // One that fades in begins to move on its first key.
@@ -191,15 +253,50 @@ impl Node {
                     Some(h) => play::beat(&self.shape, &clip, self.since, &h.beat),
                 }
             }
-            (Clock::Holder, Some(h)) => play::beat(&self.shape, &clip, self.since, &h.beat),
+            (Clock::Holder, Some(h)) => { self.jumped = h.jumped; play::beat(&self.shape, &clip, self.since, &h.beat) }
             (Clock::Holder, None) => was,
         };
-        if !self.is_coded() {
-            self.moved = if self.fresh { 0 } else { self.beat.now.passed.saturating_sub(was.now.passed) };
-            if own && !self.fresh && self.beat.over && !was.over { ended(None); }
-        }
-        self.leapt = !self.is_coded() && (self.beat.now.passed < was.now.passed || self.moved == 0 && self.beat.now.frame != was.now.frame);
+        self.moved = if self.fresh { 0 } else { self.beat.now.passed.saturating_sub(was.now.passed) };
+        self.leapt = self.beat.now.passed < was.now.passed || self.moved == 0 && self.beat.now.frame != was.now.frame;
+        // One that is held stands still, so it comes to no frame.
+        if !clip.calls.is_empty() && self.shape.play != Play::Hold { self.meet(was.now, go, holder, step, ear); }
+        if !self.is_coded() && own && !self.fresh && self.beat.over && !was.over { ear.news.push(News::End { id: ear.id, label: None }); }
         if self.beat.now.frame != was.now.frame { self.stale = true; }
+    }
+
+    /// Moves a timeline that code plays on by so many frames, and runs the calls on each.
+    fn go_on(&mut self, left: u32, step: u32, ear: &mut Ear) {
+        let clip = self.clip.scene.clone();
+        for _ in 0..left {
+            let Clock::Code(run) = &mut self.clock else { return };
+            if !run.next(&clip, |label| ear.news.push(News::End { id: ear.id, label })) { break }
+            let stood = run.frame == self.beat.now.frame;
+            self.beat.now.frame = run.frame;
+            self.beat.now.passed = self.beat.now.passed.wrapping_add(1);
+            self.moved += 1;
+            if !stood { self.arrive(ear); }
+        }
+        if let Clock::Code(run) = &self.clock { self.beat = Beat { rest: run.rest(clip.fps, step), ..self.beat.now.into() }; }
+    }
+
+    /// Runs the calls on the frames that a timeline without code has come to since "was". One of them may play it from
+    /// somewhere else, and it goes on from there for the rest of the step.
+    fn meet(&mut self, was: Now, go: bool, holder: Option<&Node>, step: u32, ear: &mut Ear) {
+        let now = self.beat.now;
+        let from = if self.fresh {
+            // It may have appeared a few frames ago. Longer than its holder has moved means that it was jumped to.
+            let late = holder.map_or(0.0, |h| (if h.fresh { h.beat.now.passed } else { h.moved } as f64 + h.beat.rest) * now.fps as f64 / h.beat.now.fps as f64);
+            if now.passed as f64 <= late + 0.001 { 0 } else { now.passed }
+        } else if now == was { return } else if go && !self.leapt && !self.jumped { was.passed + 1 } else { now.passed };
+        let mut shown = if self.fresh { 0 } else { was.frame };
+        for passed in from..=now.passed {
+            let frame = match holder { None => passed % self.clip.scene.length.max(1) + 1, Some(_) => play::frame_after(&self.shape, &self.clip.scene, passed) };
+            if frame == shown { continue }
+            shown = frame;
+            self.beat.now.frame = frame;
+            self.arrive(ear);
+            if self.is_coded() { return self.go_on(now.passed - passed, step, ear) }
+        }
     }
 
     /// Lets it count by itself when its holder's clock does not say any more how long it has been there: code has played

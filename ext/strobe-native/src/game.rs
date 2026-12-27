@@ -13,7 +13,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 use strobe_core::{Live, Project};
-use strobe_game::{Files, News, World};
+use strobe_game::{Files, Input, News, World};
 use strobe_player::format::color;
 use strobe_player::{Kind, Painter, Shape};
 
@@ -165,7 +165,7 @@ fn play(live: Live, scene: &str, game: u64, ready: Sender<Result<(), String>>) {
             }
             Next::Paint => if let Some(w) = &mut world { paint(w, game); }
             Next::Step => if let Some(w) = &mut world {
-                w.step();
+                w.step(&Input::default());
                 tell(w, &live);
                 paint(w, game);
                 let used = began.elapsed().as_secs_f64() * RATE as f64;
@@ -182,6 +182,8 @@ fn play(live: Live, scene: &str, game: u64, ready: Sender<Result<(), String>>) {
 fn tell(world: &mut World, live: &Live) {
     let last = world.news().into_iter().rev().find_map(|n| if let News::Trouble(t) = n { Some(t) } else { None });
     let mut d = desk();
+    // An action may have opened another scene.
+    if d.scene != world.file() { d.scene = world.file().into(); }
     if last.is_some() { d.trouble = last; } else if d.trouble.is_none() { d.trouble = live.problems().into_iter().next(); }
 }
 

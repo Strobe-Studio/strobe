@@ -75,14 +75,23 @@ impl From<Now> for Beat { fn from(now: Now) -> Self { Beat { now, rest: 0.0, las
 /// The clock of an instance that has played for some of its own frames.
 pub fn after(s: &Shape, clip: &Scene, time: f64) -> Beat {
     let passed = (time + 0.001) as u32;
+    let (start, long, at) = count(s, clip, passed);
+    Beat { now: Now { frame: turned(s, start, long, at), passed, fps: clip.fps }, rest: (time - passed as f64).max(0.0), last: s.once && at + 1 >= long, over: s.once && at >= long }
+}
+
+/// The frame an instance shows after it has played for so many whole frames.
+pub fn frame_after(s: &Shape, clip: &Scene, passed: u32) -> u32 { let (start, long, at) = count(s, clip, passed); turned(s, start, long, at) }
+
+fn turned(s: &Shape, start: u32, long: u64, at: u64) -> u32 { start + if s.once { at.min(long - 1) } else { at % long } as u32 }
+
+/// The first frame of what an instance plays, how many there are, and how many it is on from there.
+fn count(s: &Shape, clip: &Scene, passed: u32) -> (u32, u64, u64) {
     let whole = 1..=clip.length.max(1);
     // A button at rest shows only its first state. One frame can be held from any part.
     let range = if s.play == Play::Hold { whole } else { part(clip, "up").unwrap_or(whole) };
     let (start, end) = (*range.start(), *range.end());
     let (from, long) = (s.first.clamp(start, end) - start, (end - start + 1) as u64);
-    let at = from as u64 + passed as u64;
-    let frame = start + if s.once { at.min(long - 1) } else { at % long } as u32;
-    Beat { now: Now { frame, passed, fps: clip.fps }, rest: (time - passed as f64).max(0.0), last: s.once && at + 1 >= long, over: s.once && at >= long }
+    (start, long, from as u64 + passed as u64)
 }
 
 /// The clock of an instance, worked out from the one of its holder.
@@ -95,14 +104,27 @@ pub fn beat(s: &Shape, clip: &Scene, since: Since, holder: &Beat) -> Beat {
 /// The clock inside an instance. `key` is the index of the key the holder's layer shows.
 pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now) -> Now { beat(s, clip, Since::of(s, layer), &now.into()).now }
 
-/// What the layers of a scene or clip show at a size, back to front, without the hidden ones: tweened, then laid out for
-/// that size, then with the ties of the shapes on the layers filled in.
-pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> { laid(scene, now, deep, size, values, false) }
+/// The layer with this name says where a clip can be pressed. It is never drawn.
+pub const HIT: &str = "hit";
 
-/// The same, with the hidden layers too when they are asked for.
-fn laid<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values, hidden: bool) -> Vec<(Shape, Place<'a>)> {
+/// What the layers of a scene or clip show at a size, back to front, without the hidden ones and the one called hit: tweened, then laid out for
+/// that size, then with the ties of the shapes on the layers filled in.
+pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> { laid(scene, now, deep, size, values, |l| !l.hidden && l.name != HIT) }
+
+/// The same for a scene or clip that is being edited, with its layer called hit.
+pub(crate) fn edited(scene: &Scene, now: Now) -> Vec<(Shape, Place<'_>)> { laid(scene, now, 0, scene.size, &Values::new(), |l| !l.hidden) }
+
+/// What is on the layer called hit, on this frame or else on its first drawing. None: there is no such layer, or nothing on it.
+pub fn hit_area<'a>(scene: &'a Scene, mut now: Now, deep: usize, size: [f32; 2], values: &Values) -> Option<Vec<(Shape, Place<'a>)>> {
+    let layer = scene.layers.iter().find(|l| l.name == HIT)?;
+    if shapes_at(layer, now.frame).is_empty() { now.frame = layer.keys.iter().find(|k| !k.shapes.is_empty())?.at; }
+    Some(laid(scene, now, deep, size, values, |l| std::ptr::eq(l, layer)))
+}
+
+/// The same for the layers that are asked for.
+fn laid<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values, which: impl Fn(&Layer) -> bool) -> Vec<(Shape, Place<'a>)> {
     let pins = scene.resize == Resize::Pins && size != scene.size;
-    scene.layers.iter().filter(|l| hidden || !l.hidden).flat_map(|l| {
+    scene.layers.iter().filter(|l| which(l)).flat_map(|l| {
         let place = Place { now, layer: l.key_index(now.frame).map(|k| (l, k)), deep };
         shapes_at(l, now.frame).into_iter().filter_map(move |mut s| {
             if pins { settings::pin(&mut s, scene.size, size); }
@@ -129,10 +151,11 @@ pub fn open<'a>(s: &Shape, library: &'a Library, place: Place, around: &Values) 
     Some(Open { size, values, shapes })
 }
 
-/// The size an instance's clip is laid out for, and what it shows there on a frame of its own.
+/// The size an instance's clip is laid out for, and what it shows there on a frame of its own, with its hidden layers when
+/// they are asked for.
 pub fn lay<'a>(clip: &'a Scene, s: &Shape, now: Now, deep: usize, values: &Values, hidden: bool) -> ([f32; 2], Vec<(Shape, Place<'a>)>) {
     let size = if clip.resize == Resize::Pins { [s.w, s.h] } else { clip.size };
-    (size, laid(clip, now, deep, size, values, hidden))
+    (size, laid(clip, now, deep, size, values, |l| (hidden || !l.hidden) && l.name != HIT))
 }
 
 /// The order in which things beside each other are drawn, as their places in the list: those with a depth are sorted by it

@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use strobe_game::{Files, From, How, Id, News, Prop, Value, World};
+use strobe_game::{Files, From, How, Id, Input, News, Prop, Value, World};
 use strobe_player::format::{Label, find, hex};
 use strobe_player::play::{self, Place};
 use strobe_player::{Ease, Edge, Key, Kind, Layer, Library, Now, Painter, Play, Resize, Scene, Shape, Values};
@@ -40,7 +40,7 @@ fn labelled(mut c: Scene, labels: &[(u32, &str)]) -> Scene { c.labels = labels.i
 fn ball() -> Scene { labelled(plain(6, 60.0), &[(1, "idle"), (4, "squash")]) }
 
 fn frame(w: &World, id: Id) -> u32 { w.get(id, Prop::Frame) as u32 }
-fn steps(w: &mut World, n: usize) { for _ in 0..n { w.step(); } }
+fn steps(w: &mut World, n: usize) { for _ in 0..n { w.step(&Input::default()); } }
 fn run() -> How { How { run: true, ..Default::default() } }
 fn label(l: &str) -> From { From::Label(l.into()) }
 
@@ -134,7 +134,7 @@ fn without_code_a_game_shows_what_a_film_shows() {
             p.scene_at(&scene, now, &l);
             p.finish();
             assert!(picture(&p) == picture(&painted(&mut w)), "step {n} of {step} a second looks different");
-            w.step();
+            w.step(&Input::default());
         }
         assert!(w.news().iter().all(|n| !matches!(n, News::Trouble(_))));
     }
@@ -144,7 +144,7 @@ fn without_code_a_game_shows_what_a_film_shows() {
 fn a_fast_clip_shows_the_frames_between() {
     let mut w = open(&timeline(48, 12.0, vec![layer("l", &[(1, &[on("Fast")])])]), &[("Fast", plain(100, 60.0))], 60);
     let fast = w.child(0, "fast").unwrap();
-    for n in 1..90 { w.step(); assert_eq!(frame(&w, fast), n + 1); }
+    for n in 1..90 { w.step(&Input::default()); assert_eq!(frame(&w, fast), n + 1); }
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn instances_come_and_go_with_the_timeline() {
     assert_eq!(w.news(), [News::New { id: 0, file: MAIN.into(), holder: 0, name: None }, new(1, "Ball", 0), new(3, "Box", 1), new(2, "Box", 0)]);
     steps(&mut w, 9);
     assert_eq!((frame(&w, 0), w.news()), (10, vec![]));
-    w.step();
+    w.step(&Input::default());
     assert_eq!((frame(&w, 0), w.news(), w.children(0)), (11, vec![News::Gone(3), News::Gone(1)], vec![2]));
     // What was known of it is gone too.
     assert_eq!((w.get(1, Prop::X), w.values(1).len(), w.children(1).len(), w.child(0, "ball")), (0.0, 0, 0, None));
@@ -173,7 +173,7 @@ fn a_part_plays_once_and_goes_on_with_another() {
     steps(&mut w, 4);
     assert_eq!(frame(&w, b), 5);
     w.news();
-    let watch = |w: &mut World, n: usize| (0..n).map(|_| { w.step(); (frame(w, b), w.news().len()) }).collect::<Vec<_>>();
+    let watch = |w: &mut World, n: usize| (0..n).map(|_| { w.step(&Input::default()); (frame(w, b), w.news().len()) }).collect::<Vec<_>>();
     w.play(b, label("squash"), How { run: true, once: true, then: Some("idle".into()) }).unwrap();
     assert_eq!(frame(&w, b), 4);
     assert_eq!(watch(&mut w, 8), [(5, 0), (6, 0), (1, 1), (2, 0), (3, 0), (1, 0), (2, 0), (3, 0)]);
@@ -209,7 +209,7 @@ fn several_frames_in_one_step_lose_nothing() {
     let b = w.child(0, "ball").unwrap();
     w.news();
     w.play(b, label("squash"), How { run: true, once: true, then: Some("idle".into()) }).unwrap();
-    w.step();
+    w.step(&Input::default());
     assert_eq!((frame(&w, b), w.news()), (1, vec![News::End { id: b, label: Some("squash".into()) }]));
     // An instance that the file plays once ends once as well.
     let mut w = open(&timeline(1, 24.0, vec![layer("l", &[(1, &[Shape { once: true, ..on("Ball") }])])]), &[("Ball", ball())], 60);
@@ -435,7 +435,7 @@ fn the_same_steps_give_the_same_news() {
     let go = || {
         let mut w = open(&scene, &clips, 60);
         for n in 0..1000 {
-            w.step();
+            w.step(&Input::default());
             if n % 90 == 7 { for c in w.children(0) { w.play(c, From::Frame(n % 5), How { run: true, once: n % 2 == 1, then: None }).unwrap(); } }
         }
         let mut frames = vec![];
@@ -475,7 +475,7 @@ fn a_thousand_instances() {
     let holder = timeline(12, 24.0, vec![layer("l", &[(1, &[dot("#ff0000")])])]);
     let mut w = open(&scene, &[("Ball", ball()), ("Holder", holder)], 60);
     let (start, mut worst) = (std::time::Instant::now(), 0.0f64);
-    for _ in 0..600 { let t = std::time::Instant::now(); w.step(); worst = worst.max(t.elapsed().as_secs_f64() * 1000.0); }
+    for _ in 0..600 { let t = std::time::Instant::now(); w.step(&Input::default()); worst = worst.max(t.elapsed().as_secs_f64() * 1000.0); }
     println!("1,000 instances: {:.3} ms a step, {worst:.3} ms at most", start.elapsed().as_secs_f64() * 1000.0 / 600.0);
     assert_eq!(w.children(0).len(), 1000);
 }

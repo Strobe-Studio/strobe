@@ -1,8 +1,12 @@
 //! A running game: the scene and its clips as they are now, moved on in steps of the same length, and drawn.
 //! It opens no files, windows or speakers.
+mod actions;
+mod buttons;
+mod input;
 mod node;
 mod world;
 
+pub use input::{Finger, Input, Key, Pad};
 pub use node::Prop;
 pub use serde_json::Value;
 pub use world::{Files, From, How, Id, News, World};

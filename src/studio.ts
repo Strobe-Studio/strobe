@@ -368,6 +368,7 @@ export const cancelExport = () => void attempt(() => Studio.exportCancel());
 
 /** Where a file is on this computer, and its size. */
 export const infoOf = (path: string) => attempt(() => JSON.parse(Studio.info(path)) as { full: string; bytes: number });
+if (Studio.tryEngineAtStart()) void Promise.all([Studio.tryEngine("1 + 1"), Studio.tryEngines(200)]).then(([two, rounds]) => console.log(`A second engine says ${two}, and ${rounds} rounds went well.`), console.error); // A trial; plan 550 takes it out.
 export const startupProject = () => Studio.startup();
 export const isGone = (path: string) => attempt(() => Studio.stamp(path)) === "";
 

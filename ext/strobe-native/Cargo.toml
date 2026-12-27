@@ -15,6 +15,9 @@ strobe-player = { path = "../../crates/strobe-player" }
 strobe-sound = { path = "../../crates/strobe-sound" }
 nsh-core = "0.11.1"
 nsh-gpu = "0.11.1"
+# nsh carries this engine too. Two builds of it in one program would clash, so this must be the
+# version nsh uses (Cargo.toml of nsh-js). They change together.
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std", "loader"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

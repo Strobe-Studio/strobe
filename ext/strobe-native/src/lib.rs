@@ -1,4 +1,5 @@
 //! Connects the window (App.tsx) to strobe-core.
+mod engine;
 mod stage;
 
 use nsh_core::prelude::*;
@@ -160,6 +161,21 @@ impl Studio {
 
     /// Stops the sound.
     pub fn silence() { speaker().stop(); }
+
+    /// A trial, taken out by plan 550: runs a script in an engine of its own, beside the window's.
+    /// Stops it after half a second, or after ms.
+    pub async fn try_engine(code: String, ms: Option<u32>) -> Result<String, String> {
+        blocking(move || match ms {
+            None => engine::try_it(&code),
+            Some(ms) => engine::try_for(&code, std::time::Duration::from_millis(ms.into())),
+        }).await.map_err(|e| e.to_string())?
+    }
+
+    /// Part of the trial: a small script in a new engine, this many times. Answers with how many went well.
+    pub async fn try_engines(rounds: u32) -> Result<String, String> { blocking(move || engine::many(rounds)).await.map_err(|e| e.to_string())? }
+
+    /// Part of the trial: whether to try the engine at the start and print the answer, from STROBE_TRY_ENGINE=1.
+    pub fn try_engine_at_start() -> bool { std::env::var("STROBE_TRY_ENGINE").is_ok_and(|t| t == "1") }
 
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.
     pub fn refresh() -> Option<String> {

@@ -1,12 +1,12 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
-use crate::project::{Entry, Project};
+use crate::project::{Entry, Project, read_art, read_picture};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{Art, Scene};
+use strobe_player::Scene;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -33,15 +33,17 @@ pub fn check(project: &Project) -> Vec<Finding> {
         if let Some(f) = small.get(&name.to_lowercase()) { return Some(format!("uses {name}, but the file is called {f}")) }
         match project.info(name) { Ok(_) => None, Err(e) if e.contains("outside") => Some(format!("uses {name}, which is outside the project")), Err(_) => Some(format!("uses {name}, which does not exist")) }
     };
-    let mut art = BTreeSet::new();
+    let (mut art, mut pictures) = (BTreeSet::new(), BTreeSet::new());
     for f in files.iter().filter(|f| f.kind == "scene") {
         let scene = match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => s, Err(e) => { say(&f.path, None, e); continue } };
-        let drawings: BTreeSet<&str> = scene.art().collect();
-        for name in drawings.iter().copied().chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
-            if let Some(e) = missing(name) { say(&f.path, None, e); } else if drawings.contains(name) { art.insert(name.to_owned()); }
+        for name in scene.art().chain(scene.pictures()).chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
+            if let Some(e) = missing(name) { say(&f.path, None, e); }
         }
+        art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
+        pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
     }
-    for name in art { if let Err(e) = project.read(&name).and_then(|(text, _)| Art::parse(&text)) { say(&name, None, e); } }
+    for name in art { if let Err(e) = read_art(project, &name) { say(&name, None, e); } }
+    for name in pictures { if let Err(e) = read_picture(project, &name) { say(&name, None, e); } }
     for f in files.iter().filter(|f| f.kind == "doc") {
         let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
         for (line, name) in links(&text) { if !leads(&files, &name) { say(&f.path, Some(line), format!("[[{name}]] leads nowhere")); } }

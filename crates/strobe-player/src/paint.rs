@@ -1,8 +1,9 @@
 //! Turns shapes into triangles for the graphics card.
 use crate::art::{Art, Library, Paint};
 use crate::format::{Blend, Kind, Scene, Shape, color};
+use crate::picture::Picture;
 use crate::tween::shapes_at;
-use lyon::math::{Point, Transform, Vector, vector};
+use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
 use std::collections::HashMap;
@@ -26,6 +27,8 @@ pub type Ramp = [[u8; 4]; 256];
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Draw(Range<u32>),
+    /// One of the painter's pictures. The vertices' grad says which part of it goes where, from 0 to 1.
+    Picture { range: Range<u32>, picture: usize, crisp: bool, opacity: f32, tone: [f32; 6] },
     /// From here on, only what is within these triangles shows. Unclip has the same range and ends it.
     Clip(Range<u32>), Unclip(Range<u32>),
     /// What follows is drawn by itself, then laid over the rest as one picture.
@@ -41,6 +44,8 @@ pub struct Painter {
     pub mesh: VertexBuffers<Vertex, u32>,
     pub ramps: Vec<Ramp>,
     pub steps: Vec<Step>,
+    /// The pictures that the steps use, each one once.
+    pub pictures: Vec<Arc<Picture>>,
     /// How many indices are in a step already.
     drawn: u32,
     /// The clips that have not ended.
@@ -68,7 +73,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -76,6 +81,7 @@ impl Painter {
         self.ramps.clear();
         self.known.clear();
         self.steps.clear();
+        self.pictures.clear();
         self.drawn = 0;
         self.clips.clear();
         self.scale = scale;
@@ -149,7 +155,11 @@ impl Painter {
         let path = s.path();
         let tone = self.tone;
         let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|c| toned(c, tone, opacity));
-        if s.kind == Kind::Art { self.art(s, opacity, library); } else if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
+        match s.kind {
+            Kind::Art => self.art(s, opacity, library),
+            Kind::Pixels => self.picture(s, opacity, library),
+            _ => if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
+        }
         if !s.inside.is_empty() {
             let clips = s.kind != Kind::Group;
             if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
@@ -168,9 +178,21 @@ impl Painter {
         for l in scene.layers.iter().filter(|l| !l.hidden) { for s in shapes_at(l, frame) { self.shape(&s, library); } }
     }
 
+    fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {
+        let Some(p) = s.src.as_ref().and_then(|n| library.pictures.get(n)) else { return };
+        self.finish();
+        let picture = self.pictures.iter().position(|o| Arc::ptr_eq(o, p)).unwrap_or_else(|| { self.pictures.push(p.clone()); self.pictures.len() - 1 });
+        let place = s.placing([1.0, 1.0]).then(&self.view);
+        let first = self.mesh.vertices.len() as u32;
+        self.mesh.vertices.extend([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]].map(|[u, v]| Vertex { pos: place.transform_point(point(u, v)).to_array(), color: [1.0; 4], grad: [u, v, 0.0] }));
+        self.mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| i + first));
+        let range = self.fresh();
+        self.steps.push(Step::Picture { range, picture, crisp: s.crisp, opacity, tone: self.tone });
+    }
+
     fn art(&mut self, s: &Shape, opacity: f32, library: &Library) {
-        let Some((src, art)) = s.src.as_ref().and_then(|n| library.get_key_value(n)) else { return };
-        let to = s.to.as_ref().and_then(|n| library.get_key_value(n));
+        let Some((src, art)) = s.src.as_ref().and_then(|n| library.art.get_key_value(n)) else { return };
+        let to = s.to.as_ref().and_then(|n| library.art.get_key_value(n));
         let mix = (s.mix * 512.0).round() / 512.0;
         let size = to.map_or(art.size, |(_, b)| std::array::from_fn(|i| art.size[i] + (b.size[i] - art.size[i]) * mix));
         let place = s.placing(size).then(&self.view);

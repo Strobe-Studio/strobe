@@ -1,14 +1,16 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
-use strobe_player::{Art, Library, Scene};
+use strobe_player::{Art, Library, Picture, Scene};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
 const MAX_TEXT: u64 = 8 * 1024 * 1024;
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// The most files the window is told about. It asks every second.
 const MAX_FILES: usize = 20_000;
 
@@ -137,11 +139,19 @@ impl Project {
 
     /// The text and its stamp.
     pub fn read(&self, path: &str) -> Result<(String, String), String> {
+        let (bytes, stamp) = self.load(path, MAX_TEXT)?;
+        Ok((text(path, bytes)?, stamp))
+    }
+
+    /// The bytes of a file that is not text, such as a picture, and its stamp.
+    pub fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), String> { self.load(path, MAX_BYTES) }
+
+    fn load(&self, path: &str, most: u64) -> Result<(Vec<u8>, String), String> {
         let full = self.resolve(path)?;
         let stamp = self.stamp(path)?;
         let why = |e: std::io::Error| format!("{path} could not be read: {e}");
-        if fs::metadata(&full).map_err(why)?.len() > MAX_TEXT { return Err(format!("{path} is too large to open here.")) }
-        Ok((text(path, fs::read(full).map_err(why)?)?, stamp))
+        if fs::metadata(&full).map_err(why)?.len() > most { return Err(format!("{path} is too large to open here.")) }
+        Ok((fs::read(full).map_err(why)?, stamp))
     }
 
     /// Writes the whole file in one step, so a crash never leaves half of it. With a
@@ -178,12 +188,17 @@ pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents
 /// Documents to start from and fill in.
 pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md"];
 
-/// Reads all the art a scene uses. What cannot be read is left out, and said.
+pub(crate) fn read_art(project: &Project, name: &str) -> Result<Art, String> { Art::parse(&project.read(name)?.0) }
+pub(crate) fn read_picture(project: &Project, name: &str) -> Result<Picture, String> { Picture::parse(&project.bytes(name)?.0) }
+
+/// Reads all the art and pictures a scene uses. What cannot be read is left out, and said.
 pub fn library(project: &Project, scene: &Scene) -> (Library, Vec<String>) {
-    let names: std::collections::BTreeSet<&str> = scene.art().collect();
-    let (mut art, mut problems) = (Library::new(), vec![]);
-    for n in names {
-        match project.read(n).and_then(|(text, _)| Art::parse(&text)) { Ok(a) => { art.insert(n.into(), Arc::new(a)); } Err(e) => problems.push(format!("{n}: {e}")) }
+    let (mut library, mut problems) = (Library::default(), vec![]);
+    for n in scene.art().collect::<BTreeSet<_>>() {
+        match read_art(project, n) { Ok(a) => { library.art.insert(n.into(), Arc::new(a)); } Err(e) => problems.push(format!("{n}: {e}")) }
     }
-    (art, problems)
+    for n in scene.pictures().collect::<BTreeSet<_>>() {
+        match read_picture(project, n) { Ok(p) => { library.pictures.insert(n.into(), Arc::new(p)); } Err(e) => problems.push(format!("{n}: {e}")) }
+    }
+    (library, problems)
 }

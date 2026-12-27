@@ -73,11 +73,13 @@ pub enum Blend { #[default] Normal, Multiply, Screen, Overlay,
     Hard,
     Darken, Lighten, Add, Subtract, Difference }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind { Rect, Ellipse, Path,
     /// A drawing from an SVG file, stretched to the box.
     Art,
+    /// A picture from a PNG file, stretched to the box.
+    Pixels,
     /// Only holds the shapes inside it.
     Group }
 
@@ -124,9 +126,12 @@ pub struct Shape {
     /// A curve through the points instead of straight lines.
     #[serde(default, skip_serializing_if = "is_false")]
     pub smooth: bool,
-    /// The art's file, from the project's folder.
+    /// The file of an art or a picture, from the project's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
+    /// A picture keeps hard pixel edges when it is enlarged, for pixel art.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub crisp: bool,
     /// A drawing of the same lines it is turning into, and how far along it is, 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
@@ -198,7 +203,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -307,14 +312,14 @@ impl Shape {
     /// From the coordinates of what is inside to those of its holder or the scene.
     pub fn content(&self) -> Transform { self.placing(self.view.unwrap_or([self.w, self.h])) }
 
-    /// Its outline in its holder or the scene, turned. For art and groups, their box.
+    /// Its outline in its holder or the scene, turned. For art, pictures and groups, their box.
     pub fn path(&self) -> Path {
         let still = self.rot == 0.0 && self.skew == 0.0 && !self.flip;
         // Turned, it is made in the coordinates of its box first.
         let [x, y] = if still { [self.x, self.y] } else { [0.0; 2] };
         let mut b = Path::builder();
         match self.kind {
-            Kind::Rect | Kind::Art | Kind::Group => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
+            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
             Kind::Ellipse => b.add_ellipse(point(x + self.w / 2.0, y + self.h / 2.0), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive),
             Kind::Path if self.points.len() > 1 => {
                 let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + x, p[1] + y)).collect();
@@ -354,6 +359,10 @@ impl Shape {
         if !(0.0..=1.0).contains(&self.opacity) { return bad("opacity goes from 0 to 1") }
         if self.kind == Kind::Path && self.points.len() < 2 { return bad("a path needs at least 2 points") }
         if self.kind == Kind::Art && self.src.is_none() { return bad("art needs a file: \"src\"") }
+        if self.kind == Kind::Pixels {
+            if !self.src.as_ref().is_some_and(|s| s.to_lowercase().ends_with(".png")) { return bad("pixels need a .png file: \"src\"") }
+            if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("pixels have no fill, stroke, points or shapes inside: put them inside another shape to cut them off") }
+        }
         if self.kind == Kind::Group {
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() { return bad("a group has no fill, stroke or points: give them to the shapes inside") }
             if self.inside.is_empty() { return bad("a group needs at least one shape inside") }
@@ -443,8 +452,14 @@ impl Scene {
         Ok(())
     }
 
+    /// Every shape of a kind, in all keys and at every depth.
+    fn all(&self, kind: Kind) -> impl Iterator<Item = &Shape> { self.layers.iter().flat_map(|l| &l.keys).flat_map(|k| every(&k.shapes)).filter(move |s| s.kind == kind) }
+
     /// Every art file it uses.
-    pub fn art(&self) -> impl Iterator<Item = &str> { self.layers.iter().flat_map(|l| &l.keys).flat_map(|k| every(&k.shapes)).flat_map(|s| [&s.src, &s.to]).flatten().map(String::as_str) }
+    pub fn art(&self) -> impl Iterator<Item = &str> { self.all(Kind::Art).flat_map(|s| [&s.src, &s.to]).flatten().map(String::as_str) }
+
+    /// Every PNG file it uses.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> { self.all(Kind::Pixels).filter_map(|s| s.src.as_deref()) }
 
     /// The file's text: numbers rounded, one shape per line, so it is short to read and changes show clearly.
     pub fn to_text(&self) -> String {
@@ -568,6 +583,32 @@ mod tests {
         let fine = scene(vec![deep(32)]);
         assert_eq!(Scene::parse(&fine.to_text()).unwrap(), fine);
         assert!(wrong(vec![deep(33)]).contains("32 levels"));
+    }
+
+    #[test]
+    fn pictures_go_inside_a_shape() {
+        let face = shape(r##"{"id":"face","kind":"ellipse","x":300,"y":100,"w":200,"h":240,"fill":"#fcd7b8","stroke":"#1f2430","inside":[
+  {"id":"blush","kind":"pixels","src":"library/hero/blush.png","x":-10,"y":60,"w":220,"h":120,"blend":"multiply","opacity":0.7}]}"##);
+        let mut s = scene(vec![face, Shape::art("a", "library/a.svg", 0.0, 0.0, 1.0, 1.0)]);
+        let text = s.to_text();
+        assert_eq!(Scene::parse(&text).unwrap(), s);
+        assert!(!text.contains("crisp"), "{text}");
+        assert_eq!((s.pictures().collect::<Vec<_>>(), s.art().collect::<Vec<_>>()), (vec!["library/hero/blush.png"], vec!["library/a.svg"]));
+        find_mut(&mut s.layers[0].keys[0].shapes, "blush").unwrap().crisp = true;
+        let text = s.to_text();
+        assert!(text.contains(r#""crisp":true"#), "{text}");
+        assert_eq!(Scene::parse(&text).unwrap(), s);
+    }
+
+    #[test]
+    fn mistakes_with_pictures_are_explained() {
+        let p = |more: &str| shape(&format!(r##"{{"id":"p","kind":"pixels","x":0,"y":0,"w":9,"h":9{more}}}"##));
+        assert!(scene(vec![p(r#","src":"a.PNG""#)]).check().is_ok());
+        for more in ["", r#","src":"a.jpg""#] { let e = wrong(vec![p(more)]); assert!(e.contains("\"p\"") && e.contains("pixels need a .png file"), "{e}"); }
+        for more in [r##""fill":"#ff0000""##, r##""stroke":"#ff0000""##, r#""points":[[0,0],[1,1]]"#, r#""inside":[{"id":"in","kind":"rect","x":0,"y":0,"w":1,"h":1}]"#] {
+            let e = wrong(vec![p(&format!(r#","src":"a.png",{more}"#))]);
+            assert!(e.contains("\"p\"") && e.contains("pixels have no"), "{e}");
+        }
     }
 
     #[test]

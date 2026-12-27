@@ -1,12 +1,12 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
-use crate::project::{CHANGED, Project};
+use crate::project::{CHANGED, Project, read_art, read_picture};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use serde_json::{Value, json};
 use strobe_player::format::{color, every};
 use strobe_player::{point, tween::shapes_at};
-use strobe_player::{Art, Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
+use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
 
 type P = [f32; 2];
 const UNDO: usize = 200;
@@ -82,8 +82,8 @@ enum Drag {
 pub struct Editor {
     pub scene: Scene,
     pub art: Library,
-    /// The art files' stamps when they were read.
-    art_stamps: HashMap<String, String>,
+    /// The stamps of the art and picture files when they were read.
+    art_stamps: HashMap<(Kind, String), String>,
     pub path: String,
     project: Project,
     stamp: String,
@@ -135,11 +135,15 @@ fn simplify(p: &[P], by: f32) -> Vec<P> {
 }
 fn hits(s: &Shape, p: P, slack: f32, art: &Library) -> bool {
     if s.kind == Kind::Art {
-        let Some(a) = s.src.as_ref().and_then(|n| art.get(n)) else { return false };
-        let a = match s.to.as_ref().and_then(|n| art.get(n)) { Some(b) => &a.mix(b, s.mix), None => &**a };
+        let Some(a) = s.src.as_ref().and_then(|n| art.art.get(n)) else { return false };
+        let a = match s.to.as_ref().and_then(|n| art.art.get(n)) { Some(b) => &a.mix(b, s.mix), None => &**a };
         let Some(back) = s.placing(a.size).inverse() else { return false };
         let q = back.transform_point(point(p[0], p[1]));
         return a.hit([q.x, q.y], slack * a.size[0] / s.w.max(1e-3))
+    }
+    if s.kind == Kind::Pixels {
+        let (Some(a), Some(back)) = (s.src.as_ref().and_then(|n| art.pictures.get(n)), s.placing([1.0, 1.0]).inverse()) else { return false };
+        return a.hit(back.transform_point(point(p[0], p[1])).to_array())
     }
     let (o, closed) = s.outline();
     if o.is_empty() { return false }
@@ -162,26 +166,35 @@ impl Editor {
         let (text, stamp) = project.read(path)?;
         let scene = Scene::parse(&text)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let mut e = Editor { saved: scene.clone(), scene, art: Library::new(), art_stamps: HashMap::new(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), art_stamps: HashMap::new(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
         e.read_art();
         Ok(e)
     }
 
-    /// Reads the art files that are new or have changed.
-    fn read_art(&mut self) {
-        for n in self.scene.art().collect::<HashSet<_>>() {
-            let stamp = self.project.stamp(n).unwrap_or_default();
-            if self.art_stamps.get(n) == Some(&stamp) { continue }
-            match self.project.read(n).and_then(|(text, _)| Art::parse(&text)) { Ok(a) => { self.art.insert(n.into(), Arc::new(a)); } Err(_) => { self.art.remove(n); } }
-            self.art_stamps.insert(n.into(), stamp);
+    /// Reads the art and picture files that are new or have changed. True when there were any.
+    fn read_art(&mut self) -> bool {
+        let names: HashSet<_> = self.scene.art().map(|n| (Kind::Art, n.to_owned())).chain(self.scene.pictures().map(|n| (Kind::Pixels, n.to_owned()))).collect();
+        let mut changed = false;
+        for file in names {
+            let stamp = self.project.stamp(&file.1).unwrap_or_default();
+            if self.art_stamps.get(&file) == Some(&stamp) { continue }
+            let n = &file.1;
+            if file.0 == Kind::Art {
+                match read_art(&self.project, n) { Ok(a) => { self.art.art.insert(n.clone(), Arc::new(a)); } Err(_) => { self.art.art.remove(n); } }
+            } else {
+                match read_picture(&self.project, n) { Ok(p) => { self.art.pictures.insert(n.clone(), Arc::new(p)); } Err(_) => { self.art.pictures.remove(n); } }
+            }
+            self.art_stamps.insert(file, stamp);
+            changed = true;
         }
+        changed
     }
 
     /// Another scene comes in front. A drag that was going on ends where it is.
     pub fn leave(&mut self) { self.drag = None; self.draft = None; }
 
     /// This scene comes in front again: picks up what others changed meanwhile, art included.
-    pub fn back(&mut self) -> Result<bool, String> { let r = self.refresh(); self.read_art(); r }
+    pub fn back(&mut self) -> Result<bool, String> { self.refresh() }
 
     pub fn frame(&self) -> u32 { self.frame }
 
@@ -402,9 +415,15 @@ impl Editor {
         Ok(())
     }
 
-    /// Picks up what someone else wrote to the file. True when the scene changed.
-    /// With unsaved changes of ours it only notes the conflict.
+    /// Picks up what someone else wrote to the scene's file or to a drawing or picture it uses. True when
+    /// something changed. With unsaved changes of ours to the scene it only notes the conflict.
     pub fn refresh(&mut self) -> Result<bool, String> {
+        let scene = self.refresh_scene();
+        let art = self.read_art();
+        scene.map(|s| s || art)
+    }
+
+    fn refresh_scene(&mut self) -> Result<bool, String> {
         let now = self.project.stamp(&self.path)?;
         if now == self.stamp || now.is_empty() || self.conflict { return Ok(false) }
         if self.dirty() || self.drag.is_some() { self.conflict = true; return Ok(true) }

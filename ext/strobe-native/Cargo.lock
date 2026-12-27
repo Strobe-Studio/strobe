@@ -2245,6 +2245,7 @@ dependencies = [
  "bytemuck",
  "lyon",
  "lyon_extra",
+ "png",
  "roxmltree",
  "serde",
  "serde_json",

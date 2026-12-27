@@ -51,9 +51,11 @@ fn mix_color(a: &Option<String>, b: &Option<String>, t: f32) -> Option<String> {
 /// The shape part of the way from a to b.
 pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     let holds = !a.inside.is_empty() || !b.inside.is_empty();
-    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Group);
+    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group);
+    // One picture stays until the next key, but moves on the way there.
+    let pictures = a.kind == Kind::Pixels && b.kind == Kind::Pixels;
     // Different drawings, a group and something else, or a thing that turns round, change on the last frame.
-    if (whole(a) || whole(b)) && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
+    if (whole(a) || whole(b)) && !pictures && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
     if a.flip != b.flip && (a.kind == b.kind || holds) { return a.clone() }
     let same = a.kind == b.kind && a.points.len() == b.points.len() && a.closed == b.closed && a.smooth == b.smooth;
     let mut s = if same {
@@ -178,6 +180,19 @@ mod tests {
         // Halfway from circle to square: larger than the circle, smaller than the square.
         let size = area(&s.outline().0).abs();
         assert!(size > 7854.0 && size < 10000.0, "{size}");
+    }
+
+    #[test]
+    fn a_picture_moves_and_changes_on_the_next_key() {
+        let picture = |src: &str, x, opacity| Shape { src: Some(src.into()), opacity, crisp: src == "a.png", ..Shape::new("p", Kind::Pixels, x, 0.0, 10.0, 10.0) };
+        let b = Shape { rot: 90.0, tint: Some("#ff0000".into()), tinted: 1.0, ..picture("b.png", 100.0, 0.0) };
+        let l = layer(picture("a.png", 0.0, 1.0), b.clone(), Some(Ease::Linear));
+        let s = &shapes_at(&l, 6)[0];
+        assert_eq!((s.src.as_deref(), s.crisp, s.x, s.rot, s.opacity, s.tinted, s.tint.as_deref()), (Some("a.png"), true, 50.0, 45.0, 0.5, 0.5, Some("#ff0000")));
+        assert_eq!(shapes_at(&l, 11)[0], b);
+        // It does not turn into another kind of shape.
+        let l = layer(picture("a.png", 0.0, 1.0), Shape { id: "p".into(), ..ball(100.0) }, Some(Ease::Linear));
+        assert_eq!(shapes_at(&l, 10)[0], picture("a.png", 0.0, 1.0));
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Clips, layers and blend modes, as they come out of the graphics card. Without one these tests fail.
 use strobe_gpu::{Board, wgpu};
 use strobe_player::format::color;
-use strobe_player::{Blend, Kind, Library, Painter, Scene, Shape, Step};
+use std::sync::Arc;
+use strobe_player::{Blend, Kind, Library, Painter, Picture, Scene, Shape, Step};
 
 const SIZE: u32 = 64;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -9,8 +10,8 @@ const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 const GREY: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
 
-struct Picture(Vec<u8>);
-impl Picture {
+struct Shot(Vec<u8>);
+impl Shot {
     #[track_caller]
     fn has(&self, x: u32, y: u32, want: [u8; 3]) {
         let i = ((y * SIZE + x) * 4) as usize;
@@ -20,7 +21,7 @@ impl Picture {
 }
 
 /// Draws on white, one picture after another with the same board.
-fn draw<const N: usize>(paints: [&dyn Fn(&mut Painter); N]) -> [Picture; N] {
+fn draw<const N: usize>(paints: [&dyn Fn(&mut Painter); N]) -> [Shot; N] {
     let adapter = pollster::block_on(wgpu::Instance::default().request_adapter(&Default::default())).expect("a graphics card");
     let (d, q) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
     let extent = wgpu::Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 };
@@ -39,7 +40,7 @@ fn draw<const N: usize>(paints: [&dyn Fn(&mut Painter); N]) -> [Picture; N] {
         d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         let pixels = out.slice(..).get_mapped_range().unwrap().to_vec();
         out.unmap();
-        Picture(pixels)
+        Shot(pixels)
     })
 }
 
@@ -136,7 +137,7 @@ fn a_shape_uses_a_layer_only_for_a_blend_mode() {
         scene.layers[0].keys[0].shapes = shapes;
         let mut p = Painter::new();
         p.begin([0.0, 0.0], 1.0);
-        p.scene(&scene, 1, &Library::new());
+        p.scene(&scene, 1, &Library::default());
         p.finish();
         (p.steps, p.mesh.indices.len() as u32)
     };
@@ -145,7 +146,7 @@ fn a_shape_uses_a_layer_only_for_a_blend_mode() {
     let (mixed, n) = steps(vec![shape(Blend::Multiply, 0.5)]);
     assert_eq!(mixed, [Step::Push { opacity: 0.5, blend: Blend::Multiply }, Step::Draw(0..n), Step::Pop]);
     // The outline lies half over the fill, and is still seen through as one.
-    let [p] = draw([&|p| { p.fill(&Shape::new("b", Kind::Rect, 0.0, 0.0, 64.0, 64.0).path(), color("#808080").unwrap()); p.shape(&shape(Blend::Multiply, 0.5), &Library::new()); }]);
+    let [p] = draw([&|p| { p.fill(&Shape::new("b", Kind::Rect, 0.0, 0.0, 64.0, 64.0).path(), color("#808080").unwrap()); p.shape(&shape(Blend::Multiply, 0.5), &Library::default()); }]);
     for at in [9, 11, 30] { p.has(at, at, [128, 64, 64]); }
 }
 
@@ -161,7 +162,7 @@ fn holder() -> Shape {
 
 #[test]
 fn a_shape_cuts_off_what_is_inside() {
-    let see = |s: Shape| move |p: &mut Painter| p.shape(&s, &Library::new());
+    let see = |s: Shape| move |p: &mut Painter| p.shape(&s, &Library::default());
     let half = Shape { opacity: 0.5, ..holder() };
     let mut group = Shape { kind: Kind::Group, fill: None, stroke: None, view: Some([88.0, 44.0]), tint: Some("#ffffff".into()), tinted: 0.5, ..holder() };
     (group.inside[0].x, group.inside[0].y, group.inside[0].w, group.inside[0].h) = (-20.0, 0.0, 40.0, 44.0);
@@ -178,7 +179,59 @@ fn a_shape_cuts_off_what_is_inside() {
 
     let mut p = Painter::new();
     p.begin([0.0, 0.0], 1.0);
-    p.shape(&holder(), &Library::new());
+    p.shape(&holder(), &Library::default());
     p.finish();
     assert!(matches!(p.steps.as_slice(), [Step::Draw(_), Step::Clip(a), Step::Draw(_), Step::Unclip(b), Step::Draw(_)] if a == b), "{:?}", p.steps);
+}
+
+/// Red and green over blue and half see-through white, filling the whole view.
+fn pixels() -> (Shape, Library) {
+    let whole = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [128; 4]].concat();
+    let mut library = Library::default();
+    library.pictures.insert("a.png".into(), Arc::new(Picture { size: [2, 2], levels: vec![whole, vec![96, 96, 96, 223]] }));
+    (Shape { src: Some("a.png".into()), crisp: true, ..Shape::new("p", Kind::Pixels, 0.0, 0.0, 64.0, 64.0) }, library)
+}
+
+#[test]
+fn a_picture_shows_its_pixels() {
+    let (s, library) = pixels();
+    let see = |shapes: Vec<Shape>| { let library = &library; move |p: &mut Painter| { square(p, 0.0, 64.0, [0.0, 0.0, 0.0, 1.0]); for s in &shapes { p.shape(s, library); } } };
+    let one = |s: Shape| see(vec![s]);
+    let circle = Shape { inside: vec![s.clone()], ..Shape::new("c", Kind::Ellipse, 0.0, 0.0, 64.0, 64.0) };
+    let small = |x: f32, flip| Shape { x, flip, w: 32.0, h: 32.0, ..s.clone() };
+    let [plain, clipped, tinted, faint, smooth, two, mixed] = draw([
+        &one(s.clone()), &one(circle), &one(Shape { tint: Some("#000000".into()), tinted: 0.5, ..s.clone() }), &one(Shape { opacity: 0.5, ..s.clone() }), &one(Shape { crisp: false, ..s.clone() }),
+        &see(vec![small(0.0, false), small(32.0, true)]),
+        // On black, multiply leaves black. A shape after it is drawn as before.
+        &see(vec![Shape { blend: Blend::Multiply, ..s.clone() }, Shape { fill: Some("#ff0000".into()), ..Shape::new("r", Kind::Rect, 0.0, 0.0, 9.0, 9.0) }]),
+    ]);
+    let quarters = |p: &Shot, want: [[u8; 3]; 4]| for ((x, y), want) in [(20, 20), (44, 20), (20, 44), (44, 44)].into_iter().zip(want) { p.has(x, y, want); };
+    quarters(&plain, [[255, 0, 0], [0, 255, 0], [0, 0, 255], [128; 3]]);
+    // Hard edges, up to the middle and the rim.
+    for x in [0, 31] { plain.has(x, x, [255, 0, 0]); }
+    plain.has(32, 31, [0, 255, 0]);
+    quarters(&clipped, [[255, 0, 0], [0, 255, 0], [0, 0, 255], [128; 3]]);
+    for x in [2, 61] { clipped.has(x, x, [0; 3]); }
+    quarters(&tinted, [[128, 0, 0], [0, 128, 0], [0, 0, 128], [64; 3]]);
+    quarters(&faint, [[128, 0, 0], [0, 128, 0], [0, 0, 128], [64; 3]]);
+    // Between red and green there is some of both.
+    let i = (8 * SIZE as usize + 32) * 4;
+    assert!(smooth.0[i] > 90 && smooth.0[i + 1] > 90, "{:?}", &smooth.0[i..i + 4]);
+    // The second one is mirrored.
+    for (x, want) in [(8, [255, 0, 0]), (24, [0, 255, 0]), (40, [0, 255, 0]), (56, [255, 0, 0])] { two.has(x, 8, want); }
+    mixed.has(44, 20, [0; 3]);
+    mixed.has(4, 4, [255, 0, 0]);
+}
+
+#[test]
+fn a_picture_is_held_once() {
+    let (s, library) = pixels();
+    let mut p = Painter::new();
+    p.begin([0.0, 0.0], 1.0);
+    p.shape(&Shape { opacity: 0.5, ..s.clone() }, &library);
+    p.shape(&s, &library);
+    p.shape(&Shape { src: Some("gone.png".into()), ..s }, &library);
+    p.finish();
+    assert_eq!(p.pictures.len(), 1);
+    assert!(matches!(p.steps.as_slice(), [Step::Picture { picture: 0, opacity: 0.5, .. }, Step::Picture { picture: 0, crisp: true, .. }]), "{:?}", p.steps);
 }

@@ -1,9 +1,10 @@
 //! Works the way a person does: a project in a real folder, and the pointer on the stage.
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_core::{Command, Editor, Project, Scenes, check, fit};
-use strobe_player::{Kind, Painter, Scene};
+use strobe_player::{Kind, Painter, Scene, Shape};
 
 struct Dir(PathBuf);
 impl Dir {
@@ -288,10 +289,61 @@ fn art_changed_by_others_is_read_again() {
     run(s.current_mut().unwrap(), r#"{"do":"add_shape","shape":{"id":"a","kind":"art","src":"library/a.svg","x":0,"y":0,"w":10,"h":10}}"#);
     run(s.current_mut().unwrap(), r#"{"do":"save"}"#);
     s.open(SCENE).unwrap();
-    assert_eq!(s.current().unwrap().art["library/a.svg"].size, [10.0, 10.0]);
+    assert_eq!(s.current().unwrap().art.art["library/a.svg"].size, [10.0, 10.0]);
     p.write("library/a.svg", &svg(2000), None).unwrap();
     s.open(SCENE).unwrap();
-    assert_eq!(s.current().unwrap().art["library/a.svg"].size, [2000.0, 10.0]);
+    assert_eq!(s.current().unwrap().art.art["library/a.svg"].size, [2000.0, 10.0]);
+}
+
+/// A picture as a PNG file, from its RGBA pixels.
+fn png(w: u32, h: u32, pixels: &[u8]) -> Vec<u8> {
+    let mut out = vec![];
+    let mut e = png::Encoder::new(&mut out, w, h);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(pixels).unwrap();
+    out
+}
+
+#[test]
+fn a_picture_painted_elsewhere_shows_by_itself() {
+    const FILE: &str = "library/a.png";
+    let d = Dir::new();
+    let (p, mut e) = (d.project(), d.editor());
+    fs::create_dir_all(d.0.join("library")).unwrap();
+    fs::write(d.0.join(FILE), png(1, 1, &[255; 4])).unwrap();
+    run(&mut e, r#"{"do":"add_shape","shape":{"id":"a","kind":"pixels","src":"library/a.png","x":100,"y":100,"w":200,"h":100}}"#);
+    // It is read although the scene has changes that are not saved.
+    assert!(e.refresh().unwrap() && e.dirty());
+    let first = e.art.pictures[FILE].clone();
+    assert!(!e.refresh().unwrap() && Arc::ptr_eq(&first, &e.art.pictures[FILE]));
+    // The left half can be seen, the right half cannot.
+    fs::write(d.0.join(FILE), png(2, 1, &[9, 9, 9, 255, 9, 9, 9, 20])).unwrap();
+    assert!(e.refresh().unwrap() && !Arc::ptr_eq(&first, &e.art.pictures[FILE]));
+    assert_eq!(e.art.pictures[FILE].size, [2, 1]);
+    for (at, selected) in [([250.0, 150.0], 0), ([150.0, 150.0], 1)] {
+        drag(&mut e, &[at, at]);
+        assert_eq!(e.state()["selected"], selected);
+    }
+    drag(&mut e, &[[150.0, 150.0], [160.0, 170.0]]);
+    assert!(close(e.scene.layers[0].keys[0].shapes[0].y, 120.0));
+    let (library, problems) = strobe_core::project::library(&p, &e.scene);
+    assert_eq!((library.pictures.len(), problems.len()), (1, 0));
+    fs::remove_file(d.0.join(FILE)).unwrap();
+    assert!(e.refresh().unwrap() && e.art.pictures.is_empty());
+}
+
+#[test]
+fn check_looks_at_pictures() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut s = Scene::new("A");
+    s.layers[0].keys[0].shapes = ["gone", "bad", "good"].map(|n| Shape { src: Some(format!("library/{n}.png")), ..Shape::new(n, Kind::Pixels, 0.0, 0.0, 9.0, 9.0) }).to_vec();
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    fs::create_dir_all(d.0.join("library")).unwrap();
+    fs::write(d.0.join("library/bad.png"), "x").unwrap();
+    fs::write(d.0.join("library/good.png"), png(1, 1, &[0; 4])).unwrap();
+    let found: Vec<String> = check(&p).iter().map(|f| f.to_string()).collect();
+    assert!(found.len() == 2 && found[0].starts_with("library/bad.png: The picture could not be read") && found[1] == format!("{SCENE}: uses library/gone.png, which does not exist"), "{found:#?}");
 }
 
 #[test]

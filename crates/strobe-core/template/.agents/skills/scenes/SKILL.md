@@ -50,7 +50,7 @@ A scene is one JSON file in `scenes/`. This one is complete: a ball falls, squas
 - `tween` on a key makes the frames between it and the **next** key: `linear`, `in` (starts slow, for falling), `out` (ends slow, for rising), `smooth` (both). Without it, the drawing holds and then jumps.
 - **The same `id` in two keys is the same thing at two moments.** Place, size, turn, colours, outline and opacity change together. Keep ids the same, and never use one for something else.
 - Shapes of a different kind turn into each other, such as a circle into a star. A shape with no partner fades in or out.
-- Drawings from files move, turn and change size, but one file does not turn into another: that changes on the next key.
+- Drawings from files move, turn and change size, but one file does not turn into another: that changes on the next key. A picture (`pixels`) keeps moving until then.
 
 ## Shapes
 
@@ -60,6 +60,7 @@ All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degr
 - `rect` and `ellipse`: need nothing more. Without `fill` or `stroke` they cannot be seen.
 - `path`: `points` such as `[[0,0],[50,80],[100,0]]`, counted from the shape's x and y. `"closed": true` joins the end to the start, `"smooth": true` makes a curve through the points.
 - `art`: a drawing from an SVG file, stretched to the box: `"src":"library/hero/hero-idle.svg"`. Keep w and h in the proportions of its viewBox. `"flip": true` mirrors it, `skew` slants it in degrees, `"tint":"#ff0000","tinted":0.5` colours it halfway.
+- `pixels`: a picture from a PNG file in the project, stretched to the box: `"src":"library/hero/blush.png"`. It turns, mirrors and is coloured like `art`, and has no `fill`, `stroke`, `points` or `inside`. `"crisp": true` keeps hard pixel edges when it is enlarged, for pixel art. A picture has a set resolution, so make it at least as large as it will be shown. Put it `inside` another shape to cut it off with a clean edge.
 
 ## Shapes inside a shape
 

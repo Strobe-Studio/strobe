@@ -1,5 +1,7 @@
 //! Puts a Painter's picture on a texture: the app's stage, a finished game's window or a video frame.
-use strobe_player::{Blend, Painter, Step, Vertex};
+use std::collections::HashMap;
+use std::sync::Arc;
+use strobe_player::{Blend, Painter, Picture, Step, Vertex};
 pub use wgpu;
 
 pub struct Board {
@@ -7,22 +9,35 @@ pub struct Board {
     clip: wgpu::RenderPipeline,
     unclip: wgpu::RenderPipeline,
     over: wgpu::RenderPipeline,
+    picture: wgpu::RenderPipeline,
     pub format: wgpu::TextureFormat,
     size: (u32, u32),
     /// The picture itself, then one for each layer inside another. Made when a scene needs them.
     levels: Vec<Level>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    /// How each layer is laid over the one below, one slot for each.
+    /// How each layer is laid over the one below and how each picture is coloured: a slot for each, in the order of the steps.
     looks: wgpu::Buffer,
     ramps: wgpu::Texture,
     bind: wgpu::BindGroup,
+    /// How a picture is enlarged: smooth, or with hard pixels.
+    smooth: wgpu::Sampler,
+    crisp: wgpu::Sampler,
+    /// The pictures on the graphics card, by the address of their Arc.
+    held: HashMap<usize, Held>,
+    /// How many times it has drawn.
+    turn: u64,
 }
+
+/// Holding the picture keeps its address from being used for another one.
+struct Held { _of: Arc<Picture>, view: wgpu::TextureView, last: u64 }
+/// A picture that was not drawn for this many turns leaves the graphics card.
+const KEEP: u64 = 120;
 
 /// What a layer is drawn on. The mask holds how many clips a pixel is inside.
 struct Level { smooth: wgpu::TextureView, mask: wgpu::TextureView, flat: wgpu::TextureView }
 
-/// Bytes for each layer in `looks`: every graphics card can begin a binding at a multiple of this.
+/// Bytes for each layer or picture in `looks`: every graphics card can begin a binding at a multiple of this.
 const SLOT: usize = 256;
 
 impl Level {
@@ -39,6 +54,20 @@ fn ramps(d: &wgpu::Device, p: &wgpu::RenderPipeline, rows: u32) -> (wgpu::Textur
     (t, bind)
 }
 
+/// Puts a picture on the graphics card. When that takes no picture of this size, a smaller level is the largest one.
+fn upload(d: &wgpu::Device, q: &wgpu::Queue, p: &Picture) -> wgpu::TextureView {
+    let size = |level: usize| p.size.map(|n| (n >> level).max(1));
+    let most = d.limits().max_texture_dimension_2d;
+    let from = (0..p.levels.len()).find(|l| size(*l).iter().all(|n| *n <= most)).unwrap_or(0);
+    let extent = |level: usize| { let [width, height] = size(level); wgpu::Extent3d { width, height, depth_or_array_layers: 1 } };
+    let t = d.create_texture(&wgpu::TextureDescriptor { label: Some("picture"), size: extent(from), mip_level_count: (p.levels.len() - from) as u32, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    for (i, pixels) in p.levels.iter().enumerate().skip(from) {
+        let to = wgpu::TexelCopyTextureInfo { mip_level: (i - from) as u32, ..t.as_image_copy() };
+        q.write_texture(to, pixels, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size(i)[0] * 4), rows_per_image: None }, extent(i));
+    }
+    t.create_view(&Default::default())
+}
+
 /// Writes data into a buffer, which is made again when it is too small.
 fn put(d: &wgpu::Device, q: &wgpu::Queue, buffer: &mut wgpu::Buffer, data: &[u8]) {
     if data.is_empty() { return }
@@ -50,8 +79,9 @@ fn put(d: &wgpu::Device, q: &wgpu::Queue, buffer: &mut wgpu::Buffer, data: &[u8]
 
 impl Board {
     pub fn new(d: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let picture = |binding| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let texture = |binding, filterable| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
         let look = wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None };
+        let how = wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None };
         let layout = |entries: &[wgpu::BindGroupLayoutEntry]| {
             let group = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries });
             d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&group)], immediate_size: 0 })
@@ -72,16 +102,20 @@ impl Board {
             })
         };
         let (board, layer) = (shader("board", include_str!("board.wgsl")), shader("layer", include_str!("layer.wgsl")));
-        let (one, three) = (layout(&[picture(0)]), layout(&[picture(0), picture(1), look]));
+        let (one, three) = (layout(&[texture(0, false)]), layout(&[texture(0, false), texture(1, false), look]));
         use wgpu::{BlendState, ColorWrites, StencilOperation};
         let shapes = |label, writes, pass_op| pipeline(label, &one, &board, &corner, BlendState::ALPHA_BLENDING, writes, pass_op);
         let draw = shapes("draw", ColorWrites::ALL, StencilOperation::Keep);
         let clip = shapes("clip", ColorWrites::empty(), StencilOperation::IncrementClamp);
         let unclip = shapes("unclip", ColorWrites::empty(), StencilOperation::DecrementClamp);
         let over = pipeline("over", &three, &layer, &[], BlendState::PREMULTIPLIED_ALPHA_BLENDING, ColorWrites::ALL, StencilOperation::Keep);
+        let picture = pipeline("picture", &layout(&[texture(0, true), how, look]), &shader("picture", include_str!("picture.wgsl")), &corner, BlendState::PREMULTIPLIED_ALPHA_BLENDING, ColorWrites::ALL, StencilOperation::Keep);
+        let sampler = |label, filter, mipmap_filter| d.create_sampler(&wgpu::SamplerDescriptor { label: Some(label), mag_filter: filter, min_filter: filter, mipmap_filter, ..Default::default() });
+        let smooth = sampler("smooth", wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Linear);
+        let crisp = sampler("crisp", wgpu::FilterMode::Nearest, wgpu::MipmapFilterMode::Nearest);
         let buffer = |usage| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 4, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let (ramps, bind) = ramps(d, &draw, 64);
-        Board { draw, clip, unclip, over, format, size: (0, 0), levels: vec![], vertices: buffer(wgpu::BufferUsages::VERTEX), indices: buffer(wgpu::BufferUsages::INDEX), looks: buffer(wgpu::BufferUsages::UNIFORM), ramps, bind }
+        Board { draw, clip, unclip, over, picture, format, size: (0, 0), levels: vec![], vertices: buffer(wgpu::BufferUsages::VERTEX), indices: buffer(wgpu::BufferUsages::INDEX), looks: buffer(wgpu::BufferUsages::UNIFORM), ramps, bind, smooth, crisp, held: HashMap::new(), turn: 0 }
     }
 
     /// Draws a picture of w by h pixels over the back colour.
@@ -96,7 +130,10 @@ impl Board {
         put(d, q, &mut self.vertices, bytemuck::cast_slice(&painter.mesh.vertices));
         put(d, q, &mut self.indices, bytemuck::cast_slice(&painter.mesh.indices));
         let steps = &painter.steps;
-        // The numbers of the layers, and how many are inside one another at most.
+        self.turn += 1;
+        for p in &painter.pictures { self.held.entry(Arc::as_ptr(p) as usize).or_insert_with(|| Held { _of: p.clone(), view: upload(d, q, p), last: 0 }).last = self.turn; }
+        self.held.retain(|_, h| self.turn - h.last < KEEP);
+        // The numbers of the layers and pictures, and how many are inside one another at most.
         let (mut looks, mut deep, mut most) = (vec![], 0, 0);
         for s in steps {
             match s {
@@ -108,6 +145,11 @@ impl Board {
                     deep += 1;
                     most = deep.max(most);
                 }
+                Step::Picture { opacity, tone: [r, g, b, more @ ..], .. } => {
+                    let mut slot = [0u8; SLOT];
+                    slot[..28].copy_from_slice(bytemuck::bytes_of(&[*r, *g, *b, *opacity, more[0], more[1], more[2]]));
+                    looks.extend(slot);
+                }
                 Step::Pop => deep -= 1,
                 _ => {}
             }
@@ -117,7 +159,7 @@ impl Board {
         while self.levels.len() <= most { self.levels.push(Level::new(d, self.format, self.size)); }
 
         // One pass runs until a layer begins or ends. `open` has the slots of the layers that are not finished,
-        // `depths` how many clips each level is inside.
+        // `depths` how many clips each level is inside, `n` the next slot.
         let (mut open, mut depths, mut fresh, mut i, mut n) = (vec![], vec![0u32], true, 0, 0);
         loop {
             let level = depths.len() - 1;
@@ -132,18 +174,24 @@ impl Board {
             let keep = matches!(steps.get(end), Some(Step::Push { .. }));
             {
                 let mut pass = self.pass(encoder, level, resolve, fresh.then_some(clear), keep);
-                pass.set_bind_group(0, &self.bind, &[]);
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
                 let depth = &mut depths[level];
                 for s in &steps[i..end] {
+                    let mut own = None;
                     let (pipeline, range, at) = match s {
                         Step::Draw(r) => (&self.draw, r, *depth),
                         Step::Clip(r) => { *depth += 1; (&self.clip, r, *depth - 1) }
                         Step::Unclip(r) => { *depth -= 1; (&self.unclip, r, *depth + 1) }
+                        Step::Picture { range, picture, crisp, .. } => {
+                            own = Some(self.dress(d, &painter.pictures[*picture], *crisp, n));
+                            n += 1;
+                            (&self.picture, range, *depth)
+                        }
                         _ => continue,
                     };
                     pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, own.as_ref().unwrap_or(&self.bind), &[]);
                     pass.set_stencil_reference(at);
                     pass.draw_indexed(range.clone(), 0, 0..1);
                 }
@@ -159,6 +207,17 @@ impl Board {
             }
             i = end + 1;
         }
+    }
+
+    /// What the shader needs for one picture.
+    fn dress(&self, d: &wgpu::Device, p: &Arc<Picture>, crisp: bool, slot: u64) -> wgpu::BindGroup {
+        let look = wgpu::BufferBinding { buffer: &self.looks, offset: slot * SLOT as u64, size: wgpu::BufferSize::new(32) };
+        let view = &self.held[&(Arc::as_ptr(p) as usize)].view;
+        d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("picture"), layout: &self.picture.get_bind_group_layout(0), entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(if crisp { &self.crisp } else { &self.smooth }) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Buffer(look) },
+        ] })
     }
 
     /// Begins drawing on a level: over a colour, or over what is there.

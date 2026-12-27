@@ -4,9 +4,11 @@ pub mod art;
 pub mod clock;
 pub mod format;
 pub mod paint;
+pub mod picture;
 pub mod tween;
 
 pub use lyon::math::{Transform, point};
 pub use art::{Art, Library};
 pub use format::{Blend, Ease, Key, Kind, Layer, Scene, Shape};
 pub use paint::{Painter, Step, Vertex};
+pub use picture::Picture;

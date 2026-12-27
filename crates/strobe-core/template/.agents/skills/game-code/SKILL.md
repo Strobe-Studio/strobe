@@ -1,6 +1,6 @@
 ---
 name: game-code
-description: Use when writing or changing the code of a game in a Strobe project - what clips and scenes do, keys, pointer, rules - and to play it by a script with strobe play and check what happens.
+description: Use when writing or changing the code of a game in a Strobe project - what clips and scenes do, keys, pointer, chance, tables, rules - and to play it by a script with strobe play and check what happens.
 ---
 
 # Game code
@@ -81,7 +81,9 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 - `keys.down("left")` is held, `keys.hit("space")` and `keys.up("space")` in this step, `keys.typed`. Names: `a` to `z`, `0` to `9`, `left right up down space enter escape shift ctrl alt tab backspace`.
 - `pointer.x` `.y` `.down` `.hit` `.up` `.here` `.on` (the clip it went down on) `.wheel` `.all` (the mouse and all fingers).
 - `game.time` `game.steps` `game.scene` `game.pause()` `game.resume()` `game.paused` `game.say("text")`. Paused, only an open menu goes on.
-- **Not there yet:** sounds from code, gamepads, saving, tables, maps, touching and walls. Compare places instead.
+- `random()` from 0 up to 1, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`, `random.mix(list)` gives a new list. `Math.random` is the same one.
+- `table("guns")` reads `data/guns.csv`, whose first line has the names: `.get("rifle").price` by the first column (`undefined` when it is not there), `.find((r) => r.price < 10)`, `.filter`, `.rows`, `.length`, `for (const r of table("guns"))`. `table("levels/waves")` is one elsewhere. Cells are numbers, `true` or `false`, or text, empty ones `null`; one word in a column makes all of it text. Formulas are not worked out yet. `data("story")` gives what is in `data/story.json`. Neither can be changed: copy a row with `{ ...row }`.
+- **Not there yet:** sounds from code, gamepads, saving, maps, touching and walls. Compare places instead.
 
 **Without code:** `"press": { "goto": "level-1" }` on an instance, `"calls": [{ "at": 13, "call": "land" }]` in a scene or clip file. `call` runs the method of that name. See Buttons and actions in `.agents/skills/scenes/SKILL.md`.
 
@@ -93,7 +95,8 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 - Two files must not import each other. Put what both need in a third.
 - Values that outlive a scene are plain variables in a file in `logic/`. Rules and sums go there too, without clips.
 - A field may not have the name of something every clip has. Set `this.x` in `start()`.
-- `Math.random` is another one in every play, so no play script should depend on it.
+- Prices, speeds and other numbers to balance go in a table in `data/`, not in the code.
+- Chance is another one in every game, but the same in every `strobe play`. `"seed": 7` beside `"scene"` in a script, or `--seed 7`, gives another one.
 
 ## Check it
 

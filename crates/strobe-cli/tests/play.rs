@@ -224,6 +224,36 @@ fn the_same_script_gives_the_same_report() {
 }
 
 #[test]
+fn a_seed_is_a_game_and_tables_are_read() {
+    let t = hero();
+    t.put("data/guns.csv", "name,price\nrifle,12\npistol,=B2/2\n");
+    t.put("scenes/main.ts", "import { Scene, random, table } from \"strobe\";\nexport default class Main extends Scene {\n  luck = random(); seed = random.seed; price = 0;\n  start() { this.price = table(\"guns\").get(\"rifle\").price; }\n}\n");
+    let steps = json!([{ "wait": 1 }, { "say": "luck" }, { "say": "seed" }, { "say": "price" }]);
+    let said = |r: &Value| [0, 1, 2].map(|i| r["said"][i]["value"].as_f64().unwrap());
+    let one = t.well(steps.clone());
+    assert_eq!((said(&one), one["console"][0]["says"].as_str()), ([0.15070555242709816, 1.0, 12.0], Some("data/guns.csv B3 has a formula. Those are not worked out yet.")));
+    let seven = json!({ "scene": "main", "seed": 7, "steps": steps }).to_string();
+    let (code, r) = t.script(&seven);
+    assert!(code == 0 && said(&r)[0] != said(&one)[0] && said(&r)[1] == 7.0, "{r:#}");
+    // What the command says wins, also for all scripts.
+    t.put("tests/a.play.json", &seven);
+    for how in [&["--script", "tests/a.play.json"][..], &["--all"], &["--scene", "main"]] {
+        let r = strobe(&[&["play", t.at(), "--seed", "9", "--json"], how].concat());
+        let r: Value = serde_json::from_slice(&r.stdout).unwrap();
+        if how[0] == "--scene" { assert_eq!(r["ok"], true, "{r:#}"); continue }
+        assert_eq!(said(if how[0] == "--all" { &r["scripts"][0] } else { &r })[1], 9.0, "{r:#}");
+    }
+    let (code, r) = t.script(&seven.replace("\"seed\":7", "\"seed\":4294967295"));
+    assert!(code == 0 && said(&r)[1] == 4294967295.0, "{r:#}");
+    let r = strobe(&["play", t.at(), "--all", "--seed", "-1"]);
+    assert_eq!((r.status.code(), text(&r.stderr).trim_end()), (Some(2), "--seed needs a whole number from 0 to 4294967295."));
+    // A wrong name is told with its place.
+    t.put("scenes/main.ts", "import { Scene, table } from \"strobe\";\nexport default class Main extends Scene {\n  start() { table(\"gun\"); }\n}\n");
+    let (code, r) = t.play(json!([{ "wait": 1 }]));
+    assert_eq!((code, &r["errors"][0]), (1, &json!({ "path": "scenes/main.ts", "line": 3, "column": 13, "says": "There is no table gun in data/. Did you mean guns?" })), "{r:#}");
+}
+
+#[test]
 fn all_scripts_at_once() {
     let t = hero();
     let none = strobe(&["play", t.at(), "--all"]);

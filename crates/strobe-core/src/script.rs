@@ -15,6 +15,8 @@ pub struct Script {
     pub scene: String,
     /// What the scene is given in start(data).
     pub data: Option<Value>,
+    /// Where chance begins.
+    pub seed: Option<u32>,
     pub steps: Vec<Step> }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,6 +70,8 @@ pub enum Term {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flaw { pub line: u32, pub says: String }
 
+/// What a script has.
+const NAMES: [&str; 4] = ["scene", "data", "seed", "steps"];
 const KINDS: [&str; 11] = ["wait", "hold", "press", "drag", "tap", "type", "until", "expect", "say", "picture", "goto"];
 /// How long `until` waits when it does not say.
 const MOST: u32 = 600;
@@ -84,13 +88,18 @@ pub fn read(text: &str, files: &[Entry]) -> Result<Script, Vec<Flaw>> {
     let mut say = |line, says| flaws.push(Flaw { line, says });
     let value = |part: &RawValue| serde_json::from_str(part.get()).unwrap_or(Value::Null);
     for (name, part) in &all {
-        if !["scene", "data", "steps"].contains(&name.as_str()) { say(line(part), format!("The script has \"{name}\". It takes scene, data and steps.{}", hint(name, ["scene", "data", "steps"].into_iter()))); }
+        if !NAMES.contains(&name.as_str()) { say(line(part), format!("The script has \"{name}\". It takes scene, data, seed and steps.{}", hint(name, NAMES.into_iter()))); }
     }
     let named = |v: &Value| match v { Value::String(s) => scene(s, files), v => Err(format!("scene takes the name of a scene, not {v}.")) };
     let scene = match all.get("scene") {
         None => { say(1, "The script does not say in which scene it begins. Add \"scene\": \"level-1\".".into()); String::new() }
         Some(part) => named(&value(part)).unwrap_or_else(|e| { say(line(part), e); String::new() }),
     };
+    let seed = all.get("seed").and_then(|part| {
+        let seed = value(part).as_u64().and_then(|n| u32::try_from(n).ok());
+        if seed.is_none() { say(line(part), format!("seed takes a whole number from 0 to {}, not {}.", u32::MAX, part.get())); }
+        seed
+    });
     let mut steps = vec![];
     match all.get("steps").map(|part| (part, serde_json::from_str::<Vec<&RawValue>>(part.get()))) {
         None => say(1, "The script has no steps. Add \"steps\": [ … ].".into()),
@@ -100,7 +109,7 @@ pub fn read(text: &str, files: &[Entry]) -> Result<Script, Vec<Flaw>> {
         }
     }
     if !flaws.is_empty() { return Err(flaws) }
-    Ok(Script { scene, data: all.get("data").map(|p| value(p)), steps })
+    Ok(Script { scene, data: all.get("data").map(|p| value(p)), seed, steps })
 }
 
 /// The name of a scene that is there.
@@ -300,12 +309,15 @@ mod tests {
 
     #[test]
     fn every_flaw_has_its_line() {
-        let text = "{ \"scene\": \"levl-1\",\n  \"seed\": 7,\n  \"steps\": [\n    { \"wait\": 1 },\n    {\n      \"press\": \"a\"\n    }, { \"pres\": 1 },\n\n    { \"tap\":\n \"spcae\" } ] }";
+        let text = "{ \"scene\": \"levl-1\",\n  \"seed\": -7,\n  \"steps\": [\n    { \"wait\": 1 },\n    {\n      \"press\": \"a\"\n    }, { \"pres\": 1 },\n\n    { \"tap\":\n \"spcae\" } ] }";
         let lines: Vec<u32> = read(text, &files()).unwrap_err().iter().map(|f| f.line).collect();
-        assert_eq!(lines, [2, 1, 6 + 1, 9]);
-        let good = text.replace("levl", "level").replace("  \"seed\": 7,\n", "\n").replace("pres\"", "press\"").replace("\": 1 },\n\n", "\": \"b\" },\n\n").replace("\"wait\": \"b\"", "\"wait\": 1").replace("spcae", "space");
+        assert_eq!(lines, [1, 2, 6 + 1, 9]);
+        let good = text.replace("levl", "level").replace("-7", "7").replace("pres\"", "press\"").replace("\": 1 },\n\n", "\": \"b\" },\n\n").replace("\"wait\": \"b\"", "\"wait\": 1").replace("spcae", "space");
+        assert_eq!(read(&good, &files()).unwrap().seed, Some(7));
         assert_eq!(read(&good, &files()).unwrap().steps.iter().map(|s| s.line).collect::<Vec<_>>(), [4, 5, 7, 9]);
         let flaw = |text: &str| { let f = read(text, &files()).unwrap_err().remove(0); (f.line, f.says) };
+        for (seed, says) in [("1.5", "seed takes a whole number from 0 to 4294967295, not 1.5."), ("4294967296", "not 4294967296."), ("\"7\"", "not \"7\".")] { let f = flaw(&good.replace(": 7", &format!(": {seed}"))); assert!(f.0 == 2 && f.1.ends_with(says), "{f:?}"); }
+        assert_eq!(flaw(&good.replace("seed", "sed")), (2, "The script has \"sed\". It takes scene, data, seed and steps. Did you mean seed?".into()));
         let (line, says) = flaw("{\n\"scene\": \"level-1\",\n\"steps\": [,]}");
         assert!(line == 3 && says.starts_with("This is not right JSON"), "{says}");
         assert!(flaw("[]").1.contains("is an object") && flaw("{\"steps\":[]}").1.contains("does not say in which scene") && flaw("{\"scene\":\"level-1\"}").1.contains("has no steps"));

@@ -98,4 +98,4 @@ Old games often keep dozens of things in the frames of one clip, such as what a 
 
 ## Licence
 
-The editor is [AGPL-3.0](LICENSE). The player (`crates/strobe-player`, `crates/strobe-gpu`, `crates/strobe-sound` and `crates/strobe-game`) is [Apache-2.0](crates/strobe-player/LICENSE), so games made with Strobe can use any licence. What you make is yours.
+The editor is [AGPL-3.0](LICENSE). The player (`crates/strobe-player`, `crates/strobe-gpu`, `crates/strobe-sound`, `crates/strobe-table` and `crates/strobe-game`) is [Apache-2.0](crates/strobe-player/LICENSE), so games made with Strobe can use any licence. What you make is yours.

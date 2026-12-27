@@ -16,6 +16,7 @@ struct Memory { files: BTreeMap<String, Arc<Scene>>, libraries: BTreeMap<String,
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.reads.set(self.reads.get() + 1); self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
     fn library(&mut self, path: &str) -> &Library { &self.libraries[path] }
+    fn text(&mut self, path: &str) -> Result<String, String> { Err(format!("{path} is not there.")) }
 }
 
 fn path(name: &str) -> String { format!("library/{name}.clip.json") }

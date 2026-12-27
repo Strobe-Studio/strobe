@@ -126,9 +126,10 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - `pointer.x`, `.y`, `.down`, `.hit`, `.up`, `.here` (over the game): the mouse, or the first finger until it is lifted, in the scene's coordinates. `pointer.on` is the clip that got the press, or `null`. `pointer.wheel` is what was turned in this step, in notches, down above 0. `pointer.all` has the mouse and every finger as `{ id, x, y, down, hit, up }`, in the order they came. The mouse is 0.
 - All of it is the state of this step, the same for whoever asks.
 - `pads[0]?.down("a")`, `.left.x`, `.right.y`.
-- `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`. `Math.random` is the same one inside a game.
+- `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`, `random.mix(list)` for a new list. `Math.random` is the same one inside a game. `random.seed` can be read and set; it comes from the clock, and is 1 in tests and `strobe play`.
 - `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
-- `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing.
+- `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing. A name with a folder counts from the project's folder: `table("levels/waves")`. A column has one type: with one word in it, all its cells are text. Empty is `null`. Rows are frozen.
+- `data("story")` reads `data/story.json`, frozen too.
 - `const music = sounds.music("theme")`, then `music.go("fight")` goes to another part of a song on the next bar (343).
 - `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.stop()`.
 - `game.time` (seconds played, only while it runs), `game.steps`, `game.scene` (its name), `game.say("text")` for the console.
@@ -162,7 +163,7 @@ One step, always in this order:
   { "expect": "hero.x > 400" }, { "picture": "/tmp/end.png" } ] }
 ```
 
-- The steps are `wait`, `hold` with `for`, `press`, `drag` with `for`, `tap`, `type`, `until` with `most`, `expect`, `say`, `picture` and `goto`. The template's skill `game-code` has the table of them. A seed comes with 545.
+- The steps are `wait`, `hold` with `for`, `press`, `drag` with `for`, `tap`, `type`, `until` with `most`, `expect`, `say`, `picture` and `goto`. The template's skill `game-code` has the table of them. `"seed": 7` beside `scene` says where chance begins, and `--seed` wins over it.
 - `press` moves the mouse there, holds it down for 2 steps and lets go in the third. `tap` does the same with a key. `goto` takes 2 steps: the scene opens at the end of the first and starts in the second.
 - **Comparisons are read, never run.** Names are looked up from the scene on: instances, then their numbers, settings and fields. On the right side a single word is a word, so `hero.part == idle` needs no quotes; `scene.lives` is the scene's own `lives`. `step` and `time` count all steps of the play, paused ones too. An `until` goes on while a name is not there yet, and its failure says so.
 - A failed `expect` is noted and the play goes on. Any other failure, and the first error in the code, ends it.

@@ -11,6 +11,7 @@ quick = ["dep:rquickjs"]
 
 [dependencies]
 strobe-player = { path = "../strobe-player" }
+strobe-table = { path = "../strobe-table" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # nsh carries this engine too. Two builds of it in one program would clash, so this must be the version
@@ -36,4 +37,8 @@ required-features = ["quick"]
 
 [[test]]
 name = "input"
+required-features = ["quick"]
+
+[[test]]
+name = "values"
 required-features = ["quick"]

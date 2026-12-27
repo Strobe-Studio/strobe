@@ -11,6 +11,7 @@ struct Memory { files: BTreeMap<String, Arc<Scene>>, library: Library }
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
     fn library(&mut self, _: &str) -> &Library { &self.library }
+    fn text(&mut self, path: &str) -> Result<String, String> { Err(format!("{path} is not there.")) }
 }
 
 fn path(name: &str) -> String { if name.starts_with(char::is_lowercase) { format!("scenes/{name}.scene.json") } else { format!("library/{name}.clip.json") } }

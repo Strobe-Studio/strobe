@@ -57,6 +57,12 @@ impl Files for Live {
         &self.libraries[path]
     }
 
+    fn text(&mut self, path: &str) -> Result<String, String> { Ok(self.project.read(path)?.0) }
+
+    fn tables(&mut self) -> Option<Vec<String>> {
+        Some(self.project.files().into_iter().map(|f| f.path).filter(|p| ["data/", "levels/"].iter().any(|f| p.starts_with(f)) && [".csv", ".json"].iter().any(|e| p.ends_with(e))).collect())
+    }
+
     fn clips(&mut self) -> Option<Vec<String>> {
         Some(self.project.files().into_iter().map(|f| f.path).filter(|p| p.starts_with("library/") && p.ends_with(".clip.json")).collect())
     }

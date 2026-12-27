@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use strobe_core::script::{Is, Script, Step, Term, Test, What};
 use strobe_core::{Live, Project};
-use strobe_game::quick::{Game, Halt, Kind, Out};
+use strobe_game::quick::{Game, Kind, Out, Start};
 use strobe_game::{Finger, Input, Key, News, Value, World};
 
 /// What happened. It went well when nothing failed and no code had an error.
@@ -44,7 +44,9 @@ pub struct With<'a> {
     /// The folder of the script, where its pictures go when their path does not say another place.
     pub beside: &'a Path,
     /// How long it may take in real time.
-    pub most: Duration }
+    pub most: Duration,
+    /// Where chance begins, whatever the script says. It is 1 when that says nothing either.
+    pub seed: Option<u32> }
 
 /// Numbers are the same when they are this near.
 const NEAR: f64 = 0.001;
@@ -55,7 +57,8 @@ pub fn play(project: &Project, script: &Script, with: With) -> Report {
     let mut out = Report::default();
     let files = Live::new(project.clone());
     let kept = files.again();
-    let mut game = match open_with(project, files, &file(&script.scene), Halt::default(), script.data.clone()) {
+    let start = Start { data: script.data.clone(), seed: with.seed.or(script.seed).or(Some(1)), ..Default::default() };
+    let mut game = match open_with(project, files, &file(&script.scene), start) {
         Ok(g) => g,
         Err(wrong) => { out.errors = wrong; return out }
     };

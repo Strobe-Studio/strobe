@@ -46,8 +46,81 @@ const place = (stack) => {
 const show = (value) => (typeof value === "string" ? JSON.stringify(value) : value === null || typeof value !== "object" ? String(value) : "an object");
 const has = Object.hasOwn;
 
+/** Whole numbers of 32 bits in an order that looks like chance: sfc32, begun by splitmix32. Both are in the public domain. */
+function chance(seed) {
+  const first = () => {
+    seed = (seed + 0x9e3779b9) | 0;
+    let t = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
+    t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+    return t ^ (t >>> 15);
+  };
+  let a = first(), b = first(), c = first(), d = first();
+  return () => {
+    const t = (a + b + d) | 0;
+    d = (d + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (((c << 21) | (c >>> 11)) + t) | 0;
+    return t >>> 0;
+  };
+}
+
+/** Something frozen that says so when somebody wants to change it. */
+const kept = (what, says) => {
+  const no = () => { throw new Error(`A table does not change while playing. ${says}`); };
+  return new Proxy(Object.freeze(what), { set: no, deleteProperty: no });
+};
+/** The rows of a file in data/. The first column finds them. Each becomes an object when it is first asked for, since a
+ * large table is read much faster than its objects are made. */
+class Table {
+  #names; #cells; #made; #keys; #list; #rows;
+  constructor({ names, rows, formulas }) {
+    for (const [row, column] of formulas) rows[row][column] = NaN;
+    this.#names = names;
+    this.#cells = rows;
+    this.#made = [];
+    Object.freeze(this);
+  }
+  #row(i) {
+    if (this.#made[i]) return this.#made[i];
+    const row = {}, cells = this.#cells[i];
+    this.#names.forEach((name, n) => {
+      // Set in the ordinary way, this one would be no column.
+      if (name === "__proto__") Object.defineProperty(row, name, { value: cells[n], enumerable: true });
+      else if (name) row[name] = cells[n];
+    });
+    return (this.#made[i] = kept(row, "Copy the row: { ...row }."));
+  }
+  #all() { return (this.#list ??= this.#cells.map((_, i) => this.#row(i))); }
+  /** Where the row of each key is. Of two that are called the same, the first one counts. */
+  #index() {
+    const keys = new Map();
+    this.#cells.forEach(([key], i) => { if (key !== null && !Number.isNaN(key) && !keys.has(String(key))) keys.set(String(key), i); });
+    return keys;
+  }
+  get rows() { return (this.#rows ??= kept([...this.#all()], "Copy the list: [...table.rows].")); }
+  get length() { return this.#cells.length; }
+  get(name) {
+    const at = (this.#keys ??= this.#index()).get(String(name));
+    return at === undefined ? undefined : this.#row(at);
+  }
+  find(fits) { return this.#all().find(asks("find", fits)); }
+  filter(fits) { return this.#all().filter(asks("filter", fits)); }
+  [Symbol.iterator]() { return this.#all()[Symbol.iterator](); }
+}
+Object.freeze(Table.prototype);
+const asks = (call, fits) => {
+  if (typeof fits !== "function") throw new Error(`${call} takes a function such as (row) => row.price < 10, not ${show(fits)}.`);
+  return fits;
+};
+/** Freezes something with all that is in it. */
+function freeze(what) {
+  if (typeof what === "object" && what !== null) { Object.values(what).forEach(freeze); Object.freeze(what); }
+  return what;
+}
+
 /**
- * `host` has data, which the first scene is given, or nothing, num(id, prop), setNum(id, prop, value), ask(json), step(), say(kind, text, where), classOf(file), and begin(),
+ * `host` has data, which the first scene is given, or nothing, seed, where chance begins, or nothing for the clock, num(id, prop), setNum(id, prop, value), ask(json), step(), say(kind, text, where), classOf(file), and begin(),
  * which is called before each piece of a step: an engine that stops endless loops counts from there. What the game's code
  * sets off in the middle of its own counts as part of that.
  */
@@ -880,10 +953,62 @@ export function strobe(host) {
     return [...names];
   }
 
-  const gameMath = Object.freeze(Object.defineProperties({}, Object.getOwnPropertyDescriptors(Math)));
+  // Chance. All of it comes from one row of numbers, so the same seed gives the same game.
+
+  let seed = 0, draw = null;
+  function sow(value) {
+    if (typeof value !== "number" || value >>> 0 !== value) throw new Error(`seed takes a whole number from 0 to 4294967295, not ${show(value)}.`);
+    seed = value;
+    draw = chance(value);
+  }
+  sow(host.seed ?? Date.now() >>> 0);
+  const listed = (call, list) => { if (!Array.isArray(list)) throw new Error(`random.${call} takes a list, not ${show(list)}.`); };
+  /** From 0 up to 1, but never 1. */
+  const random = () => draw() / 4294967296;
+  const below = (n) => Math.floor(random() * n);
+  Object.assign(random, {
+    /** A whole number from one to the other. Both can come. */
+    whole(from, to) {
+      for (const n of [from, to]) if (!Number.isSafeInteger(n)) throw new Error(`random.whole takes two whole numbers, such as 1 and 6, not ${show(n)}.`);
+      if (from > to) throw new Error(`random.whole takes the smaller number first: random.whole(${to}, ${from}).`);
+      return from + below(to - from + 1);
+    },
+    /** One of a list, or undefined when it is empty. */
+    pick(list) { listed("pick", list); return list[below(list.length)]; },
+    /** True so often: 0.3 is three times out of ten. */
+    chance(part) {
+      if (typeof part !== "number" || Number.isNaN(part)) throw new Error(`random.chance takes a number from 0 to 1, not ${show(part)}.`);
+      return random() < part;
+    },
+    /** A new list with the same things in another order. */
+    mix(list) {
+      listed("mix", list);
+      const out = [...list];
+      for (let i = out.length - 1; i > 0; i--) { const j = below(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+      return out;
+    },
+  });
+  Object.defineProperty(random, "seed", { get: () => seed, set: sow, enumerable: true });
+  Object.freeze(random);
+  const gameMath = Object.freeze(Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(Math), random: { value: random } }));
+
+  // Tables and other data. Each is read when it is first asked for, and stays as it was then.
+
+  const tables = new Map(), datas = new Map();
+  function readOnce(all, call, name, make) {
+    if (typeof name !== "string" || !name) throw new Error(`${call} takes the name of a file in data/ without its ending, such as "${call === "table" ? "guns" : "story"}", not ${show(name)}.`);
+    if (!all.has(name)) all.set(name, make(ask({ do: call, name })));
+    return all.get(name);
+  }
+  const table = (name) => readOnce(tables, "table", name, (found) => {
+    if (found.first) host.say("warn", `${found.first} has a formula. Those are not worked out yet.`, new Error().stack);
+    return new Table(found);
+  });
+  const readData = (name) => readOnce(datas, "data", name, (text) => freeze(JSON.parse(text)));
+
   for (const one of [Clip, Scene]) { Object.freeze(one.prototype); Object.freeze(one); }
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 
-  return { api: Object.freeze({ Clip, Scene, game, gameMath, keys, pointer }), step, reload, lost, look: seek };
+  return { api: Object.freeze({ Clip, Scene, data: readData, game, gameMath, keys, pointer, random, table }), step, reload, lost, look: seek };
 }

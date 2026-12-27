@@ -17,7 +17,7 @@ const FAILED: i32 = 1;
 const NOT_STARTED: i32 = 2;
 
 #[derive(Default)]
-struct Args { folder: Option<String>, script: Option<String>, scene: Option<String>, steps: Option<u32>, hold: Option<String>, picture: Option<String>, seconds: Option<f64>, json: bool, all: bool }
+struct Args { folder: Option<String>, script: Option<String>, scene: Option<String>, steps: Option<u32>, hold: Option<String>, picture: Option<String>, seconds: Option<f64>, seed: Option<u32>, json: bool, all: bool }
 
 fn args(list: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
@@ -32,8 +32,9 @@ fn args(list: &[String]) -> Result<Args, String> {
             "--steps" => a.steps = Some(next("a number")?.parse().ok().filter(|n| *n > 0).ok_or("--steps needs a whole number from 1.")?),
             "--hold" => a.hold = Some(next("a key, or several with commas")?),
             "--picture" => a.picture = Some(next("the path of a .png")?),
+            "--seed" => a.seed = Some(next("a number")?.parse().map_err(|_| format!("--seed needs a whole number from 0 to {}.", u32::MAX))?),
             "--seconds" => a.seconds = Some(next("a number")?.parse().ok().filter(|n| (0.0..=86400.0).contains(n)).ok_or("--seconds needs a number from 0 to 86400.")?),
-            w if w.starts_with("--") => return Err(format!("strobe play does not know {w}. It takes --script, --all, --scene, --steps, --hold, --picture, --seconds and --json.")),
+            w if w.starts_with("--") => return Err(format!("strobe play does not know {w}. It takes --script, --all, --scene, --steps, --hold, --picture, --seed, --seconds and --json.")),
             w if a.folder.is_none() => a.folder = Some(w.into()),
             w => return Err(format!("strobe play takes one folder, and {w} is one too many. A script goes after --script.")),
         }
@@ -55,11 +56,15 @@ pub fn run(list: &[String]) -> i32 {
         }
     };
     let most = Duration::from_secs_f64(a.seconds.unwrap_or(60.0));
-    if a.all { return all(&project, most, a.json) }
-    let one = one(&project, &a, most);
+    if a.all { return all(&project, How { most, seed: a.seed }, a.json) }
+    let one = one(&project, &a, How { most, seed: a.seed });
     if a.json { println!("{}", data(&one.report)); } else { tell(&one); }
     code(&one.report)
 }
+
+/// What the options say for every script.
+#[derive(Clone, Copy)]
+struct How { most: Duration, seed: Option<u32> }
 
 /// A script that was played, or not.
 struct Played { path: String, scene: String, took: Duration, report: Report }
@@ -76,12 +81,12 @@ fn refused(errors: Vec<Wrong>) -> Report { Report { errors, ..Report::default() 
 fn code(r: &Report) -> i32 { if !r.started { NOT_STARTED } else if r.ok { 0 } else { FAILED } }
 
 /// Plays one from its text. `path` is what to call it, and is empty for what the options say.
-fn from_text(project: &Project, path: &str, text: Result<String, String>, beside: &Path, most: Duration) -> Played {
+fn from_text(project: &Project, path: &str, text: Result<String, String>, beside: &Path, how: How) -> Played {
     let began = Instant::now();
     let wrong = |line, says| Wrong { path: path.into(), line, column: 0, says };
     let read = text.map_err(|e| vec![wrong(0, e)]).and_then(|t| script::read(&t, &project.list(usize::MAX)).map_err(|f| f.into_iter().map(|f| wrong(if path.is_empty() { 0 } else { f.line }, f.says)).collect()));
     let (scene, report) = match read {
-        Ok(s) => { let r = play(project, &s, With { draw: &mut draw, beside, most }); (s.scene, r) }
+        Ok(s) => { let r = play(project, &s, With { draw: &mut draw, beside, most: how.most, seed: how.seed }); (s.scene, r) }
         Err(errors) => (String::new(), refused(errors)),
     };
     Played { path: path.into(), scene, took: began.elapsed(), report }
@@ -92,17 +97,17 @@ fn draw(world: &mut World, out: &Path) -> Result<(), String> {
     strobe_export::still(size, &back, out, |p, w, h| world.paint(p, w, h))
 }
 
-fn one(project: &Project, a: &Args, most: Duration) -> Played {
+fn one(project: &Project, a: &Args, how: How) -> Played {
     let Some(name) = &a.script else {
         let steps = a.steps.unwrap_or(600);
         let mut list = vec![match &a.hold { Some(keys) => json!({ "hold": keys.split(',').collect::<Vec<_>>(), "for": steps }), None => json!({ "wait": steps }) }];
         list.extend(a.picture.iter().map(|p| json!({ "picture": p })));
-        return from_text(project, "", Ok(json!({ "scene": a.scene, "steps": list }).to_string()), Path::new(""), most)
+        return from_text(project, "", Ok(json!({ "scene": a.scene, "steps": list }).to_string()), Path::new(""), how)
     };
     if name == "-" {
         let mut text = String::new();
         let read = std::io::stdin().read_to_string(&mut text).map_err(|e| format!("The script could not be read from the pipe: {e}")).map(|_| text);
-        return from_text(project, "-", read, Path::new(""), most)
+        return from_text(project, "-", read, Path::new(""), how)
     }
     // From here, or else from the project's folder.
     let (here, there) = (PathBuf::from(name), project.root().join(name));
@@ -110,17 +115,17 @@ fn one(project: &Project, a: &Args, most: Duration) -> Played {
     let text = std::fs::read_to_string(&file).map_err(|e| format!("The script could not be read: {e}"));
     let full = std::fs::canonicalize(&file).unwrap_or(file.clone());
     let path = full.strip_prefix(project.root()).unwrap_or(&file).to_string_lossy().replace('\\', "/");
-    from_text(project, &path, text, file.parent().unwrap_or(Path::new("")), most)
+    from_text(project, &path, text, file.parent().unwrap_or(Path::new("")), how)
 }
 
 /// Plays every script in tests/, as many at once as there are processors.
-fn all(project: &Project, most: Duration, json: bool) -> i32 {
+fn all(project: &Project, how: How, json: bool) -> i32 {
     let began = Instant::now();
     let paths: Vec<String> = project.list(usize::MAX).into_iter().map(|f| f.path).filter(|p| p.starts_with("tests/") && p.ends_with(script::END)).collect();
     let (next, done) = (AtomicUsize::new(0), Mutex::new(vec![]));
     let work = || while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
         let file = project.root().join(path);
-        let one = from_text(project, path, project.read(path).map(|t| t.0), file.parent().unwrap_or(project.root()), most);
+        let one = from_text(project, path, project.read(path).map(|t| t.0), file.parent().unwrap_or(project.root()), how);
         done.lock().unwrap_or_else(|e| e.into_inner()).push(one);
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(paths.len());

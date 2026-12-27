@@ -2652,6 +2652,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strobe-player",
+ "strobe-table",
 ]
 
 [[package]]
@@ -2702,6 +2703,10 @@ dependencies = [
  "kira",
  "strobe-player",
 ]
+
+[[package]]
+name = "strobe-table"
+version = "0.1.0"
 
 [[package]]
 name = "swc_atoms"

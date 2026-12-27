@@ -12,6 +12,7 @@ strobe play [folder] --script <file> [--json]            play a game by a script
 strobe play [folder] --all [--json]                      play every script in tests/
 strobe play [folder] --scene <name> [--steps N] [--hold right,a] [--picture out.png]   play a scene without a script
     --seconds <N> goes with each: how long one may take, 60 when left out
+    --seed <N> goes with each: where chance begins, or else what the script says, or 1
 strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe import-swf <game.swf> <new folder> --game [--components]   every symbol as a clip, to remake a game from
 strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts and keys of a .fla from before Flash CS5, and the clips of its .swf

@@ -50,6 +50,16 @@ pub enum Kind { Log, Warn, Error }
 /// Set from another thread, it stops the game's code wherever it is, also in the middle of opening. Nothing is told of that.
 pub type Halt = Arc<AtomicBool>;
 
+/// How a game begins.
+#[derive(Default)]
+pub struct Start {
+    /// Another thread may stop it with this.
+    pub halt: Halt,
+    /// What the scene is given, as by goto.
+    pub data: Option<serde_json::Value>,
+    /// Where its chance begins. None: the clock says it, so that every game is another one.
+    pub seed: Option<u32> }
+
 /// What the game, the engine and the functions for the code share. Nothing of it is borrowed while code runs.
 struct Shared { world: RefCell<World>, input: RefCell<Input>, out: RefCell<Vec<Out>>,
     halt: Halt, limit: Cell<Duration>,
@@ -128,13 +138,14 @@ pub struct Game { shared: Rc<Shared>,
 impl Game {
     /// Opens a scene and loads the code. `modules` are names such as `library/Ball` with their JavaScript, each after
     /// those it needs, and `classes` leads from the path of a clip or scene to the module with its class. `step` is how
-    /// many steps there are in a second.
+    /// many steps there are in a second. Its chance is the same each time: the seed is 1.
     pub fn open(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32) -> Result<Game, Trouble> {
-        Self::open_until(files, modules, classes, scene, step, Halt::default(), None)
+        Self::open_with(files, modules, classes, scene, step, Start { seed: Some(1), ..Default::default() })
     }
 
-    /// The same, for a game that another thread may stop. `data` is what the scene is given, as by goto.
-    pub fn open_until(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, halt: Halt, data: Option<serde_json::Value>) -> Result<Game, Trouble> {
+    /// The same, begun in another way.
+    pub fn open_with(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, start: Start) -> Result<Game, Trouble> {
+        let Start { halt, data, seed } = start;
         let world = World::open(files, scene, step).map_err(|says| Trouble { path: scene.into(), says, ..Default::default() })?;
         let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default(), lost: Default::default() });
         let engine = |e: rquickjs::Error| Trouble { says: format!("The game's code cannot start: {e}"), ..Default::default() };
@@ -152,7 +163,7 @@ impl Game {
         runtime.set_loader(names, BuiltinLoader::default());
         let context = Context::full(&runtime).map_err(engine)?;
         let loaded = context.with(|ctx| {
-            let loaded = load(&ctx, &shared, modules, classes, data);
+            let loaded = load(&ctx, &shared, modules, classes, data, seed);
             match &loaded { Ok([_, tell, _]) => shared.tell_lost(&ctx, tell), Err(_) => { shared.lost.take(); } }
             loaded
         });
@@ -240,7 +251,7 @@ fn trouble(e: &CaughtError, path: &str) -> Trouble {
 }
 
 /// The object that js/strobe.js works with.
-fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, data: Option<serde_json::Value>) -> rquickjs::Result<Object<'js>> {
+fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, data: Option<serde_json::Value>, seed: Option<u32>) -> rquickjs::Result<Object<'js>> {
     let host = Object::new(ctx.clone())?;
     let s = shared.clone();
     host.set("num", Function::new(ctx.clone(), move |id: u32, prop: u32| host::num(&s.world.borrow(), id, prop))?)?;
@@ -266,15 +277,17 @@ fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, d
     let class_of: Function = ctx.eval::<Function, _>("(classes) => (file) => classes[file]")?.call((classes,))?;
     host.set("classOf", class_of)?;
     if let Some(data) = data { host.set("data", ctx.json_parse(data.to_string())?)?; }
+    // As a u32 the engine would take a large one for a negative number.
+    if let Some(seed) = seed { host.set("seed", f64::from(seed))?; }
     Ok(host)
 }
 
 /// Loads the library and the game's modules. Gives the library's `step`, `lost` and `look`.
-fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, data: Option<serde_json::Value>) -> Result<[Persistent<Function<'static>>; 3], Trouble> {
+fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, data: Option<serde_json::Value>, seed: Option<u32>) -> Result<[Persistent<Function<'static>>; 3], Trouble> {
     let own = |e: CaughtError| Trouble { says: format!("The game's code cannot start: {}", trouble(&e, "").says), ..Default::default() };
     let known = Object::new(ctx.clone()).catch(ctx).map_err(own)?;
     let start = || -> rquickjs::Result<[Function; 3]> {
-        let host = host_object(ctx, shared, known.clone(), data)?;
+        let host = host_object(ctx, shared, known.clone(), data, seed)?;
         ctx.eval::<Function, _>(AROUND)?.call::<_, ()>((host.get::<_, Function>("say")?,))?;
         let library = Module::declare(ctx.clone(), "strobe.js", host::LIBRARY)?;
         let (library, done) = library.eval()?;

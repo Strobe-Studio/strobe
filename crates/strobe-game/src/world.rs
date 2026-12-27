@@ -25,6 +25,10 @@ pub trait Files {
     fn library(&mut self, path: &str) -> &Library;
     /// The files of all clips there are, to say which one somebody may have meant. None: nobody knows.
     fn clips(&mut self) -> Option<Vec<String>> { None }
+    /// The text of a table or of other data. Err says why there is none.
+    fn text(&mut self, path: &str) -> Result<String, String>;
+    /// The files of all tables and data there are, as for the clips.
+    fn tables(&mut self) -> Option<Vec<String>> { None }
 }
 
 /// Where to play from.

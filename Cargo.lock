@@ -2254,6 +2254,7 @@ dependencies = [
  "strobe-code",
  "strobe-core",
  "strobe-player",
+ "strobe-table",
 ]
 
 [[package]]
@@ -2288,6 +2289,10 @@ dependencies = [
  "serde_json",
  "strobe-player",
 ]
+
+[[package]]
+name = "strobe-table"
+version = "0.1.0"
 
 [[package]]
 name = "swc_atoms"

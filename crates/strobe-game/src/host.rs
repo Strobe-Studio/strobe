@@ -1,6 +1,7 @@
 //! What a game's code can ask of the world. js/strobe.js calls this, in whichever engine it runs.
 use crate::input::{Input, Key};
 use crate::node::{Node, Prop};
+use crate::tables;
 use crate::world::{From, How, Id, News, World};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,6 +61,10 @@ enum Ask {
     Rate,
     /// The names of all keys.
     Keys,
+    /// The cells of a table, as tables.rs gives them.
+    Table { name: String },
+    /// The text of a file with JSON in it.
+    Data { name: String },
     /// Why there is no key with this name.
     NoKey { name: String },
     /// The numbers of all instances, outer before inner. Nothing when they are those it was last asked for, but with "again".
@@ -118,6 +123,8 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Caller { id, name } => return Ok(json!(world.recall(id).map(|n| caller(n, &name)))),
         Ask::Rate => return Ok(world.rate().into()),
         Ask::Keys => return Ok(Key::ALL.iter().map(|k| k.word()).collect()),
+        Ask::Table { name } => return tables::table(&mut *world.files, &name),
+        Ask::Data { name } => return Ok(tables::data(&mut *world.files, &name)?.into()),
         Ask::NoKey { name } => return Err(Key::missing(&name)),
         Ask::Order { again } => return Ok(world.order().or_else(|| again.then(|| world.tree(0))).map_or(Value::Null, |o| json!(o))),
         Ask::Menu => return Ok(world.menu().map_or(json!([]), |m| json!(world.tree(m)))),

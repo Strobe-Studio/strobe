@@ -1,0 +1,6 @@
+[package]
+name = "strobe-table"
+description = "Reads tables: the text of a CSV in, its cells out. Ships inside finished games."
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"

@@ -7,6 +7,7 @@ mod input;
 mod node;
 #[cfg(feature = "quick")]
 pub mod quick;
+mod tables;
 mod words;
 mod world;
 

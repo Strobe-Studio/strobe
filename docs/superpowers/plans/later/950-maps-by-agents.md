@@ -8,7 +8,7 @@ Carries out "An agent can make a map, or fill in a selected area" of `docs/desig
 
 Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-cli/src/main.rs`, `crates/strobe-map/src/check.rs` (`reach`, `Limits`) and `edit.rs` (`Change`).
 
-This plan needs **no** agent inside Strobe: those come much later (700 to 790). It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 700), add these as tools to its list; if not, add them to the command line in the same form, so that 700 can take them over.
+This plan needs **no** agent inside Strobe: those come much later (720 to 790). It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 067), add these as tools to its list; if not, add them to the command line in the same form, so that 067 can take them over.
 
 ## Files
 

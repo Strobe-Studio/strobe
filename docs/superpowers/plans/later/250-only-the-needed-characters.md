@@ -73,7 +73,7 @@ fonts/Inter.ttf   877 KB → 348 KB (157 KB packed)  112 characters: basic, ♥ 
 fonts/Old.ttf     not used
 ```
 
-It is an entry `fonts` in `TOOLS` (700), so MCP has it too. `--out <folder>` writes the small fonts there. `--json` gives the same as data.
+It is an entry `fonts` in `TOOLS` (067), so MCP has it too. `--out <folder>` writes the small fonts there. `--json` gives the same as data.
 
 ## Missing characters
 

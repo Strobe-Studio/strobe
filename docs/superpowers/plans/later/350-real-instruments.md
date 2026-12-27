@@ -70,7 +70,7 @@ The player of a finished game reads that SF2 in place of the whole bank, through
 
 ## Command
 
-`strobe music [folder]` lists each song, its tracks and what they play, and at the end "In a game: 4.4 MB for piano, flute". It is an entry `music` in `TOOLS` (700), so MCP has it too. `--instruments` lists the names that can be used, by group.
+`strobe music [folder]` lists each song, its tracks and what they play, and at the end "In a game: 4.4 MB for piano, flute". It is an entry `music` in `TOOLS` (067), so MCP has it too. `--instruments` lists the names that can be used, by group.
 
 ## Tests
 

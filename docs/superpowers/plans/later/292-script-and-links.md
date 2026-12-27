@@ -40,7 +40,7 @@ Nothing is stored about being out of date; it is worked out from the text. Nothi
 
 ## The command
 
-`strobe script docs/script.md`, and as an entry `script` in `TOOLS` (700), so also over MCP (710):
+`strobe script docs/script.md`, and as an entry `script` in `TOOLS` (067), so also over MCP (068):
 
 ```
 docs/script.md: 11 passages

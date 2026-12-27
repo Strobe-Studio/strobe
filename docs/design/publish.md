@@ -104,11 +104,16 @@ Saved games on a `file://` page share one drawer in some browsers, so every key 
 
 `published/` is hidden from Files, from `strobe check` and from agents' copies.
 
-Settings live in `strobe.json`, and only what differs from the default is written:
+Settings live in `strobe.yaml` (`docs/design/settings.md`), and only what differs from the default is written. The packed game carries what it needs of them in its own index, never the YAML:
 
-```json
-{ "strobe": 1, "name": "First bounce",
-  "game": { "start": "scenes/title.scene.json", "id": "first-bounce", "step": 60, "icon": "library/icon.png" } }
+```yaml
+strobe: 1
+name: First bounce
+game:
+  start: scenes/title.scene.json
+  id: first-bounce
+  step: 60
+  icon: library/icon.png
 ```
 
 `start` left out: the scene called `main`, `title`, or the first by name. `id` left out: made from the name. It should never change once people have saves.

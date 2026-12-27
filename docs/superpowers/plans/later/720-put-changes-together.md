@@ -1,6 +1,6 @@
 # Put two people's changes together
 
-<!-- dangle: depends=710 -->
+<!-- dangle: depends=068,190 -->
 
 Carries out the last part of "An agent's own copy" in `docs/design/agents.md`. Takes (770) use it for hand edits.
 

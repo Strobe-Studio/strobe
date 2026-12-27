@@ -1,5 +1,5 @@
 # Clips that grow to fit their text
-<!-- dangle: depends=710 -->
+<!-- dangle: depends=068,190 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -60,7 +60,7 @@ Handles: pulling a side sets the instance's own `w`. While the words need more, 
 
 ## Editor and window
 
-- Command `{"do":"grow","text":"words","across":24}`, `"down"` the same, `"text":null` to stop. It works on the open clip, is one undo step, gets its line in `EXAMPLES` of `editor.rs` (700; a test there asks for it), and also sets `resize` and the text's missing pins, so it cannot fail on those rules.
+- Command `{"do":"grow","text":"words","across":24}`, `"down"` the same, `"text":null` to stop. It works on the open clip, is one undo step, gets its line in `EXAMPLES` of `editor.rs` (067; a test there asks for it), and also sets `resize` and the text's missing pins, so it cannot fail on those rules.
 - In Properties, with a text selected directly on a layer of a clip: a line **Grows with it** with a menu "No", "Wider", "Taller", "Both", and a scrub number "Room" (24 at first). In a scene the line is not there.
 - With such an instance selected, the size fields show its own size, and below them, when it differs, the quiet words "Shown 312 wide, to fit its text".
 

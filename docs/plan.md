@@ -107,14 +107,15 @@ Status: the first version works. You can write documents, draw shapes, set start
 - **Licence:** AGPL-3.0 for the editor. Apache-2.0 for the player, because it ships inside people's games. Games made with Strobe belong to their makers.
 
 ## Build order
+**Before that, settings and outside agents:** YAML files for all settings, a Preferences page, and one list of commands behind the shell, MCP and the open window (plans 062 to 069).
+
 **First goal: a playable first game inside Strobe,** an old isometric Flash game with its missions, modes, soldier setup and experience. After the clips, only what that game needs is built, in the shortest order: code, maps, the Flash import, Play in the window. The steps below then fill in the rest.
 
 0. **Tests:** paper test and nsh test, done.
 1. **First version:** open a project folder, edit Markdown, draw vector shapes, set start and end frames, tween, play, save. Done.
 2. **Ultimate Showdown:** import the SWF as an editable project, with its music, then improve it. It tests gradients, morphs, sound, long timelines and speed. It stays in its own folder, outside the public repo. Imported, cleaned up and rendered.
 3. **New window:** file tree, tabs, splits, Markdown editor, hidden menu, new shortcuts. Next.
-4. **Library, movie clips and vector tools,** with the Flash-style right panel. Right after it, the commands and MCP server that let outside agents use Strobe.
-5. **Text, fonts and boards.** Text is typed directly on the stage.
+4. **Library, movie clips and vector tools,** with the Flash-style right panel.5. **Text, fonts and boards.** Text is typed directly on the stage.
 6. **Sound view, then tables.**
 7. **Publish:** one-file web export, proven with the Showdown, then a native player.
 8. **Game logic, tile maps,** then one old isometric Flash game as a test. Only a base is brought over: art, clips, sounds, main rules and a few levels. An agent then remasters and remixes it.

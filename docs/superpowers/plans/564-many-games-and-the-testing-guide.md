@@ -67,6 +67,8 @@ What it says:
 - No `tests/` folder is made and no `AGENTS.md` where there is none.
 - `strobe test` and `strobe check` end with one line, a note and not a finding, when the project has code and its `AGENTS.md` does not name `strobe test`: "Agents here are not told about the tests. Run: strobe guides --add". It does not change the exit code, and it is not in `--json`'s findings.
 
+If `crates/strobe-cli/src/tools.rs` is there (067), `guides` with `add` is an entry in `TOOLS` too.
+
 765 later does this by itself for guides that nobody changed. Keep the words `strobe guides` and `--add`, since it builds on them.
 
 ## Tests
@@ -79,7 +81,7 @@ What it says:
 
 ## Left out
 
-Making old guides new by itself, comparing changed ones (765); kept pictures (568); the tool over MCP (700, 710); tests after an agent's turn (740, 750); making a failing game smaller by itself.
+Making old guides new by itself, comparing changed ones (765); kept pictures (568); the tool `test` over MCP (566); tests after an agent's turn (740, 750); making a failing game smaller by itself.
 
 ## When you are done
 

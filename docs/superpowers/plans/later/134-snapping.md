@@ -47,7 +47,7 @@ The first 3 view points of a drag are no drag, as today; the pull works after th
 
 ## Commands and window
 
-- `{"do":"snap","on":true,"grid":true,"guides":true,"page":true,"shapes":true}`, each may be left out. Remembered by the window and sent to each scene that opens, like `show` in 132. At first: all on, the grid too.
+- `{"do":"snap","on":true,"grid":true,"guides":true,"page":true,"shapes":true}`, each may be left out. Remembered by the window and sent to each scene that opens, like `show` in 132. How it begins is a setting: `grids.snap.on`, `.grid`, `.guides`, `.page`, `.shapes` and `.reach` (7), one entry each in `SETTINGS` (062), all on; so they are on the Preferences page and in `strobe settings`.
 - View menu: Snapping (Ctrl+Shift+;) and below it Snap to grid, guides, page, shapes. Their labels say what a press does, as in 132 ("Snap to the grid", "Do not snap to the grid"). A small magnet button at the bottom right of the stage left of the zoom label: press for on and off, right click for the four switches. Its label says "Snapping is on".
 - Arrow keys stay "one frame back or on". Alt+arrows move the selection by 1 unit, with Shift by 10; with the grid shown and snapped to, by one grid step along its lines. They need `inText: false` (075) and `repeat`, which `bindKeys` gives only to keys without `+` today. Letting go of Alt afterwards must not open the menu (`alone` in `App.tsx`). This is `{"do":"nudge","by":[1,0]}`; repeated nudges within a second are one undo step.
 

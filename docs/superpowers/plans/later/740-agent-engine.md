@@ -1,6 +1,6 @@
 # Start agents and talk to them
 
-<!-- dangle: depends=730 -->
+<!-- dangle: depends=730,066 -->
 
 Carries out "The protocols" of `docs/design/agents.md`: the client's half of ACP, with no window.
 
@@ -60,7 +60,7 @@ An agent that wants a sign-in (`authMethods`, error -32000): state `Failed("Sign
 | Gemini CLI | `gemini --acp` |
 | Copilot CLI | `copilot --acp --stdio` |
 
-Any other: a name and a command, kept in `<config folder>/strobe/agents.json`. `STROBE_AGENT` replaces the list, for tests. Check the five commands against the registry (https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) before you write them down.
+The list is there since 066, in `settings.rs`: use it, do not keep a second one here. What the person has is `agents.yaml` (`docs/design/settings.md`): `Launch` is made from an entry, with `env` filled from `keys.rs`, `model` sent as the agent's config option if it offers one of that name, and `keep: itself` as "keep by itself". A new talk uses `agents.use`, the project's first. Put 066's line "Strobe does not start agents yet" away and add **Try it** on the page: starts the agent in an empty folder, `initialize` and `session/new`, and says its name and version or what went wrong; nothing is sent to it. `STROBE_AGENT` replaces the list, for tests. The entry `agent` in `TOOLS` (067) does start, send, stop, keep and drop for outside agents. Check the five commands against the registry (https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) before you write them down.
 
 ## Talking
 
@@ -69,7 +69,7 @@ Any other: a name and a command, kept in `<config folder>/strobe/agents.json`. `
 - `session/request_permission`: the state is `Asks`; the answer goes back with the option's id, or `cancelled` on Stop. Strobe adds no questions of its own.
 - Config options (model, mode) are passed through as they are.
 - At the end of a turn: `work.change()`. If it is not empty, a `Change` entry. `refusal`, `max_tokens` and the like become a `Note` in plain words.
-- **Tests after a change.** When the change holds code (`logic/`, `library/**/*.ts`, `scenes/*.ts`), something in `levels/`, `data/` or `tests/`, and the project has tests, `strobe_code::tests::run` (566) runs **in the agent's copy**, on a thread of its own with one processor left free, for at most 120 seconds. The entry is there at once and is told anew when the answer comes: `Change { files, state, tests: Option<Tests> }`, `enum Tests { Running, Passed(u32), Failed { count: u32, of: u32, says: String }, Stopped(String) }`; `says` is the short answer of the tool `test` (700). It informs only: the state stays `Done`, and `keep` never waits for it. A new message, Keep or Drop: a run that is still going is ended; what was found stays. The next message tells the agent nothing by itself. `pub fn send_failures(&mut self, id: &str)` sends `says` with the sentence "These tests failed after your change. Mend the game, not the tests, unless the rule was meant to change."
+- **Tests after a change.** When the change holds code (`logic/`, `library/**/*.ts`, `scenes/*.ts`), something in `levels/`, `data/` or `tests/`, and the project has tests, `strobe_code::tests::run` (566) runs **in the agent's copy**, on a thread of its own with one processor left free, for at most 120 seconds. The entry is there at once and is told anew when the answer comes: `Change { files, state, tests: Option<Tests> }`, `enum Tests { Running, Passed(u32), Failed { count: u32, of: u32, says: String }, Stopped(String) }`; `says` is the short answer of the tool `test` (566). It informs only: the state stays `Done`, and `keep` never waits for it. A new message, Keep or Drop: a run that is still going is ended; what was found stays. The next message tells the agent nothing by itself. `pub fn send_failures(&mut self, id: &str)` sends `says` with the sentence "These tests failed after your change. Mend the game, not the tests, unless the rule was meant to change."
 - An agent set to keep by itself: `keep` at once if nothing clashes.
 
 **After a restart:** `talk.jsonl` in the work folder holds the entries, one a line, written as they are finished. The program starts again only at the next message: with `session/load` if `loadSession` is there (throw away the replayed entries), else a new session with a summary: the task, the last 20 entries.
@@ -94,6 +94,7 @@ Speaks real ACP and does what the message says: `say hello`, `write docs/a.md te
 6. `since` gives each entry once, and a growing one again with its new length.
 7. The fake agent changes a rule: `Running`, then `Failed` with the test's name; the person's project is untouched by the run; `send_failures` reaches it; it mends the rule: `Passed`. It changes a document only: no tests. `keep` while they run works.
 8. By hand with one real agent, if one is installed. Say which, and what did not work.
+9. `agents.yaml` with the fake agent and an `env` from a key: it arrives there, and is in no log, talk or answer.
 
 ## Left out
 

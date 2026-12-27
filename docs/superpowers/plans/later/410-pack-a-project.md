@@ -1,5 +1,5 @@
 # Packing a project into game.strobe
-<!-- dangle: depends=400 -->
+<!-- dangle: depends=400,063 -->
 
 Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -7,18 +7,23 @@ Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.
 
 `strobe publish <folder> --to strobe` turns a project into one `game.strobe` and says what is in it. New crate `crates/strobe-publish` (AGPL-3.0-only), which plans 460, 480 and 490 extend.
 
-Files: new `crates/strobe-publish/Cargo.toml`, `src/lib.rs`, `src/collect.rs`, `tests/collect.rs`; `crates/strobe-cli/Cargo.toml`, `src/main.rs`; `crates/strobe-core/src/project.rs` (reading `strobe.json`, hiding `published/`); `README.md` (the command).
+Files: new `crates/strobe-publish/Cargo.toml`, `src/lib.rs`, `src/collect.rs`, `tests/collect.rs`; `crates/strobe-cli/Cargo.toml`, `src/main.rs`; `crates/strobe-core/src/project.rs` (hiding `published/`), `settings.rs` (062); `README.md` (the command).
 
 Dependencies: `strobe-core`, `strobe-player`, `strobe-pack`, `strobe-fonts`, `strobe-sound`, `serde`, `serde_json`.
 
-## Settings in strobe.json
+## Settings in strobe.yaml
 
-```json
-{ "strobe": 1, "name": "First bounce",
-  "game": { "start": "scenes/title.scene.json", "id": "first-bounce", "step": 60, "icon": "library/icon.png" } }
+```yaml
+strobe: 1
+name: First bounce
+game:
+  start: scenes/title.scene.json
+  id: first-bounce
+  step: 60
+  icon: library/icon.png
 ```
 
-`game` and everything in it may be left out. In `project.rs`: `pub struct GameSettings { pub start: Option<String>, pub id: Option<String>, pub step: Option<u32>, pub icon: Option<String> }` (`deny_unknown_fields`, so a typing mistake is told) and `Project::settings(&self) -> Result<Settings, String>` with `Settings { name: Option<String>, game: GameSettings }`. Unknown fields **beside** `game` are ignored, since other plans add theirs. Reading must not change the file. If another plan already reads `strobe.json`, extend what it has.
+`game` and everything in it may be left out. **One entry each in `SETTINGS`,** only for the project: `game.start`, `game.id`, `game.step`, `game.icon`. The checks, `strobe settings`, MCP and the Preferences page follow from that; a wrong name inside `game` is told by the engine with its line, and here it stops the packing. `pub fn game(settings: &Settings) -> Result<Game, String>` in `strobe-publish` gathers them. The packed index holds what the player needs, as JSON as before: **no crate that ships in a game reads YAML.** The command is an entry `publish` in `TOOLS` (067), not `front`.
 
 - `start` left out: `scenes/main.scene.json`, else `scenes/title.scene.json`, else the first scene by path. No scene: "There is no scene to publish. Make one first."
 - `id` left out: `slug(name)`. Given: only small letters, digits and dashes.

@@ -18,7 +18,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/game-cod
 
 ## Exploring
 
-- **Moves** come from the game: `"try"` in `strobe.json` or in the scene file, a list such as `[["right"],["right","space"],["left"],[],["press:playButton"]]`. Left out: every key the game's code names (search the text for `keys.down("…")` and `keys.hit("…")`), alone and in pairs with a direction. On a map where the hero walks by pointer: presses on tiles that can be reached, those nearest to something new first.
+- **Moves** come from the game: `try` in `strobe.yaml` (an entry in `SETTINGS`, 062, only for the project) or `"try"` in the scene file, a list such as `[["right"],["right","space"],["left"],[],["press:playButton"]]`. Left out: every key the game's code names (search the text for `keys.down("…")` and `keys.hit("…")`), alone and in pairs with a direction. On a map where the hero walks by pointer: presses on tiles that can be reached, those nearest to something new first.
 - Each move is held for 6 to 30 steps.
 - **A place** is what tells two states apart: the hero's column and row (or its x and y in squares of 32), the scene, and the values in `games.now` rounded. A game may say better: a method `where()` on the scene that gives any JSON.
 - **The search:** keep the shortest way of keys to every place. Choose a place, favouring few visits, nearness to the finish (steps of `reach` on maps, else the straight line) and places found lately; go there; try 8 random moves from it; keep every new place. The choice uses the seed, so the same call gives the same result.
@@ -45,7 +45,7 @@ Picture: /tmp/…/cave.png
 
 - The keys found are made shorter first: leave out pieces and play again as long as it still finishes, for at most 10 seconds.
 - The picture: the map, or for a level without one the farthest view, with visited places in color from few to many visits, the way to the farthest place as a line, and the finish marked.
-- Exit code 0 finished, 1 not, 2 could not start. `--json` for agents; if `tools.rs` exists (700), it is the tool `try` there.
+- Exit code 0 finished, 1 not, 2 could not start. `--json` for agents; if `tools.rs` exists (067), it is the tool `try` there.
 - `--from tests/saves/x.json` starts from a saved game.
 
 ## In the window

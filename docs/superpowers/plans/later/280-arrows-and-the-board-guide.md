@@ -56,7 +56,7 @@ Not in a frame: text "Is the moon too big?"
 "?" is a guess. Correct it with: strobe change … '{"do":"set_board_frame","id":"shot-2","kind":"shot"}'
 ```
 
-- `--pictures <folder>` writes each frame as `shot-1.png`, 960 wide. `--json` gives the same as data. It is an entry `board` in `TOOLS` (700), so agents have it over MCP (710) too, with the pictures as pictures. `look` on a board gives the same text.
+- `--pictures <folder>` writes each frame as `shot-1.png`, 960 wide. `--json` gives the same as data. It is an entry `board` in `TOOLS` (067), so agents have it over MCP (068) too, with the pictures as pictures. `look` on a board gives the same text.
 - Order: shots first in their order, then screens, characters, sketches.
 
 **An agent's correction:** `set_board_frame` from the command line keeps `"guess": true` unless `"sure": true` is given, while the window always sets it to certain. So a person can still see what was only an agent's idea. In both cases a kind without `guess` is not changed from the command line: "A person chose Shot for this frame. Ask before changing it."

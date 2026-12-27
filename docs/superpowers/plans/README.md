@@ -2,11 +2,24 @@
 
 Each file here is one job for one agent: it starts with nothing but the repository and the plan.
 
-020 to 060 are the player: clipping and blending, groups, pictures, clips, settings and pins. After them comes **one chain that leads to a first game played in Strobe's window** as early as possible. Everything the first game does not need waits in `later/`.
+020 to 060 are the player: clipping and blending, groups, pictures, clips, settings and pins. 062 to 069 are the settings and the commands for other agents. After them comes **one chain that leads to a first game played in Strobe's window** as early as possible. Everything the first game does not need waits in `later/`.
 
 ## The chain
 
-It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
+**Settings and commands,** after 061 and before the chain. Nothing in the chain depends on them: if one fails, the game goes on.
+
+| Plan | What | What can be seen or tried after it | Really needs |
+|---|---|---|---|
+| 062 | Settings in YAML files | `strobe settings` lists, sets, checks | nothing |
+| 063 | `strobe.yaml` in place of `strobe.json` | An old project is changed over when it opens | 062 |
+| 064 | Settings count in the window; layouts | Edit a file and the window follows; drag the panel, save a layout by name | 063 |
+| 065 | The Preferences page | Ctrl+, : search, change, put back; other shortcuts | 064 |
+| 066 | Agents, models, keys | Write down a web address and try it: a picture comes | 065 |
+| 067 | One list of commands | An agent in a terminal looks, changes, pictures, exports | 063 |
+| 068 | The same over MCP | Claude Code, Codex, opencode, Hermes use Strobe | 067 |
+| 069 | The open window; nothing missing | An agent opens a file and goes to a frame in your window; Connect an agent | 065, 068 |
+
+Then the game. It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
 
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
@@ -75,7 +88,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 592 | The first piece of a real game, by hand |
 | 070 to 190 | Groups, clips, Library, settings, grids, drawing tools, layers in the window; old films become clips |
 | of these, 156, 157, 166, 167, 170, 172, 174 | Lines: styles and changing width; Properties; outlines and the Ink bottle; the Width tool and graph; brush strokes; the eraser; own brushes (`docs/design/lines.md`) |
-| 700 to 790 | Agents |
+| 720 to 790 | Agents inside Strobe |
 | 220 to 392 | Text, boards, sound and tables in the window; formulas |
 | of these, 292, 294, 296, 392 | From a script to boards, screens and tables, with any agent; 782 adds the buttons once 780 is there (`docs/design/script-to-boards.md`) |
 | 400 to 490 | Games for browsers and programs |
@@ -92,7 +105,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 535, 536 | 537: gamepads, browsers, programs, `.mid` |
 | 545 | 547: saving, named values; 370: formulas |
 | 565 | 567: gamepads, saved values, the tool over MCP |
-| 566, 564 | 568: kept pictures; 569: tests in the window; 700 to 750: the tool over MCP, tests after an agent's change |
+| 566, 564 | 568: kept pictures; 569: tests in the window; 740, 750: tests after an agent's change |
 | 570, 572 | 574: other maps, changed tiles, the camera, types |
 | 576, 584 | 579: pictures, buttons' words and areas, masks, data |
 | 910, 912, 920 | 915: changing maps |

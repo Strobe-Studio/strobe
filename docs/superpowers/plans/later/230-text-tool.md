@@ -79,7 +79,7 @@ pub struct Writing { id: String, at: Selection, composing: String, steps: Vec<St
 | `{"do":"erase","go":"left"}` | What is selected, else from here to where `go` leads. |
 | `{"do":"caret","go":"left","keep":true}` | `left right up down word-left word-right line-start line-end start end all`; `keep` extends the selection. |
 
-- `700`'s `EXAMPLES` gets one for each. `strobe change` refuses all but `write`, as it does `pointer`: "Use write to set the words."
+- `067`'s `EXAMPLES` gets one for each. `strobe change` refuses all but `write`, as it does `pointer`: "Use write to set the words."
 - **Pointer** while writing: press sets the cursor, dragging selects, Shift extends, a double click takes the word, three clicks the line. Turned, skewed, zoomed, in a group or in an open clip: use the way back from the stage to the shape that `hits` uses.
 - **Words with `{ }`** show as they are written while writing, `Score {score:,}`, and filled in again afterwards.
 - **Undo** while writing goes back by words: a step ends at a space after a letter, at a pause of 1 second, when the cursor is moved, at pasting and at a change from typing to erasing. When writing ends, all of it is **one** undo step of the scene. With nothing left to undo, undo does nothing.

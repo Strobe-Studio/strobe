@@ -5,7 +5,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 ## Goal
 
-What 565 left out because gamepads (537), saved values (547) and the list of tools (700) were not there yet.
+What 565 left out because gamepads (537), saved values (547) and the list of tools (067) were not there yet.
 
 Files: `crates/strobe-code/src/play.rs`; `crates/strobe-cli/src/tools.rs`, `tests/play.rs`; the template's `game-testing` skill (the new steps).
 

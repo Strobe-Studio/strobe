@@ -118,6 +118,8 @@ A project made before this, without a styles file, falls back to that same built
 
 In the `scenes` skill, a part "Text" with the examples, the table and the styles file. Remove "there are no text shapes". Advice: change the style, not each shape; a new look used twice is a new style.
 
+If `crates/strobe-core/src/summary.rs` is there (067): a text shape is shown as `words, style Title, "Press Play…"` with at most 40 letters, and `summary::difference` tells changed words and styles.
+
 ## Left out
 
 `{ }` in text (210), growing clips (220), the tool and editing (230), choosing fonts (240, 245), smaller fonts in exports (250), several looks in one text, vertical text, coloured emoji.

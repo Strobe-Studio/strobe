@@ -97,7 +97,7 @@ strobe table data/items.csv --at damage          # one column, one row per line
 strobe table data/items.csv --formulas           # which cells hold what, and their results
 ```
 
-It is an entry `table` in `TOOLS` (700), with `set`, `at` and `formulas` as input, so MCP has it too. It finds the project from the file's place, reads the other tables named in formulas from `data/` and `levels/`, and the named values from `data/names.csv` (`name,value,…`; the plan 385 has the rest of it). Mistakes go to stderr as "data/items.csv F3: Divided by 0." and the exit code is 1.
+It is an entry `table` in `TOOLS` (067), with `set`, `at` and `formulas` as input, so MCP has it too. It finds the project from the file's place, reads the other tables named in formulas from `data/` and `levels/`, and the named values from `data/names.csv` (`name,value,…`; the plan 385 has the rest of it). Mistakes go to stderr as "data/items.csv F3: Divided by 0." and the exit code is 1.
 
 ## Tests
 

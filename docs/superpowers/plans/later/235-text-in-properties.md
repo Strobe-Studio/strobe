@@ -18,7 +18,7 @@ Files: `crates/strobe-core/src/editor.rs`, `tests/text.rs`; `src/studio.ts`, `sr
 | `{"do":"letters","fit":"wrap"}` | `wrap`, `line` or `shrink`. The box is set to the size the text has now, so nothing jumps. |
 | `{"do":"text_setting","id":"shape-4"}` | Makes the words a setting, see below. |
 
-- Each gets its line in `EXAMPLES` (700).
+- Each gets its line in `EXAMPLES` (067).
 - A value equal to the style's is not stored.
 - They work while writing too: the whole text changes, the cursor stays at its letter, and it is part of the same undo step.
 - For `"fit":"line"` only `x` and `y` can be dragged. Pulling a corner of such a text sets `letters.size`, as a drawn thing would scale. Pulling a side of a wrapping text sets `w` and keeps the size.

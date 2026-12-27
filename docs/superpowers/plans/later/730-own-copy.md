@@ -1,6 +1,6 @@
 # An agent's own copy, and its change
 
-<!-- dangle: depends=710,720 -->
+<!-- dangle: depends=068,720 -->
 
 Carries out "An agent's own copy" in `docs/design/agents.md`.
 

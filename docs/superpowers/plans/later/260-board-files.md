@@ -73,7 +73,7 @@ pub fn extent(scene: &Scene) -> [f32; 4]
 | `{"do":"add_arrow",…}`, `{"do":"set_arrow",…}` | |
 | `{"do":"delete"}` | Also for selected frames. With a frame goes its contents; with `"keep":true` only the frame goes. |
 
-(`set_frame` is the timeline's command already, so the names here differ.) Each is one undo step and gets its line in `EXAMPLES` of `editor.rs` (700; a test there asks for it), so `strobe change` works on boards. All ordinary commands work on boards. `selected` may hold ids of frames and arrows. Timeline commands answer "A board has no timeline."
+(`set_frame` is the timeline's command already, so the names here differ.) Each is one undo step and gets its line in `EXAMPLES` of `editor.rs` (067; a test there asks for it), so `strobe change` works on boards. All ordinary commands work on boards. `selected` may hold ids of frames and arrows. Timeline commands answer "A board has no timeline."
 
 **A new frame's id** is its kind with a number that was never used in this file: `shot-3`. The id stays when the kind changes. **Its kind** is guessed, with `"guess": true`, in this order: the size of the game's screen, and the frames nearest to it are screens or an arrow leads there: `screen`; the game's size otherwise: `shot`; upright (higher than 1.2 times its width): `character`; else `sketch`. An agent guesses better later, by looking.
 

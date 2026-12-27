@@ -1,6 +1,6 @@
 # Agents
 
-What steps 700 to 790 build. The pictures are `ui-mockup.html#agent`, `#takes` and `#board`. Where they differ, this file wins.
+What plans 066 to 069 and 720 to 790 build. The pictures are `ui-mockup.html#agent`, `#takes` and `#board`. Where they differ, this file wins.
 
 ## Two ways in, one set of commands
 
@@ -11,7 +11,7 @@ What steps 700 to 790 build. The pictures are `ui-mockup.html#agent`, `#takes` a
 | Works on | The project folder itself | Its own copy |
 | Changes arrive | At once. Strobe shows them, and never overwrites them | As one step, when you press Keep |
 
-The commands live in `strobe-core`. The shell command, the MCP server and the window are three thin doors to them, so nothing can be done in one that is missing in the others.
+The commands live in one list. The shell command, the MCP server and the window are three thin doors to them, so nothing can be done in one that is missing in the others, and a test holds it (069). That covers all settings too, and the window that is open: open a file, go to a frame, select, play, change the layout, take a picture. Over MCP an agent gets about ten tools and looks up the rest, so its memory is not filled with hundreds.
 
 Agents may also just edit the files. The commands are for what files are bad at: checking, drawing a picture of a frame, changing one shape in a scene of 5,000 frames, short summaries, takes and answers to comments.
 
@@ -115,12 +115,13 @@ The board itself can come from a script. That job shows a list first and is desc
 
 ## Models
 
-An agent is one thing; what makes pictures, video, sound, music and voices is another. Each is a **slot**: `image`, `cutout`, `between`, `video`, `sound`, `music`, `voice`, `lipsync`. A slot is empty until filled, and then runs one of two things:
+An agent is one thing; what makes pictures, video, sound, music and voices is another. Each is a **slot**: `image`, `cutout`, `between`, `video`, `sound`, `music`, `voice`, `lipsync`. A slot is empty until filled, and then runs one of three things (the format is in `settings.md`):
 
-- **a program** on this computer, which gets a JSON request and writes files into a folder. A hosted service is a short script that calls it.
+- **a web address,** with how to send the request and where the result lies;
+- **a program** on this computer, which gets a JSON request and writes files into a folder.
 - **ComfyUI**, by address and a saved workflow.
 
-No company is named in the app, and no key is ever written into a project. Settings are per computer, in the user's config folder. Agents use slots through `strobe make`; an agent that can make pictures by itself may do that instead. Everything made this way arrives as takes.
+No company is named in the app, and no key is ever written into a project. Settings are per computer: `agents.yaml`, `models.yaml` and `keys.yaml` in the config folder; a project only names what it prefers. Agents use slots through `strobe make`; an agent that can make pictures by itself may do that instead. Everything made this way arrives as takes.
 
 ## Guides in the project
 

@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/testing.md`, `docs/design/game-code.md`, `
 
 `strobe test` runs `strobe check`, the rule tests and the play scripts of a project, and prints one short answer. Rule tests are TypeScript files that run in Strobe's own engine, without Node and without a scene.
 
-Files: new `crates/strobe-code/src/tests.rs`, `src/modules.rs` (one more way in), new `tests/testing.rs`; new `crates/strobe-game/js/test.js`, `src/quick.rs`; `crates/strobe-cli/src/main.rs`, new `tests/testing.rs`; `crates/strobe-core/src/check.rs`; `README.md`.
+Files: new `crates/strobe-code/src/tests.rs`, `src/modules.rs` (one more way in), new `tests/testing.rs`; new `crates/strobe-game/js/test.js`, `src/quick.rs`; `crates/strobe-cli/src/main.rs`, `src/tools.rs` if it is there, new `tests/testing.rs`; `crates/strobe-core/src/check.rs`; `README.md`.
 
 ## Where tests lie
 
@@ -68,6 +68,8 @@ All well: one line, "49 rule tests and 4 play scripts passed in 1.3 seconds." Fo
 - No tests at all: "This project has no tests yet." and the code of `check`.
 - Play scripts whose `picture` step needs a graphics card where there is none: that script is told as not run, and counts as a thing to mend.
 
+**As a tool.** If `crates/strobe-cli/src/tools.rs` is there (067), add `test` to `TOOLS`, with `front: true`, `changes: false` and the input `words`, `only`, `seed`; then MCP has it too. An agent reads its answer after every change, so it is short: all well is one line; else the sum and at most 10 failures of at most 4 lines each, then "and 12 more. Choose with words." `data` has all of them. 120 seconds at most, and then it says what did not run. Its `about`: "Run the project's tests. Do this after changing code, a level or a table." A failed test is an ordinary answer, not an error. Add "run `strobe_test` after changing code, a level or a table" to the instructions in `mcp.rs`. If there is no such list, leave this out and say so.
+
 `tests.rs`: `pub fn run(project: &Project, what: &What, told: &mut dyn FnMut(&Progress)) -> Tested`, and a way to stop it from outside. The window (569) and agents (740) use this; no printing in it.
 
 ## Tests
@@ -79,6 +81,7 @@ All well: one line, "49 rule tests and 4 play scripts passed in 1.3 seconds." Fo
 - A loop without end with `timeout: 200`; the others still run. `only`, `skip`, words, no tests, a file that does not parse.
 - `table("guns")`; `new Ball()` and `keys.down` give the sentence above.
 - The same project 10 times: the same answer apart from the time. `--json` against a kept text.
+- The tool, if there is a list: 30 failing tests give under 60 lines and 30 in `data`; all passing gives one line.
 - 100 small tests in under 2 seconds in a release build. Print it.
 
 ## Left out

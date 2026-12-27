@@ -56,6 +56,8 @@ By hand: 1,000 clips; write down `used` in the report.
 
 Input, buttons, code, errors in code, the console (550), sound (536), reading changed files while it plays (555).
 
+If a `Command` in `src/commands.ts` has the field `outside` by now (069), the new entry says `window` there. If `tabs.ts` has `isFile` (065), the Play tab uses it.
+
 ## When you are done
 
 - Quick check while working: `nsh check && scripts/hidden.sh nsh test --target linux Play.test.tsx`.

@@ -20,7 +20,7 @@ Before a message is sent, and before Keep, save everything that is open and unsa
 
 ## Tabs that are not files
 
-A tab's key is now a path. Let it be `agent:<id>` too: `kindOf` gives `agent`, `nameOf` the task, `isUnsaved` is false, and `look()`, which closes tabs whose files are gone, leaves them alone. `take:<id>` comes later the same way, so write one function `isFile(key)`. A tab with a working agent has its dot before the name. Closing the tab does not stop the agent.
+A tab's key is now a path. 065 made room for others (`isFile`). Let it be `agent:<id>` too: `kindOf` gives `agent`, `nameOf` the task, `isUnsaved` is false, and `look()`, which closes tabs whose files are gone, leaves them alone. `take:<id>` comes later the same way, so use `isFile(key)`. New menu entries need `outside` (069): `tool:agent`. A tab with a working agent has its dot before the name. Closing the tab does not stop the agent.
 
 ## The bottom row
 
@@ -44,7 +44,7 @@ After Keep the plate shows **Kept** and **Undo** (`take_back`); after Drop, **Dr
 
 **The box at the bottom:** a field that grows from 1 to 8 lines. Enter sends, Shift+Enter makes a new line. Things dropped on it, and the frame or file in front in the other pane when `@` is typed and picked, show as small plates above the text. Below it: agent and model as menus from the agent's own options, and **Keep by itself** in the dots menu; at the right Send, or Stop while it works. A message sent while it works waits, and shows as "Next".
 
-**New agent** (`+`, menu Agents, Ctrl+Shift+A; check that it is free): the same page, empty, with the field in the middle and the agent's menu under it. The tab is named after the first words of the message, at most 32 letters. With no agent on this computer: one sentence, the known names with a link each, and **Another command…**.
+**New agent** (`+`, menu Agents, Ctrl+Shift+A; check that it is free): the same page, empty, with the field in the middle and the agent's menu under it. The tab is named after the first words of the message, at most 32 letters. With no agent on this computer: one sentence, the known names with a link each, and **Another command…**, which adds an entry to `agents.yaml` (066). The model and **Keep by itself** chosen here count for this talk; "As usual" in the same menu writes them there. What is set up lies on the Preferences page, not in a second place.
 
 ## Tests
 

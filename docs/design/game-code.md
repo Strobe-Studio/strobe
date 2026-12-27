@@ -107,7 +107,7 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 
 ## The step
 
-The game moves in steps of the same length, 60 a second unless `strobe.json` says otherwise (an imported Flash game keeps its own rate). The picture is drawn once for each screen refresh, showing the last step. After a pause of more than a quarter of a second the lost time is dropped, not caught up.
+The game moves in steps of the same length, 60 a second unless `strobe.yaml` says otherwise (`game.step`; `strobe.json` in a project that is not changed over yet) (an imported Flash game keeps its own rate). The picture is drawn once for each screen refresh, showing the last step. After a pause of more than a quarter of a second the lost time is dropped, not caught up.
 
 One step, always in this order:
 

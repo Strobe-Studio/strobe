@@ -51,7 +51,7 @@ The editor's `Repeat` and rendering must give the same first time through. A tes
 | `{"do":"set_sound","index":0,"sync":"event","repeat":0,"volume":0.5,"until":80,"at":12,"skip":0}` | Any of them. `null` takes one out. |
 | `{"do":"remove_sound","index":0}` | |
 
-If the editor has commands like these already, extend those. Give each new command its line in `EXAMPLES` of `editor.rs` (700); a test there asks for it. `look` (700) shows sounds as they are then: "Sound: audio/bounce.wav at 12, event". Each is one undo step. `state().audio` gets `[{index, src, at, last, sync, repeat, volume, until, skip}]`, where `last` is the frame on which it ends (with settings and repeats), or `length`.
+If the editor has commands like these already, extend those. Give each new command its line in `EXAMPLES` of `editor.rs` (067); a test there asks for it. `look` (067) shows sounds as they are then: "Sound: audio/bounce.wav at 12, event". Each is one undo step. `state().audio` gets `[{index, src, at, last, sync, repeat, volume, until, skip}]`, where `last` is the frame on which it ends (with settings and repeats), or `length`.
 
 ## The timeline
 

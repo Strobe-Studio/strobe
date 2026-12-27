@@ -2,7 +2,7 @@
 import { computed, signal, Text, View } from "nsh";
 import { OtherPage, PicturePage, TextPage } from "./pages";
 import { ScenePage } from "./stage";
-import { textOf } from "./studio";
+import { isDrawing, textOf } from "./studio";
 import { focused, focusMode, isText, kindOf, move, moveToSide, panes, ratio, remember, split, use } from "./tabs";
 import { tabIn } from "./top";
 import { Handle } from "./ui";
@@ -17,7 +17,7 @@ function Page(props: { pane: number }) {
   const texts = computed(() => (pane()?.tabs ?? []).filter((t) => isText(t) && textOf(t)), { equals: (a, b) => a.join("\n") === b.join("\n") });
   const other = computed(() => (on() && !texts().includes(on()!) ? on() : null));
   // A new list of files builds a picture or a card again, for it may have changed, but never the stage.
-  const shown = computed(() => (other() ? { path: other()!, kind: kindOf(other()!) } : null), { equals: (a, b) => a === b || (a?.kind === "scene" && b?.kind === "scene" && a.path === b.path) });
+  const shown = computed(() => (other() ? { path: other()!, kind: kindOf(other()!) } : null), { equals: (a, b) => a === b || (!!a && !!b && isDrawing(a.kind) && isDrawing(b.kind) && a.path === b.path) });
   const over = signal<"left" | "right" | "all" | null>(null);
   return (
     <View
@@ -36,7 +36,7 @@ function Page(props: { pane: number }) {
       <Each of={texts()}>
         {(t) => <View class="flex-1 min-h-0" classList={{ hidden: on() !== t() }}><TextPage path={t()} /></View>}
       </Each>
-      {shown() ? (shown()!.kind === "scene" ? <ScenePage path={shown()!.path} /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
+      {shown() ? (isDrawing(shown()!.kind) ? <ScenePage path={shown()!.path} /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
       {on() ? null : (
         <View class="flex-1 items-center justify-center gap-1.5">
           <Text class="text-sm text-muted-foreground">Nothing is open here.</Text>

@@ -1,6 +1,6 @@
 ---
 name: scenes
-description: Use when making or changing a Strobe scene (scenes/*.scene.json) - layers, drawings on frames, tweens, timing, captions and sound.
+description: Use when making or changing a Strobe scene (scenes/*.scene.json) or clip (library/*.clip.json) - layers, drawings on frames, tweens, timing, captions and sound.
 ---
 
 # Scenes
@@ -32,7 +32,7 @@ A scene is one JSON file in `scenes/`. This one is complete: a ball falls, squas
 
 ## The scene
 
-- `strobe` is the format's version: always 1. All fields in the first line are needed.
+- `strobe` is the format's version: always 1. All fields in the first line are needed, except `background`: without it a scene is white.
 - **Frames count from 1.** Frame 13 at 24 fps is half a second in: seconds = (frame - 1) / fps.
 - `length` is the number of frames. A drawing after the last frame is never seen, so raise `length` with it.
 - x goes right and y goes down, from the top left corner. x and y are a shape's top left corner, before it is turned.
@@ -92,7 +92,56 @@ A shape can hold others in `inside`, back to front. They move, turn, stretch and
 - `opacity`, `blend` and `tint` on a holder count for all that is inside. `flip` and `skew` work on every kind.
 - At most 32 levels deep.
 
-There are no text shapes, cameras or nested clips yet. Do not invent fields for them. Lettering is drawn as paths.
+## Clips
+
+A clip is a drawing with its own size, layers and timeline, in `library/`. Scenes show **instances** of it, and a change to the clip changes them all. Make one for anything used twice, or that moves inside itself: a ball that squashes, a walk, blinking eyes. The file is like a scene's. This is `library/Ball.clip.json`:
+
+```json
+{
+"strobe": 1, "name": "Ball", "size": [120, 120], "fps": 12, "length": 6,
+"labels": [{"at":1,"name":"idle"},{"at":4,"name":"squash"}],
+"layers": [
+{"id": "layer-1", "name": "Body", "keys": [
+  {"at": 1, "shapes": [
+    {"id":"body","kind":"ellipse","x":0,"y":0,"w":120,"h":120,"fill":"#ef4444"}]},
+  {"at": 4, "shapes": [
+    {"id":"body","kind":"ellipse","x":-10,"y":30,"w":140,"h":90,"fill":"#ef4444"}]}]}
+]}
+```
+
+- Leave `background` out, so the clip is see-through. Shapes may stick out of `size`; they are not cut off.
+- `labels` name frames, each name once. They work in scenes too.
+- A clip with a label `up` is a button: it plays only from `up` to the next label. It does not react yet.
+
+A scene, or another clip, shows it with shapes of the kind `clip`:
+
+```json
+{
+"strobe": 1, "name": "Three balls", "size": [1280, 720], "fps": 24, "length": 48, "background": "#ffffff",
+"layers": [
+{"id": "layer-1", "name": "Balls", "keys": [
+  {"at": 1, "shapes": [
+    {"id":"ball","kind":"clip","src":"library/Ball.clip.json","name":"ball","x":200,"y":140,"w":120,"h":120},
+    {"id":"flat","kind":"clip","src":"library/Ball.clip.json","x":500,"y":140,"w":120,"h":120,"play":"hold","first":4},
+    {"id":"last","kind":"clip","src":"library/Ball.clip.json","x":800,"y":140,"w":240,"h":240,"play":"follow","first":2,"once":true}]}]}
+]}
+```
+
+| Field | Meaning |
+|---|---|
+| `src` | The clip's file. |
+| `play` | Left out: it plays by itself from the moment it appears, through later keys with the same `id` and `src`. `follow`: it counts from the key it sits on, so it starts again on each key. `hold`: it shows one frame, good for mouth shapes. |
+| `first` | The clip's frame to start from, or to hold. Left out: 1. |
+| `once` | `true`: it stops on its last frame. Left out: it repeats. |
+
+- The box shows the clip's whole `size`, stretched. Keep w and h in its proportions.
+- `rot`, `skew`, `flip`, `pivot`, `opacity`, `blend` and `tint` work on the whole instance. It has no `fill`, `stroke`, `points` or `inside`.
+- In a tween an instance moves, turns and changes colour. With another `src` on the next key, it changes on that key. It never turns into another shape: it fades.
+- The clip keeps its own `fps`: 12 in a scene of 24 shows each frame twice.
+- A clip cannot be inside itself, also not through others. `strobe check` says so.
+- Sound in a clip is not heard. Put it in the scene.
+
+There are no text shapes or cameras yet. Do not invent fields for them. Lettering is drawn as paths.
 
 ## Captions and sound
 

@@ -2,7 +2,7 @@
 import { batch, computed, linkedSignal, signal, Storage } from "nsh";
 import { Application, FileDialog } from "nsh/desktop";
 import {
-  cancelExport, dropScene, dropText, enter, isGone, job, type Kind, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
+  cancelExport, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
 } from "./studio";
 
 /** One side of the window: its tabs, and the one in front. */
@@ -33,10 +33,10 @@ export const naming = signal<"doc" | "scene" | null>(null);
 const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind])));
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
-export const kindOf = (path: string): Kind => (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? (path.endsWith(".scene.json") ? "scene" : path.endsWith(".md") ? "doc" : "other");
+export const kindOf = (path: string): Kind => (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? (path.endsWith(".scene.json") ? "scene" : path.endsWith(".clip.json") ? "clip" : path.endsWith(".md") ? "doc" : "other");
 export const isText = (path: string) => ["doc", "text", "code", "table"].includes(kindOf(path));
-/** A file's name as it is shown: with its extension, except for scenes. */
-export const nameOf = (path: string) => path.split("/").pop()!.replace(/\.scene\.json$/, "");
+/** A file's name as it is shown: with its extension, except for scenes and clips. */
+export const nameOf = (path: string) => path.split("/").pop()!.replace(/\.(scene|clip)\.json$/, "");
 export const isUnsaved = (path: string) => !!unsavedScenes()[path] || textOf(path)?.saved() === false;
 
 export const inFront = computed(() => panes()[focused()]?.on ?? null);
@@ -58,8 +58,8 @@ function put(next: Pane[], front = focused()) {
   // A file that cannot be read gets no tab. The message says why.
   const ready = next.map((p) => (p.on && isText(p.on) && !openText(p.on) ? without(p, p.on) : p));
   // One scene is on the stage at a time: the one in the pane used last.
-  const scenes = [ready[front], ...ready].map((p) => p.on).filter((t): t is string => !!t && kindOf(t) === "scene");
-  if (scenes.length && (kindOf(ready[front].on ?? "") === "scene" || !scenes.includes(scene()?.path ?? ""))) useScene(scenes[0]);
+  const scenes = [ready[front], ...ready].map((p) => p.on).filter((t): t is string => !!t && isDrawing(kindOf(t)));
+  if (scenes.length && (isDrawing(kindOf(ready[front].on ?? "")) || !scenes.includes(scene()?.path ?? ""))) useScene(scenes[0]);
   batch(() => {
     panes.set(ready);
     focused.set(front);
@@ -142,7 +142,7 @@ export function toggleSplit() {
 export function close(path: string): boolean {
   const pane = panes().findIndex((p) => p.tabs.includes(path));
   if (pane < 0) return true;
-  if (!(kindOf(path) === "scene" ? dropScene(path) : dropText(path))) {
+  if (!(isDrawing(kindOf(path)) ? dropScene(path) : dropText(path))) {
     open(path);
     tell(`${nameOf(path)} is not saved yet. Choose which version to keep, then close it.`);
     return false;
@@ -317,7 +317,7 @@ function look() {
   const gone = panes().flatMap((p) => p.tabs).filter((t) => !kinds().has(t) && isGone(t));
   // Some programs replace a file by removing it first, so look twice.
   for (const path of gone.filter((t) => missing.has(t) && !isUnsaved(t))) {
-    if (!(kindOf(path) === "scene" ? dropScene(path) : dropText(path, true))) continue;
+    if (!(isDrawing(kindOf(path)) ? dropScene(path) : dropText(path, true))) continue;
     settle(panes().map((p) => without(p, path)), focused());
     tell(`${nameOf(path)} was removed from the project.`);
   }

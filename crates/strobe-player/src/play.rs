@@ -1,0 +1,178 @@
+//! Which frame a clip shows inside a scene. Worked out from the frame number alone, so scrubbing, playing and rendering agree.
+use crate::art::Library;
+use crate::format::{Layer, Play, Scene, Shape, find};
+use crate::tween::shapes_at;
+use std::ops::RangeInclusive;
+
+/// Where a timeline is. `passed` counts frames since it began and does not start again when it repeats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Now { pub frame: u32, pub passed: u32, pub fps: f32 }
+
+/// How deep clips go inside each other. Deeper ones are not drawn.
+const DEPTH: usize = 32;
+
+/// Where a shape stands: the clock of what holds it, its layer with the index of the key that shows, and
+/// how many clips it is in.
+#[derive(Clone, Copy)]
+pub struct Place<'a> { pub now: Now, pub layer: Option<(&'a Layer, usize)>, pub deep: usize }
+
+impl Place<'_> {
+    /// Of a shape that is on no layer, such as one being drawn.
+    pub const LOOSE: Place<'static> = Place { now: Now { frame: 1, passed: 0, fps: 24.0 }, layer: None, deep: 0 };
+}
+
+/// The frames from a label to the one before the next label, or to the end.
+pub fn part(clip: &Scene, label: &str) -> Option<RangeInclusive<u32>> {
+    let at = clip.labels.iter().find(|l| l.name == label)?.at;
+    let next = clip.labels.iter().map(|l| l.at).filter(|n| *n > at).min();
+    Some(at..=next.map_or(clip.length.max(at), |n| n - 1))
+}
+
+/// How long an instance has been there, in frames of its holder.
+fn age(s: &Shape, layer: Option<(&Layer, usize)>, now: Now) -> u32 {
+    let Some((layer, key)) = layer else { return 0 };
+    let has = |i: usize| find(&layer.keys[i].shapes, &s.id).is_some_and(|o| o.src == s.src);
+    // One that fades in on the way to its first key starts to move on that key.
+    if s.play == Play::Hold || !has(key) { return 0 }
+    if s.play == Play::Follow { return now.frame.saturating_sub(layer.keys[key].at) }
+    let first = (0..key).rev().take_while(|i| has(*i)).last().unwrap_or(key);
+    let since = layer.keys[first].at;
+    // On the first frame and on the last: it goes on when the holder repeats.
+    if since == 1 && has(layer.keys.len() - 1) { now.passed } else { now.frame.saturating_sub(since) }
+}
+
+/// The clock inside an instance. `key` is the index of the key the holder's layer shows.
+pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now) -> Now {
+    let passed = (age(s, layer, now) as f64 * clip.fps as f64 / now.fps as f64 + 0.001) as u32;
+    let whole = 1..=clip.length.max(1);
+    // A button at rest shows only its first state. One frame can be held from any part.
+    let range = if s.play == Play::Hold { whole } else { part(clip, "up").unwrap_or(whole) };
+    let (start, end) = (*range.start(), *range.end());
+    let (from, long) = (s.first.clamp(start, end) - start, end - start + 1);
+    let at = from as u64 + passed as u64;
+    let at = if s.once { at.min(long as u64 - 1) } else { at % long as u64 } as u32;
+    Now { frame: start + at, passed, fps: clip.fps }
+}
+
+/// What the layers of a scene or clip show, back to front, without the hidden ones.
+pub fn shown(scene: &Scene, now: Now, deep: usize) -> Vec<(Shape, Place<'_>)> {
+    scene.layers.iter().filter(|l| !l.hidden).flat_map(|l| {
+        let place = Place { now, layer: l.key_index(now.frame).map(|k| (l, k)), deep };
+        shapes_at(l, now.frame).into_iter().map(move |s| (s, place))
+    }).collect()
+}
+
+/// The clip of an instance and what it shows. None when its file is not there, or too many clips are inside each other.
+pub fn open<'a>(s: &Shape, library: &'a Library, place: Place) -> Option<(&'a Scene, Vec<(Shape, Place<'a>)>)> {
+    let clip = library.clips.get(s.src.as_ref()?).filter(|_| place.deep < DEPTH)?;
+    Some((clip, shown(clip, inside(s, clip, place.layer, place.now), place.deep + 1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::{Ease, Key, Kind, Label};
+    use std::sync::Arc;
+
+    fn clip(length: u32, fps: f32, labels: &[(u32, &str)]) -> Scene {
+        Scene { length, fps, labels: labels.iter().map(|(at, name)| Label { at: *at, name: (*name).into() }).collect(), ..Scene::new("Ball") }
+    }
+    fn ball() -> Shape { Shape { src: Some("library/Ball.clip.json".into()), ..Shape::new("ball", Kind::Clip, 0.0, 0.0, 9.0, 9.0) } }
+    fn layer(keys: &[(u32, &[Shape])]) -> Layer { Layer { keys: keys.iter().map(|(at, shapes)| Key { at: *at, tween: None, shapes: shapes.to_vec() }).collect(), ..Layer::new("l", "L") } }
+    /// The clip's frame on each of these frames of a scene of 24 a second and `length` long, counted on when it repeats.
+    fn frames(s: &Shape, c: &Scene, l: &Layer, length: u32, at: impl IntoIterator<Item = u32>) -> Vec<u32> {
+        at.into_iter().map(|n| {
+            let now = Now { frame: (n - 1) % length + 1, passed: n - 1, fps: 24.0 };
+            inside(s, c, l.key_index(now.frame).map(|k| (l, k)), now).frame
+        }).collect()
+    }
+
+    #[test]
+    fn a_clip_shows_the_right_frame() {
+        let (six, slow, button) = (clip(6, 24.0, &[]), clip(3, 12.0, &[]), clip(6, 24.0, &[(1, "up"), (3, "over"), (5, "down")]));
+        let own = ball();
+        let follow = Shape { play: Play::Follow, ..ball() };
+        let hold = Shape { play: Play::Hold, ..ball() };
+        let from = |s: &Shape, first, once| Shape { first, once, ..s.clone() };
+        let table: [(&str, Shape, &Scene, u32, &[u32]); 13] = [
+            ("own", own.clone(), &six, 1, &[1, 2, 3, 4, 5, 6, 1, 2]),
+            ("follow", follow.clone(), &six, 1, &[1, 2, 3, 4, 5, 6, 1, 2]),
+            ("hold", hold.clone(), &six, 1, &[1; 8]),
+            ("own from 5", from(&own, 5, false), &six, 1, &[5, 6, 1, 2, 3, 4, 5, 6]),
+            ("hold 3", from(&hold, 3, false), &six, 1, &[3; 8]),
+            ("hold past the end", from(&hold, 99, false), &six, 1, &[6; 8]),
+            ("once", from(&own, 1, true), &six, 1, &[1, 2, 3, 4, 5, 6, 6, 6]),
+            ("follow once from 5", from(&follow, 5, true), &six, 1, &[5, 6, 6, 6, 6, 6, 6, 6]),
+            ("12 in 24", own.clone(), &slow, 1, &[1, 1, 2, 2, 3, 3, 1, 1]),
+            ("starts on frame 10", own.clone(), &six, 10, &[1, 2, 3, 4, 5, 6, 1, 2]),
+            ("a button at rest", own.clone(), &button, 1, &[1, 2, 1, 2, 1, 2, 1, 2]),
+            ("a button from another part", from(&own, 5, false), &button, 1, &[2, 1, 2, 1, 2, 1, 2, 1]),
+            ("a button held pressed", from(&hold, 5, false), &button, 1, &[5; 8]),
+        ];
+        for (name, s, c, at, want) in table {
+            let l = layer(&[(at, std::slice::from_ref(&s))]);
+            assert_eq!(frames(&s, c, &l, 48, at..at + 8), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn an_instance_goes_on_through_keys_and_repeats() {
+        let six = clip(6, 24.0, &[]);
+        let (own, follow) = (ball(), Shape { play: Play::Follow, ..ball() });
+        let three = |s: &Shape| layer(&[(1, std::slice::from_ref(s)), (3, std::slice::from_ref(s)), (6, std::slice::from_ref(s))]);
+        // The scene has 8 frames, so its second round begins at 9.
+        assert_eq!(frames(&own, &six, &three(&own), 8, 1..=10), [1, 2, 3, 4, 5, 6, 1, 2, 3, 4]);
+        assert_eq!(frames(&follow, &six, &three(&follow), 8, 1..=10), [1, 2, 1, 2, 3, 1, 2, 3, 1, 2]);
+        // Gone on the last key, or another clip there: it starts again with the scene.
+        let other = Shape { src: Some("library/Box.clip.json".into()), ..ball() };
+        for last in [&[][..], std::slice::from_ref(&other)] {
+            let l = layer(&[(1, std::slice::from_ref(&own)), (3, std::slice::from_ref(&own)), (6, last)]);
+            assert_eq!(frames(&own, &six, &l, 8, [1, 5, 9, 10]), [1, 5, 1, 2]);
+        }
+        // Away in the middle, it begins again. In a group it is found too.
+        let group = Shape { inside: vec![own.clone()], ..Shape::new("g", Kind::Group, 0.0, 0.0, 9.0, 9.0) };
+        let l = layer(&[(1, std::slice::from_ref(&own)), (3, &[]), (4, std::slice::from_ref(&own)), (6, &[group])]);
+        assert_eq!(frames(&own, &six, &l, 8, [2, 4, 5, 6, 7]), [2, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_clip_in_a_clip_counts_from_the_one_around_it() {
+        // Two frames of "outer" for each of the scene, and the inner one goes on when outer repeats.
+        let six = clip(6, 24.0, &[]);
+        let outer = clip(4, 48.0, &[]);
+        let l = layer(&[(1, &[ball()])]);
+        let at = |frame| inside(&ball(), &outer, Some((&l, 0)), Now { frame, passed: frame - 1, fps: 24.0 });
+        assert_eq!([1, 2, 3, 4].map(|f| (at(f).frame, at(f).passed)), [(1, 0), (3, 2), (1, 4), (3, 6)]);
+        assert_eq!([1, 2, 3, 4, 7].map(|f| inside(&ball(), &six, Some((&l, 0)), at(f)).frame), [1, 2, 3, 4, 1]);
+    }
+
+    #[test]
+    fn one_that_fades_in_waits_for_its_key() {
+        let mut l = layer(&[(1, &[]), (11, &[ball()])]);
+        l.keys[0].tween = Some(Ease::Linear);
+        assert_eq!(shapes_at(&l, 6)[0].opacity, 0.5);
+        assert_eq!(frames(&ball(), &clip(6, 24.0, &[]), &l, 48, [6, 10, 11, 12]), [1, 1, 1, 2]);
+    }
+
+    #[test]
+    fn parts_go_to_the_next_label() {
+        let c = clip(6, 24.0, &[(1, "up"), (3, "over"), (5, "down")]);
+        assert_eq!(["up", "over", "down", "off"].map(|l| part(&c, l)), [Some(1..=2), Some(3..=4), Some(5..=6), None]);
+    }
+
+    #[test]
+    fn clips_inside_each_other_end() {
+        // Reading leaves loops out. Even with one there, drawing comes to an end.
+        let mut c = clip(1, 24.0, &[]);
+        c.layers = vec![layer(&[(1, &[ball()])])];
+        let mut library = Library::default();
+        library.clips.insert("library/Ball.clip.json".into(), Arc::new(c));
+        let mut p = crate::Painter::new();
+        p.begin([0.0, 0.0], 1.0);
+        p.shape(&ball(), &library);
+        assert!(p.mesh.indices.is_empty());
+        let mut place = Place::LOOSE;
+        while let Some((_, s)) = open(&ball(), &library, place) { place = s[0].1; }
+        assert_eq!(place.deep, 32);
+    }
+}

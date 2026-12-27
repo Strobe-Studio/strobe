@@ -38,7 +38,7 @@ function Stage() {
   };
   return (
     <View class="flex-1 min-h-0">
-      {conflict() ? <Conflict what="scene" onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
+      {conflict() ? <Conflict what={scene()?.path.endsWith(".clip.json") ? "clip" : "scene"} onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
       <View ref={(r: ViewRef) => (area = r)} focusable class="flex-1 min-h-0 bg-sidebar">
         <Surface
           testID="stage"

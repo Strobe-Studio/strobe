@@ -10,7 +10,7 @@ use nsh_gpu::{GpuFrame, GpuRenderer};
 use serde_json::json;
 use std::time::Instant;
 use strobe_gpu::Board;
-use strobe_player::{Painter, clock::Clock};
+use strobe_player::{Now, Painter, clock::Clock};
 
 pub struct Stage { painter: Painter, board: Option<Board>, ratio: f32, playing: bool, looped: bool, start: Option<(Instant, Clock)>, told: (u32, u32), ended: bool }
 
@@ -33,14 +33,16 @@ impl GpuRenderer for Stage {
 
     fn render(&mut self, frame: &mut GpuFrame<'_>) {
         let size = (frame.width().max(1), frame.height().max(1));
-        let mut showing = None;
+        let (mut showing, mut playing) = (None, None);
         if let Some(e) = open().as_ref().and_then(|s| s.current()) {
             if self.playing {
                 let (since, clock) = self.start.get_or_insert_with(|| (Instant::now(), Clock::new(e.frame(), 0.0)));
                 let (now, ended) = clock.at(since.elapsed().as_secs_f64(), e.scene.fps, e.scene.length, self.looped);
                 showing = Some((now, clock.round, ended));
+                // Clips that are there all along do not start again with the scene.
+                playing = Some(Now { frame: now, passed: clock.round.wrapping_mul(e.scene.length).wrapping_add(now - 1), fps: e.scene.fps });
             }
-            e.paint(&mut self.painter, size.0 as f32, size.1 as f32, self.ratio, showing.map(|s| s.0));
+            e.paint(&mut self.painter, size.0 as f32, size.1 as f32, self.ratio, playing);
         } else { self.painter.begin([0.0, 0.0], 1.0); }
 
         let (device, queue, target, format) = (frame.device().clone(), frame.queue().clone(), frame.target().clone(), frame.format());

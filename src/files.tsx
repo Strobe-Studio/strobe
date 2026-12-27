@@ -4,7 +4,7 @@ import { ContextMenu, Menu, Tree, type TreeItem } from "nsh/base";
 import { openPath, revealPath } from "nsh/desktop";
 import { Icon } from "./icons";
 import { focusStage } from "./stage";
-import { infoOf, project, tell } from "./studio";
+import { infoOf, isDrawing, project, tell } from "./studio";
 import { chosen, close, folders, kindOf, nameOf, naming, open, openToSide, panes, pickProject, remember } from "./tabs";
 import { Item, POPUP, RING } from "./ui";
 
@@ -97,7 +97,7 @@ export function Files() {
   const show = (id: string) => {
     if (id.endsWith("/")) return;
     open(id);
-    if (kindOf(id) === "scene") focusStage();
+    if (isDrawing(kindOf(id))) focusStage();
   };
   return (
     <View class="flex-1 min-h-0">

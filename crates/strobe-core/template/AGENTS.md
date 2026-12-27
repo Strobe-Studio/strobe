@@ -11,7 +11,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `docs/` | Documents (`.md`): the design, the art style, a page for each character and mechanic. Pictures shown in them. |
 | `boards/` | Storyboards and sketches of screens: pictures, with notes in `.md`. |
 | `scenes/` | Scenes, as `name.scene.json`. Nothing else. |
-| `library/` | Drawings that scenes use (`.svg`) and other pictures for the game. |
+| `library/` | Clips, as `Name.clip.json`. Drawings that scenes use (`.svg`) and other pictures for the game. |
 | `audio/` | Sound effects, voices and recorded music: `.wav`, `.mp3`, `.ogg`, `.flac`. |
 | `music/` | MIDI files (`.mid`), and recordings made from them. |
 | `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
@@ -23,7 +23,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 - Make a folder when its first file needs it. Do not add other folders at the top.
 - `art/` exists only in projects imported from Flash, and holds their drawings.
 - Only `strobe.json`, `README.md`, these guides and finished films belong in the top folder. Trial pictures and videos go outside the project.
-- Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Never two names that differ only in capital letters.
+- Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.json`. Never two names that differ only in capital letters.
 - When you move or rename a file, change every scene and `[[link]]` that names it.
 
 ## Rules
@@ -48,7 +48,7 @@ Read the file before you start that kind of work.
 | When | Read |
 |---|---|
 | Adding, moving or naming files | `.agents/skills/project-layout/SKILL.md` |
-| Making or changing a scene: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
+| Making or changing a scene or a clip: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |
 | Before you say that something is done | `.agents/skills/check-your-work/SKILL.md` |

@@ -1,6 +1,6 @@
 //! Drawings kept as SVG files. Reads the part of SVG that flat vector art needs:
 //! paths, fills, outlines and gradients.
-use crate::format::color;
+use crate::format::{Scene, color};
 use crate::picture::Picture;
 use lyon::algorithms::hit_test::hit_test_path;
 use lyon::math::{Point, Transform, point};
@@ -8,9 +8,9 @@ use lyon::path::{Event, FillRule, Path};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The files a scene uses, by the name the scene gives them.
+/// The files a scene and its clips use, by the name the scene gives them.
 #[derive(Clone, Default)]
-pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>> }
+pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>>, pub clips: HashMap<String, Arc<Scene>> }
 
 #[derive(Clone, Debug)]
 pub struct Art { pub size: [f32; 2], pub parts: Vec<Part> }

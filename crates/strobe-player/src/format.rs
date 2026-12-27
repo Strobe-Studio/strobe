@@ -1,4 +1,4 @@
-//! The scene file. Frames count from 1, as people say them. The first layer and
+//! The scene file, which a clip has too. Frames count from 1, as people say them. The first layer and
 //! the first shape are at the back.
 use lyon::math::{Angle, Point, Transform, point, vector};
 use lyon::path::{Path, Winding, builder::BorderRadii, iterator::PathIterator};
@@ -17,12 +17,17 @@ pub struct Scene {
     pub fps: f32,
     /// How many frames it has.
     pub length: u32,
+    /// Empty: see-through, as clips are.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub background: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio: Vec<Sound>,
     /// Words to show along with the picture, for whoever turns them on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub captions: Vec<Caption>,
+    /// Names for frames.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<Label>,
     pub layers: Vec<Layer>,
 }
 
@@ -30,6 +35,11 @@ pub struct Scene {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Caption { pub at: u32, pub text: String }
+
+/// A name for a frame, and for the part from there to the next label.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Label { pub at: u32, pub name: String }
 
 /// A sound file that starts on a frame.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,7 +91,20 @@ pub enum Kind { Rect, Ellipse, Path,
     /// A picture from a PNG file, stretched to the box.
     Pixels,
     /// Only holds the shapes inside it.
-    Group }
+    Group,
+    /// An instance of a clip: a drawing with its own timeline, stretched to the box.
+    Clip }
+
+/// How an instance of a clip plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Play {
+    /// By itself, from the moment it appears.
+    #[default] Own,
+    /// Counts from the key it sits on.
+    Follow,
+    /// Shows one frame.
+    Hold }
 
 /// How deep shapes go inside each other.
 const DEPTH: usize = 32;
@@ -126,12 +149,20 @@ pub struct Shape {
     /// A curve through the points instead of straight lines.
     #[serde(default, skip_serializing_if = "is_false")]
     pub smooth: bool,
-    /// The file of an art or a picture, from the project's folder.
+    /// The file of an art, a picture or a clip, from the project's folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
     /// A picture keeps hard pixel edges when it is enlarged, for pixel art.
     #[serde(default, skip_serializing_if = "is_false")]
     pub crisp: bool,
+    #[serde(default, skip_serializing_if = "is_own")]
+    pub play: Play,
+    /// The clip's frame to start from, or to hold. Past the end is the last one.
+    #[serde(default = "first", skip_serializing_if = "is_first")]
+    pub first: u32,
+    /// The clip stops on its last frame instead of repeating.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub once: bool,
     /// A drawing of the same lines it is turning into, and how far along it is, 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
@@ -179,6 +210,9 @@ fn is_zero(n: &f32) -> bool { *n == 0.0 }
 fn is_one(n: &f32) -> bool { *n == 1.0 }
 fn is_normal(b: &Blend) -> bool { *b == Blend::Normal }
 fn one() -> f32 { 1.0 }
+fn is_own(p: &Play) -> bool { *p == Play::Own }
+fn first() -> u32 { 1 }
+fn is_first(n: &u32) -> bool { *n == 1 }
 fn is_four(n: &f32) -> bool { *n == 4.0 }
 fn four() -> f32 { 4.0 }
 
@@ -203,7 +237,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -312,14 +346,14 @@ impl Shape {
     /// From the coordinates of what is inside to those of its holder or the scene.
     pub fn content(&self) -> Transform { self.placing(self.view.unwrap_or([self.w, self.h])) }
 
-    /// Its outline in its holder or the scene, turned. For art, pictures and groups, their box.
+    /// Its outline in its holder or the scene, turned. For art, pictures, groups and clips, their box.
     pub fn path(&self) -> Path {
         let still = self.rot == 0.0 && self.skew == 0.0 && !self.flip;
         // Turned, it is made in the coordinates of its box first.
         let [x, y] = if still { [self.x, self.y] } else { [0.0; 2] };
         let mut b = Path::builder();
         match self.kind {
-            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
+            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
             Kind::Ellipse => b.add_ellipse(point(x + self.w / 2.0, y + self.h / 2.0), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive),
             Kind::Path if self.points.len() > 1 => {
                 let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + x, p[1] + y)).collect();
@@ -363,6 +397,11 @@ impl Shape {
             if !self.src.as_ref().is_some_and(|s| s.to_lowercase().ends_with(".png")) { return bad("pixels need a .png file: \"src\"") }
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("pixels have no fill, stroke, points or shapes inside: put them inside another shape to cut them off") }
         }
+        if self.kind == Kind::Clip {
+            if !self.src.as_ref().is_some_and(|s| s.to_lowercase().ends_with(".clip.json")) { return bad("a clip needs a .clip.json file: \"src\"") }
+            if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a clip has no fill, stroke, points or shapes inside: change them in its own file, or colour it with \"tint\"") }
+        }
+        if self.first < 1 { return bad("first counts frames from 1") }
         if self.kind == Kind::Group {
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() { return bad("a group has no fill, stroke or points: give them to the shapes inside") }
             if self.inside.is_empty() { return bad("a group needs at least one shape inside") }
@@ -413,14 +452,15 @@ fn view_for(view: [f32; 2], size: [f32; 2]) -> Option<[f32; 2]> {
 
 impl Scene {
     pub fn new(name: impl Into<String>) -> Self {
-        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), audio: vec![], captions: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
+        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), audio: vec![], captions: vec![], labels: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
     }
 
-    /// Reads and checks a scene file. The message says what to fix.
+    /// Reads and checks the file of a scene or a clip. The message says what to fix.
     pub fn parse(text: &str) -> Result<Scene, String> {
-        let mut s: Scene = serde_json::from_str(text).map_err(|e| format!("The scene file could not be read: {e}"))?;
-        if s.strobe != VERSION { return Err(format!("This scene uses format {}, and this version of Strobe reads format {VERSION}.", s.strobe)) }
+        let mut s: Scene = serde_json::from_str(text).map_err(|e| format!("The file could not be read: {e}"))?;
+        if s.strobe != VERSION { return Err(format!("This file uses format {}, and this version of Strobe reads format {VERSION}.", s.strobe)) }
         s.captions.sort_by_key(|c| c.at);
+        s.labels.sort_by_key(|l| l.at);
         for l in &mut s.layers {
             l.keys.sort_by_key(|k| k.at);
             for k in &mut l.keys { settle(&mut k.shapes); }
@@ -433,9 +473,15 @@ impl Scene {
         if !self.size.iter().all(|n| (1.0..=8192.0).contains(n)) { return Err("size must be between 1 and 8192".into()) }
         if !(1.0..=120.0).contains(&self.fps) { return Err("fps must be between 1 and 120".into()) }
         if !(1..=100_000).contains(&self.length) { return Err("length must be between 1 and 100000 frames".into()) }
-        if color(&self.background).is_none() { return Err(format!("background \"{}\" is not a colour", self.background)) }
+        if !self.background.is_empty() && color(&self.background).is_none() { return Err(format!("background \"{}\" is not a colour", self.background)) }
         if self.captions.iter().any(|c| c.at < 1) { return Err("captions count frames from 1".into()) }
-        if self.layers.is_empty() { return Err("a scene needs at least one layer".into()) }
+        let mut names = HashSet::new();
+        for l in &self.labels {
+            if l.name.trim().is_empty() { return Err("a label needs a name".into()) }
+            if !names.insert(&l.name) { return Err(format!("two labels have the name \"{}\"", l.name)) }
+            if !(1..=self.length).contains(&l.at) { return Err(format!("the label \"{}\" is on frame {}, and there are frames 1 to {}", l.name, l.at, self.length)) }
+        }
+        if self.layers.is_empty() { return Err("at least one layer is needed".into()) }
         let mut ids = HashSet::new();
         for l in &self.layers {
             if !ids.insert(&l.id) { return Err(format!("two layers have the id \"{}\"", l.id)) }
@@ -461,13 +507,18 @@ impl Scene {
     /// Every PNG file it uses.
     pub fn pictures(&self) -> impl Iterator<Item = &str> { self.all(Kind::Pixels).filter_map(|s| s.src.as_deref()) }
 
+    /// Every clip file it shows, not those that are only inside these clips.
+    pub fn clips(&self) -> impl Iterator<Item = &str> { self.all(Kind::Clip).filter_map(|s| s.src.as_deref()) }
+
     /// The file's text: numbers rounded, one shape per line, so it is short to read and changes show clearly.
     pub fn to_text(&self) -> String {
         let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
         let r = |n: f32| (n * 100.0).round() / 100.0;
-        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}, \"background\": {},\n{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length, q(&self.background),
+        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}{},\n{}{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length,
+            if self.background.is_empty() { String::new() } else { format!(", \"background\": {}", q(&self.background)) },
             if self.audio.is_empty() { String::new() } else { format!("\"audio\": {},\n", serde_json::to_string(&self.audio).unwrap_or_default()) },
-            if self.captions.is_empty() { String::new() } else { format!("\"captions\": [\n{}],\n", self.captions.iter().map(|c| format!("  {}", serde_json::to_string(c).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) });
+            if self.captions.is_empty() { String::new() } else { format!("\"captions\": [\n{}],\n", self.captions.iter().map(|c| format!("  {}", serde_json::to_string(c).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) },
+            if self.labels.is_empty() { String::new() } else { format!("\"labels\": {},\n", serde_json::to_string(&self.labels).unwrap_or_default()) });
         for (i, l) in self.layers.iter().enumerate() {
             o += if i > 0 { ",\n" } else { "\n" };
             o += &format!("{{\"id\": {}, \"name\": {}, ", q(&l.id), q(&l.name));
@@ -608,6 +659,53 @@ mod tests {
         for more in [r##""fill":"#ff0000""##, r##""stroke":"#ff0000""##, r#""points":[[0,0],[1,1]]"#, r#""inside":[{"id":"in","kind":"rect","x":0,"y":0,"w":1,"h":1}]"#] {
             let e = wrong(vec![p(&format!(r#","src":"a.png",{more}"#))]);
             assert!(e.contains("\"p\"") && e.contains("pixels have no"), "{e}");
+        }
+    }
+
+    const CLIP: &str = r##"{
+"strobe": 1, "name": "Ball", "size": [120, 120], "fps": 12, "length": 6,
+"labels": [{"at":1,"name":"idle"},{"at":4,"name":"squash"}],
+"layers": [
+{"id": "layer-1", "name": "Body", "keys": [
+  {"at": 1, "shapes": [
+    {"id":"body","kind":"ellipse","x":0.0,"y":0.0,"w":120.0,"h":120.0,"fill":"#ef4444"}]},
+  {"at": 4, "shapes": [
+    {"id":"body","kind":"ellipse","x":-10.0,"y":30.0,"w":140.0,"h":90.0,"fill":"#ef4444"}]}]}
+]}
+"##;
+
+    #[test]
+    fn a_clip_and_its_instances_survive_a_round_trip() {
+        let c = Scene::parse(CLIP).unwrap();
+        assert_eq!((c.to_text().as_str(), c.background.as_str(), c.labels[1].at), (CLIP, "", 4));
+        // Labels come in any order.
+        let turned = CLIP.replace(r#"{"at":1,"name":"idle"},{"at":4,"name":"squash"}"#, r#"{"at":4,"name":"squash"},{"at":1,"name":"idle"}"#);
+        assert_eq!(Scene::parse(&turned).unwrap(), c);
+        let lines = [
+            r#"{"id":"shape-7","kind":"clip","name":"ball","x":500.0,"y":140.0,"w":120.0,"h":120.0,"src":"library/Ball.clip.json"}"#,
+            r#"{"id":"mouth","kind":"clip","x":40.0,"y":80.0,"w":60.0,"h":30.0,"src":"library/Mouth.clip.json","play":"hold","first":3}"#,
+            r#"{"id":"walk","kind":"clip","x":0.0,"y":0.0,"w":200.0,"h":300.0,"src":"library/Walk.clip.json","play":"follow","first":5,"once":true}"#,
+        ];
+        let group = Shape { inside: vec![shape(lines[2])], ..Shape::new("g", Kind::Group, 0.0, 0.0, 9.0, 9.0) };
+        let s = scene(vec![shape(lines[0]), shape(lines[1]), group]);
+        let text = s.to_text();
+        for l in lines { assert!(text.contains(l), "{text}"); }
+        assert_eq!(Scene::parse(&text).unwrap(), s);
+        assert_eq!(s.clips().collect::<Vec<_>>(), ["library/Ball.clip.json", "library/Mouth.clip.json", "library/Walk.clip.json"]);
+    }
+
+    #[test]
+    fn mistakes_with_clips_are_explained() {
+        let c = |more: &str| shape(&format!(r##"{{"id":"c","kind":"clip","x":0,"y":0,"w":9,"h":9{more}}}"##));
+        for more in ["", r#","src":"library/a.svg""#] { let e = wrong(vec![c(more)]); assert!(e.contains("\"c\"") && e.contains(".clip.json"), "{e}"); }
+        for more in [r##""fill":"#ff0000""##, r##""stroke":"#ff0000""##, r#""points":[[0,0],[1,1]]"#, r#""inside":[{"id":"in","kind":"rect","x":0,"y":0,"w":1,"h":1}]"#] {
+            let e = wrong(vec![c(&format!(r#","src":"library/A.clip.json",{more}"#))]);
+            assert!(e.contains("\"c\"") && e.contains("a clip has no"), "{e}");
+        }
+        assert!(wrong(vec![c(r#","src":"library/A.clip.json","first":0"#)]).contains("from 1"));
+        for (from, to, says) in [("squash", "idle", "two labels"), (r#""at":4,"name":"squash""#, r#""at":7,"name":"squash""#, "frame 7"), (r#""at":1,"name":"idle""#, r#""at":0,"name":"idle""#, "frame 0")] {
+            let e = Scene::parse(&CLIP.replace(from, to)).unwrap_err();
+            assert!(e.contains(says), "{e}");
         }
     }
 

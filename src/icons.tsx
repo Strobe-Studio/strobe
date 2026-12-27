@@ -13,6 +13,7 @@ const PATHS = {
   folder: "M3 6h6l2 2h10v11H3z",
   doc: "M6 3h8l4 4v14H6zM9 12h6M9 16h6",
   scene: "M3 5h18v14H3zM10 9l5 3-5 3z",
+  clip: "M4 4h11v11H4zM9 15v5h11V9h-5",
   text: "M5 7h14M5 12h14M5 17h8",
   code: "M8 7l-5 5 5 5M16 7l5 5-5 5",
   table: "M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14M15 5v14",

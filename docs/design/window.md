@@ -22,6 +22,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 |---|---|---|
 | doc | .md | the Markdown page |
 | scene | scenes/*.scene.json | tools, stage, timeline |
+| clip | library/*.clip.json | tools, stage, timeline |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table | .csv .tsv | code editor for now |
 | image | .png .jpg .webp .gif .svg | the picture, fitted, on a middle grey, for now |
@@ -31,7 +32,7 @@ Folders and files starting with a dot are not listed. Names show their extension
 
 ## Shared pieces
 
-- `FileEntry = { path: string; kind: Kind }`, `Kind = "doc" | "scene" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other"`. Sorted by path, folders are worked out from the path.
+- `FileEntry = { path: string; kind: Kind }`, `Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other"`. Sorted by path, folders are worked out from the path.
 - The engine keeps several scenes open. `Studio.openScene(path)` makes one current and keeps its undo steps; `Studio.closeScene(path)` lets go of it. All other scene calls act on the current one, as before.
 - `src/markdown.tsx` exports `MarkdownEditor(props: { text: string; onChange: (text: string) => void; onBlur?: () => void; onLink?: (name: string) => void; label?: string })`. A change of `text` from outside replaces the content and keeps the cursor as near as it can. It imports nothing from `studio.ts`.
 

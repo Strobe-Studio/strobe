@@ -5,7 +5,7 @@ import { openPath } from "nsh/desktop";
 import { copyPath, openOutside, reveal } from "./files";
 import { Icon } from "./icons";
 import { caret, pictureSize, sized } from "./pages";
-import { cancelExport, captionsOn, infoOf, job, problems, project, scene, sizeOf, tell, textOf } from "./studio";
+import { cancelExport, captionsOn, infoOf, isDrawing, job, problems, project, scene, sizeOf, tell, textOf } from "./studio";
 import { inFront, isUnsaved, kindOf, nameOf, open } from "./tabs";
 import { IconButton, RING } from "./ui";
 
@@ -26,7 +26,7 @@ function Trail() {
     const path = inFront();
     if (!path) return "";
     if (textOf(path)?.conflict() || (scene()?.path === path && scene()?.conflict)) return "Changed on both sides";
-    if (!textOf(path) && kindOf(path) !== "scene") return "";
+    if (!textOf(path) && !isDrawing(kindOf(path))) return "";
     return isUnsaved(path) ? "Saving" : "Saved";
   };
   return (
@@ -55,7 +55,7 @@ function Facts() {
     const kind = kindOf(path);
     if (kind === "doc") return [count(words(), "word")];
     if (textOf(path)) return [caret()?.path === path ? `Line ${caret()!.line}, column ${caret()!.column}` : count(textOf(path)!.text().split("\n").length, "line")];
-    if (kind === "scene") {
+    if (isDrawing(kind)) {
       const s = scene();
       if (s?.path !== path) return [];
       const chosen = s.selected ? (s.selected === 1 ? "1 shape selected" : `${s.selected} shapes selected`) : "";

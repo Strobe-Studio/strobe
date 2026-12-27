@@ -1,11 +1,11 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
-use strobe_player::{Art, Library, Picture, Scene};
+use strobe_player::{Art, Kind, Library, Picture, Scene};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
@@ -34,6 +34,7 @@ const TEXTS: &[&str] = &["readme", "license", "licence", "copying", "notice", "a
 pub fn kind(name: &str) -> &'static str {
     let name = name.to_lowercase();
     if name.ends_with(".scene.json") { return "scene" }
+    if name.ends_with(".clip.json") { return "clip" }
     let Some((_, end)) = name.rsplit_once('.') else { return if TEXTS.contains(&name.as_str()) { "text" } else { "other" } };
     match end {
         "md" => "doc",
@@ -191,14 +192,84 @@ pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art
 pub(crate) fn read_art(project: &Project, name: &str) -> Result<Art, String> { Art::parse(&project.read(name)?.0) }
 pub(crate) fn read_picture(project: &Project, name: &str) -> Result<Picture, String> { Picture::parse(&project.bytes(name)?.0) }
 
-/// Reads all the art and pictures a scene uses. What cannot be read is left out, and said.
+type File = (Kind, String);
+
+/// The files of a scene as they were last read, so only what has changed is read again.
+#[derive(Default)]
+pub(crate) struct Shelf { stamps: HashMap<File, String>,
+    /// Every clip that could be read, also those the library goes without because they are inside themselves.
+    clips: HashMap<String, Arc<Scene>> }
+
+/// What a round of reading comes to.
+#[derive(Default)]
+pub(crate) struct News { pub changed: bool, pub problems: Vec<String> }
+
+/// Brings a library up to date with a scene and all the clips in it: their art, their pictures and their clips.
+/// Files that are not used any more are forgotten.
+pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, library: &mut Library) -> News {
+    let mut round = Round { project, shelf, library, seen: HashSet::new(), reading: vec![], loops: BTreeSet::new(), news: News::default() };
+    round.scene(scene);
+    let Round { seen, loops, mut news, .. } = round;
+    let used = |kind, name: &str| seen.contains(&(kind, name.to_owned()));
+    let before = shelf.stamps.len();
+    shelf.stamps.retain(|f, _| seen.contains(f));
+    news.changed |= shelf.stamps.len() != before;
+    shelf.clips.retain(|n, _| used(Kind::Clip, n));
+    library.art.retain(|n, _| used(Kind::Art, n));
+    library.pictures.retain(|n, _| used(Kind::Pixels, n));
+    library.clips = shelf.clips.iter().filter(|(n, _)| !loops.contains(*n)).map(|(n, c)| (n.clone(), c.clone())).collect();
+    news.problems.extend(loops.iter().map(|n| format!("{n} is inside itself")));
+    news
+}
+
+struct Round<'a> { project: &'a Project, shelf: &'a mut Shelf, library: &'a mut Library, seen: HashSet<File>,
+    /// The clips we are in, from the outside in.
+    reading: Vec<String>,
+    loops: BTreeSet<String>, news: News }
+
+impl Round<'_> {
+    fn scene(&mut self, scene: &Scene) {
+        for n in scene.art().collect::<BTreeSet<_>>() { self.file(Kind::Art, n); }
+        for n in scene.pictures().collect::<BTreeSet<_>>() { self.file(Kind::Pixels, n); }
+        for n in scene.clips().collect::<BTreeSet<_>>() {
+            if self.reading.iter().any(|r| r == n) { self.loops.insert(n.into()); continue }
+            if !self.file(Kind::Clip, n) { continue }
+            let Some(clip) = self.shelf.clips.get(n).cloned() else { continue };
+            self.reading.push(n.into());
+            self.scene(&clip);
+            self.reading.pop();
+        }
+    }
+
+    /// Reads a file when it is new or has changed. False when it had its turn in this round.
+    fn file(&mut self, kind: Kind, n: &str) -> bool {
+        let file = (kind, n.to_owned());
+        if !self.seen.insert(file.clone()) { return false }
+        let stamp = self.project.stamp(n).unwrap_or_default();
+        if self.shelf.stamps.get(&file) == Some(&stamp) { return true }
+        self.shelf.stamps.insert(file, stamp);
+        self.news.changed = true;
+        let wrong = match kind {
+            Kind::Art => put(&mut self.library.art, n, read_art(self.project, n)),
+            Kind::Pixels => put(&mut self.library.pictures, n, read_picture(self.project, n)),
+            _ => put(&mut self.shelf.clips, n, self.project.read(n).and_then(|(text, _)| Scene::parse(&text))),
+        };
+        self.news.problems.extend(wrong);
+        true
+    }
+}
+
+/// Keeps what was read. What could not be read is left out, and said.
+fn put<T>(all: &mut HashMap<String, Arc<T>>, name: &str, read: Result<T, String>) -> Option<String> {
+    match read {
+        Ok(t) => { all.insert(name.into(), Arc::new(t)); None }
+        Err(e) => { all.remove(name); Some(format!("{name}: {e}")) }
+    }
+}
+
+/// Reads every file a scene uses, also those that are only in its clips. What cannot be read is left out, and said.
 pub fn library(project: &Project, scene: &Scene) -> (Library, Vec<String>) {
-    let (mut library, mut problems) = (Library::default(), vec![]);
-    for n in scene.art().collect::<BTreeSet<_>>() {
-        match read_art(project, n) { Ok(a) => { library.art.insert(n.into(), Arc::new(a)); } Err(e) => problems.push(format!("{n}: {e}")) }
-    }
-    for n in scene.pictures().collect::<BTreeSet<_>>() {
-        match read_picture(project, n) { Ok(p) => { library.pictures.insert(n.into(), Arc::new(p)); } Err(e) => problems.push(format!("{n}: {e}")) }
-    }
-    (library, problems)
+    let mut library = Library::default();
+    let news = gather(project, scene, &mut Shelf::default(), &mut library);
+    (library, news.problems)
 }

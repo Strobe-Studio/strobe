@@ -3,7 +3,9 @@
 import { batch, type Signal, signal } from "nsh";
 import { Studio } from "strobe-native";
 
-export type Kind = "doc" | "scene" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other";
+export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other";
+/** Whether a file is a drawing with a stage and a timeline: a scene or a clip. The engine holds both the same way. */
+export const isDrawing = (kind?: Kind) => kind === "scene" || kind === "clip";
 export type FileEntry = { path: string; kind: Kind };
 export type Project = { root: string; name: string; files: FileEntry[] };
 export type Ease = "linear" | "in" | "out" | "smooth";

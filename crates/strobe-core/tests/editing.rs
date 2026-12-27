@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_core::{Command, Editor, Project, Scenes, check, fit};
-use strobe_player::{Kind, Painter, Scene, Shape};
+use strobe_player::{Kind, Library, Painter, Scene, Shape};
 
 struct Dir(PathBuf);
 impl Dir {
@@ -162,7 +162,7 @@ fn files_stay_inside_the_project() {
 fn every_file_is_listed_with_its_kind() {
     let d = Dir::new();
     let p = Project::open(d.0.to_str().unwrap()).unwrap();
-    let files = [("LICENSE", "text"), ("a.PNG", "image"), ("a.csv", "table"), ("a.glb", "model"), ("a.json", "text"), ("a.mid", "music"), ("a.mp3", "sound"), ("a.mp4", "video"), ("a.srt", "text"), ("a.svg", "image"), ("a.toml", "text"), ("a.ts", "code"), ("a.ttf", "font"), ("a.yml", "text"), ("deep/1/2/3/4/5/6/7/8/9/a.md", "doc"), ("noend", "other"), ("scenes/a.scene.json", "scene")];
+    let files = [("LICENSE", "text"), ("a.PNG", "image"), ("a.csv", "table"), ("a.glb", "model"), ("a.json", "text"), ("a.mid", "music"), ("a.mp3", "sound"), ("a.mp4", "video"), ("a.srt", "text"), ("a.svg", "image"), ("a.toml", "text"), ("a.ts", "code"), ("a.ttf", "font"), ("a.yml", "text"), ("deep/1/2/3/4/5/6/7/8/9/a.md", "doc"), ("library/A.clip.json", "clip"), ("noend", "other"), ("scenes/a.scene.json", "scene")];
     for path in files.map(|f| f.0).into_iter().chain([".hidden", ".gitignore", ".git/a.md", "target/a.md", "deep/node_modules/a.js", "deep/.x/a.md"]) {
         fs::create_dir_all(d.0.join(path).parent().unwrap()).unwrap();
         fs::write(d.0.join(path), "x").unwrap();
@@ -363,5 +363,108 @@ fn check_finds_what_is_wrong() {
     let want = ["data: differs from Data only in capital letters", "docs/a.md:3: [[nobody]] leads nowhere", "hero.svg: pictures belong in library/", "library/bad.svg: The drawing has no viewBox.",
         "scenes/a.scene.json: uses ../out.svg, which is outside the project", "scenes/a.scene.json: uses audio/gone.wav, which does not exist", "scenes/a.scene.json: uses audio/hit.wav, but the file is called audio/Hit.wav"];
     assert_eq!(&found[..7], &want, "{found:#?}");
-    assert!(found.len() == 8 && found[7].starts_with("scenes/broken.scene.json: The scene file could not be read"), "{found:#?}");
+    assert!(found.len() == 8 && found[7].starts_with("scenes/broken.scene.json: The file could not be read"), "{found:#?}");
+}
+
+/// A clip of 100 by 100 with a red square in its left half, and these instances.
+fn clip(uses: &[&str]) -> String {
+    let mut s = Scene { size: [100.0, 100.0], length: 6, background: String::new(), ..Scene::new("Clip") };
+    s.layers[0].keys[0].shapes = vec![Shape { fill: Some("#ff0000".into()), ..Shape::new("red", Kind::Rect, 0.0, 0.0, 50.0, 100.0) }];
+    s.layers[0].keys[0].shapes.extend(uses.iter().map(|n| instance(n, 0.0)));
+    s.to_text()
+}
+fn instance(name: &str, x: f32) -> Shape { Shape { src: Some(format!("library/{name}.clip.json")), ..Shape::new(name, Kind::Clip, x, 100.0, 100.0, 100.0) } }
+fn uses(p: &Project, names: &[&str]) -> Scene {
+    let mut s = Scene::new("A");
+    s.layers[0].keys[0].shapes = names.iter().map(|n| instance(n, 100.0)).collect();
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    s
+}
+fn held(l: &Library) -> Vec<&str> { let mut n: Vec<_> = l.clips.keys().map(String::as_str).collect(); n.sort(); n }
+
+#[test]
+fn clips_bring_what_is_in_them() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut ear: Scene = Scene::parse(&clip(&[])).unwrap();
+    ear.layers[0].keys[0].shapes.push(Shape::art("a", "library/a.svg", 0.0, 0.0, 9.0, 9.0));
+    p.write("library/Ear.clip.json", &ear.to_text(), None).unwrap();
+    p.write("library/a.svg", "<svg viewBox=\"0 0 9 9\"/>", None).unwrap();
+    p.write("library/Dog.clip.json", &clip(&["Ear"]), None).unwrap();
+    let s = uses(&p, &["Dog"]);
+    let (library, problems) = strobe_core::project::library(&p, &s);
+    assert_eq!((held(&library), library.art.len(), problems.len()), (vec!["library/Dog.clip.json", "library/Ear.clip.json"], 1, 0));
+    assert_eq!(check(&p), []);
+    let mut e = Editor::open(p.clone(), SCENE).unwrap();
+    assert_eq!((held(&e.art), e.art.art.len()), (held(&library), 1));
+    // The inner clip changes on disk, and the outer one stays as it was read.
+    let dog = e.art.clips["library/Dog.clip.json"].clone();
+    assert!(!e.back().unwrap());
+    p.write("library/Ear.clip.json", &clip(&[]).replace("#ff0000", "#00ff0080"), None).unwrap();
+    assert!(e.back().unwrap());
+    assert_eq!(e.art.clips["library/Ear.clip.json"].layers[0].keys[0].shapes[0].fill.as_deref(), Some("#00ff0080"));
+    // Its drawing is not used any more, so it is forgotten.
+    assert!(Arc::ptr_eq(&dog, &e.art.clips["library/Dog.clip.json"]) && e.art.art.is_empty());
+    // What was taken away is there at once when undo brings it back.
+    run(&mut e, r#"{"do":"select","ids":["Dog"]}"#);
+    run(&mut e, r#"{"do":"delete"}"#);
+    assert!(e.back().unwrap() && e.art.clips.is_empty());
+    run(&mut e, r#"{"do":"undo"}"#);
+    assert_eq!(e.art.clips.len(), 2);
+}
+
+#[test]
+fn a_clip_inside_itself_is_left_out_and_said() {
+    let d = Dir::new();
+    let p = d.project();
+    let put = |name: &str, inside: &[&str]| { p.write(&format!("library/{name}.clip.json"), &clip(inside), None).unwrap(); };
+    put("Ball", &["Ball"]);
+    let s = uses(&p, &["Ball"]);
+    let (library, problems) = strobe_core::project::library(&p, &s);
+    assert_eq!((library.clips.len(), problems), (0, vec!["library/Ball.clip.json is inside itself".to_owned()]));
+    // Around a corner too. Once the other clip is mended, both are back.
+    put("Ball", &["Box"]);
+    put("Box", &["Ball"]);
+    let mut e = Editor::open(p.clone(), SCENE).unwrap();
+    assert_eq!(held(&e.art), ["library/Box.clip.json"]);
+    let says = |p: &Project| check(p).iter().map(|f| f.to_string()).collect::<Vec<_>>();
+    assert_eq!(says(&p), ["library/Ball.clip.json: is inside itself", "library/Box.clip.json: is inside itself"]);
+    put("Box", &[]);
+    assert!(e.back().unwrap());
+    assert_eq!(held(&e.art), ["library/Ball.clip.json", "library/Box.clip.json"]);
+    // The same clip twice is no loop.
+    put("Ball", &["Box", "Pot"]);
+    put("Pot", &["Box"]);
+    assert_eq!((says(&p), strobe_core::project::library(&p, &s).1), (vec![], vec![]));
+    put("Pot", &["Gone"]);
+    assert_eq!(says(&p), ["library/Pot.clip.json: uses library/Gone.clip.json, which does not exist"]);
+}
+
+#[test]
+fn an_instance_is_picked_where_its_clip_is_drawn() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut c = Scene::parse(&clip(&[])).unwrap();
+    // From frame 4 the square is in the other half.
+    let mut late = c.layers[0].keys[0].clone();
+    (late.at, late.shapes[0].x) = (4, 50.0);
+    c.layers[0].keys.push(late);
+    p.write("library/Ball.clip.json", &c.to_text(), None).unwrap();
+    uses(&p, &["Ball"]);
+    let mut e = Editor::open(p, SCENE).unwrap();
+    for (frame, [left, right]) in [(1, [1, 0]), (3, [1, 0]), (4, [0, 1]), (7, [1, 0])] {
+        run(&mut e, &format!(r#"{{"do":"set_frame","frame":{frame}}}"#));
+        for (x, want) in [(120.0, left), (180.0, right)] {
+            drag(&mut e, &[[x, 150.0]; 2]);
+            assert_eq!(e.state()["selected"], want, "{x} on frame {frame}");
+        }
+    }
+    // A clip opens like a scene. Nothing is behind it, so it is drawn on white.
+    let mut e = Editor::open(Project::open(d.0.to_str().unwrap()).unwrap(), "library/Ball.clip.json").unwrap();
+    let mut p = Painter::new();
+    e.paint(&mut p, 200.0, 200.0, 1.0, None);
+    assert_eq!(p.mesh.vertices[0].color, [1.0; 4]);
+    drag(&mut e, &[[20.0, 20.0], [30.0, 20.0]]);
+    run(&mut e, r#"{"do":"save"}"#);
+    assert!(!fs::read_to_string(d.0.join("library/Ball.clip.json")).unwrap().contains("background"));
 }

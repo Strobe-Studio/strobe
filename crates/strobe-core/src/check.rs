@@ -27,20 +27,28 @@ pub fn check(project: &Project) -> Vec<Finding> {
     let mut say = |path: &str, line: Option<u32>, says: String| out.push(Finding { path: path.into(), line, says });
     let there: HashSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
     let small: HashMap<String, &str> = files.iter().map(|f| (f.path.to_lowercase(), f.path.as_str())).collect();
-    // What is wrong with a file that a scene names, if anything.
+    // What is wrong with a file that a scene or clip names, if anything.
     let missing = |name: &str| -> Option<String> {
         if there.contains(name) { return None }
         if let Some(f) = small.get(&name.to_lowercase()) { return Some(format!("uses {name}, but the file is called {f}")) }
         match project.info(name) { Ok(_) => None, Err(e) if e.contains("outside") => Some(format!("uses {name}, which is outside the project")), Err(_) => Some(format!("uses {name}, which does not exist")) }
     };
     let (mut art, mut pictures) = (BTreeSet::new(), BTreeSet::new());
-    for f in files.iter().filter(|f| f.kind == "scene") {
+    // The clips that each clip shows.
+    let mut within: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for f in files.iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
         let scene = match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => s, Err(e) => { say(&f.path, None, e); continue } };
-        for name in scene.art().chain(scene.pictures()).chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
+        for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
             if let Some(e) = missing(name) { say(&f.path, None, e); }
         }
+        if f.kind == "clip" { within.insert(&f.path, scene.clips().map(str::to_owned).collect()); }
         art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
         pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
+    }
+    for name in within.keys() {
+        let (mut left, mut seen) = (vec![*name], HashSet::new());
+        while let Some(n) = left.pop() { left.extend(within.get(n).into_iter().flatten().map(String::as_str).filter(|n| seen.insert(*n))); }
+        if seen.contains(name) { say(name, None, "is inside itself".into()); }
     }
     for name in art { if let Err(e) = read_art(project, &name) { say(&name, None, e); } }
     for name in pictures { if let Err(e) = read_picture(project, &name) { say(&name, None, e); } }
@@ -176,6 +184,7 @@ fn misplaced(f: &Entry) -> Option<String> {
         "doc" if stem.chars().all(|c| !c.is_lowercase()) => return None,
         "doc" => ("documents belong", &["docs", "boards"]),
         "scene" => ("scenes belong", &["scenes"]),
+        "clip" => ("clips belong", &["library"]),
         // A frame exported from a scene may lie beside an exported film.
         "image" if folder.is_empty() && name.to_lowercase().ends_with(".png") => return None,
         // art/ is what the Flash import makes.
@@ -234,7 +243,7 @@ mod tests {
     #[test]
     fn everything_has_a_folder() {
         let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) });
-        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd"] { assert_eq!(at(good), None, "{good}"); }
-        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
+        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd"] { assert_eq!(at(good), None, "{good}"); }
+        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
     }
 }

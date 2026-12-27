@@ -24,10 +24,11 @@ pub fn shapes_at(layer: &Layer, frame: u32) -> Vec<Shape> {
 fn pair(a: &[Shape], b: &[Shape], t: f32) -> Vec<Shape> {
     let same = |s: &Shape, list: &[Shape]| list.iter().position(|o| o.id == s.id);
     // The same id is the same thing. What is left pairs up in order, so a new
-    // drawing on the end frame grows out of the one on the start frame. A group does not: it fades.
-    let mut free = (0..b.len()).filter(|i| b[*i].kind != Kind::Group && same(&b[*i], a).is_none());
+    // drawing on the end frame grows out of the one on the start frame. A group or a clip does not: it fades.
+    let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip);
+    let mut free = (0..b.len()).filter(|i| !fades(&b[*i]) && same(&b[*i], a).is_none());
     let mut met = vec![false; b.len()];
-    let mut out: Vec<Shape> = a.iter().map(|s| match same(s, b).or_else(|| if s.kind == Kind::Group { None } else { free.next() }) {
+    let mut out: Vec<Shape> = a.iter().map(|s| match same(s, b).or_else(|| if fades(s) { None } else { free.next() }) {
         Some(i) => { met[i] = true; between(s, &b[i], t) }
         None => { let mut s = s.clone(); s.opacity *= 1.0 - t; s }
     }).collect();
@@ -51,13 +52,13 @@ fn mix_color(a: &Option<String>, b: &Option<String>, t: f32) -> Option<String> {
 /// The shape part of the way from a to b.
 pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     let holds = !a.inside.is_empty() || !b.inside.is_empty();
-    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group);
-    // One picture stays until the next key, but moves on the way there.
-    let pictures = a.kind == Kind::Pixels && b.kind == Kind::Pixels;
+    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip);
+    // One picture or clip stays until the next key, but moves on the way there.
+    let steady = a.kind == b.kind && matches!(a.kind, Kind::Pixels | Kind::Clip);
     // Different drawings, a group and something else, or a thing that turns round, change on the last frame.
-    if (whole(a) || whole(b)) && !pictures && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
+    if (whole(a) || whole(b)) && !steady && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
     if a.flip != b.flip && (a.kind == b.kind || holds) { return a.clone() }
-    let same = a.kind == b.kind && a.points.len() == b.points.len() && a.closed == b.closed && a.smooth == b.smooth;
+    let same = steady || a.kind == b.kind && a.points.len() == b.points.len() && a.closed == b.closed && a.smooth == b.smooth;
     let mut s = if same {
         let mut s = a.bare();
         steer(&mut s, a, b, t);
@@ -143,7 +144,7 @@ fn resample(p: &[[f32; 2]], closed: bool, n: usize) -> Vec<[f32; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::{Blend, Key, Scene};
+    use crate::format::{Blend, Key, Play, Scene};
 
     fn ball(x: f32) -> Shape { let mut s = Shape::new("ball", Kind::Ellipse, x, 0.0, 10.0, 10.0); s.fill = Some("#000000".into()); s }
     fn layer(a: Shape, b: Shape, tween: Option<Ease>) -> Layer {
@@ -193,6 +194,21 @@ mod tests {
         // It does not turn into another kind of shape.
         let l = layer(picture("a.png", 0.0, 1.0), Shape { id: "p".into(), ..ball(100.0) }, Some(Ease::Linear));
         assert_eq!(shapes_at(&l, 10)[0], picture("a.png", 0.0, 1.0));
+    }
+
+    #[test]
+    fn a_swapped_clip_moves_and_changes_on_the_next_key() {
+        let clip = |src: &str, x, first| Shape { src: Some(format!("library/{src}.clip.json")), first, ..Shape::new("c", Kind::Clip, x, 0.0, 10.0, 10.0) };
+        let (a, b) = (Shape { play: Play::Follow, once: true, ..clip("Ball", 0.0, 2) }, Shape { w: 30.0, rot: 90.0, opacity: 0.0, ..clip("Box", 100.0, 5) });
+        let l = layer(a.clone(), b.clone(), Some(Ease::Linear));
+        let s = &shapes_at(&l, 6)[0];
+        assert_eq!((s.src.as_deref(), s.play, s.first, s.once), (Some("library/Ball.clip.json"), Play::Follow, 2, true));
+        assert_eq!((s.x, s.w, s.rot, s.opacity), (50.0, 20.0, 45.0, 0.5));
+        assert_eq!(shapes_at(&l, 11)[0], b);
+        // It turns into nothing else: with the same id it waits, with another both fade.
+        assert_eq!(between(&a, &Shape { id: "c".into(), ..ball(100.0) }, 0.9), a);
+        let l = layer(a, ball(0.0), Some(Ease::Linear));
+        assert_eq!(shapes_at(&l, 6).iter().map(|s| (s.kind, s.opacity)).collect::<Vec<_>>(), [(Kind::Clip, 0.5), (Kind::Ellipse, 0.5)]);
     }
 
     #[test]

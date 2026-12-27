@@ -110,7 +110,7 @@ export function Properties() {
       <Section title="Scene" note={nameOf(scene()?.path ?? "")}>
         <Line label="Frames"><Scrub label="Frames" value={scene()?.length ?? 1} min={1} onCommit={(v) => run({ do: "set_length", length: Math.round(v) })} /></Line>
         <Line label="Speed"><Scrub label="Frames per second" suffix=" fps" value={scene()?.fps ?? 24} min={1} onCommit={(v) => run({ do: "set_fps", fps: Math.round(v) })} /></Line>
-        <Colour label="Background" value={scene()?.background ?? "#ffffff"} onPick={(color) => run({ do: "set_background", color })} />
+        <Colour label="Background" value={scene()?.background || null} onPick={(color) => run({ do: "set_background", color })} />
       </Section>
     </Scroll>
   );

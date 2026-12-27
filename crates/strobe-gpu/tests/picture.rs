@@ -235,3 +235,30 @@ fn a_picture_is_held_once() {
     assert_eq!(p.pictures.len(), 1);
     assert!(matches!(p.steps.as_slice(), [Step::Picture { picture: 0, opacity: 0.5, .. }, Step::Picture { picture: 0, crisp: true, .. }]), "{:?}", p.steps);
 }
+
+#[test]
+fn a_clip_is_seen_through_as_one() {
+    let square = |id: &str, at: f32| Shape { fill: Some("#ff0000".into()), ..Shape::new(id, Kind::Rect, at, at, 30.0, 30.0) };
+    let mut clip = Scene { size: [32.0, 32.0], background: String::new(), ..Scene::new("Two") };
+    clip.layers[0].keys[0].shapes = vec![square("a", 0.0), square("b", 20.0)];
+    let mut one = clip.clone();
+    one.layers[0].keys[0].shapes.pop();
+    let mut library = Library::default();
+    library.clips.insert("Two.clip.json".into(), Arc::new(clip));
+    library.clips.insert("One.clip.json".into(), Arc::new(one));
+    let show = |src: &str| Shape { src: Some(src.into()), opacity: 0.5, ..Shape::new("c", Kind::Clip, 0.0, 0.0, 32.0, 32.0) };
+    let [two, tinted] = draw([&|p| p.shape(&show("Two.clip.json"), &library), &|p| p.shape(&Shape { tint: Some("#0000ff".into()), tinted: 1.0, w: 64.0, ..show("One.clip.json") }, &library)]);
+    // The second square goes past the clip's size, and is not cut off.
+    for at in [10, 25, 45] { two.has(at, at, [255, 128, 128]); }
+    two.has(55, 55, [255; 3]);
+    // Twice as wide.
+    tinted.has(55, 10, [128, 128, 255]);
+    // One plain shape needs no layer.
+    for (src, n) in [("Two.clip.json", 3), ("One.clip.json", 1), ("Gone.clip.json", 0)] {
+        let mut p = Painter::new();
+        p.begin([0.0, 0.0], 1.0);
+        p.shape(&show(src), &library);
+        p.finish();
+        assert_eq!(p.steps.len(), n, "{src}: {:?}", p.steps);
+    }
+}

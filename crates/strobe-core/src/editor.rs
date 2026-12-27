@@ -1,10 +1,9 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
-use crate::project::{CHANGED, Project, read_art, read_picture};
+use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use serde_json::{Value, json};
 use strobe_player::format::{color, every};
+use strobe_player::play::{self, Now, Place};
 use strobe_player::{point, tween::shapes_at};
 use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
 
@@ -82,8 +81,7 @@ enum Drag {
 pub struct Editor {
     pub scene: Scene,
     pub art: Library,
-    /// The stamps of the art and picture files when they were read.
-    art_stamps: HashMap<(Kind, String), String>,
+    shelf: Shelf,
     pub path: String,
     project: Project,
     stamp: String,
@@ -133,7 +131,14 @@ fn simplify(p: &[P], by: f32) -> Vec<P> {
     l.extend(simplify(&p[i..], by));
     l
 }
-fn hits(s: &Shape, p: P, slack: f32, art: &Library) -> bool {
+fn hits(s: &Shape, place: Place, p: P, slack: f32, art: &Library) -> bool {
+    if s.kind == Kind::Clip {
+        let Some((clip, shapes)) = play::open(s, art, place) else { return false };
+        let Some(back) = s.placing(clip.size).inverse() else { return false };
+        let q = back.transform_point(point(p[0], p[1])).to_array();
+        let slack = slack * clip.size[0] / s.w.max(1e-3);
+        return shapes.iter().rev().any(|(s, place)| hits(s, *place, q, slack, art))
+    }
     if s.kind == Kind::Art {
         let Some(a) = s.src.as_ref().and_then(|n| art.art.get(n)) else { return false };
         let a = match s.to.as_ref().and_then(|n| art.art.get(n)) { Some(b) => &a.mix(b, s.mix), None => &**a };
@@ -166,29 +171,13 @@ impl Editor {
         let (text, stamp) = project.read(path)?;
         let scene = Scene::parse(&text)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), art_stamps: HashMap::new(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
         e.read_art();
         Ok(e)
     }
 
-    /// Reads the art and picture files that are new or have changed. True when there were any.
-    fn read_art(&mut self) -> bool {
-        let names: HashSet<_> = self.scene.art().map(|n| (Kind::Art, n.to_owned())).chain(self.scene.pictures().map(|n| (Kind::Pixels, n.to_owned()))).collect();
-        let mut changed = false;
-        for file in names {
-            let stamp = self.project.stamp(&file.1).unwrap_or_default();
-            if self.art_stamps.get(&file) == Some(&stamp) { continue }
-            let n = &file.1;
-            if file.0 == Kind::Art {
-                match read_art(&self.project, n) { Ok(a) => { self.art.art.insert(n.clone(), Arc::new(a)); } Err(_) => { self.art.art.remove(n); } }
-            } else {
-                match read_picture(&self.project, n) { Ok(p) => { self.art.pictures.insert(n.clone(), Arc::new(p)); } Err(_) => { self.art.pictures.remove(n); } }
-            }
-            self.art_stamps.insert(file, stamp);
-            changed = true;
-        }
-        changed
-    }
+    /// Reads the files of the scene and its clips that are new or have changed. True when there were any.
+    fn read_art(&mut self) -> bool { gather(&self.project, &self.scene, &mut self.shelf, &mut self.art).changed }
 
     /// Another scene comes in front. A drag that was going on ends where it is.
     pub fn leave(&mut self) { self.drag = None; self.draft = None; }
@@ -197,6 +186,7 @@ impl Editor {
     pub fn back(&mut self) -> Result<bool, String> { self.refresh() }
 
     pub fn frame(&self) -> u32 { self.frame }
+    fn now(&self) -> Now { Now { frame: self.frame, passed: self.frame - 1, fps: self.scene.fps } }
 
     pub fn run(&mut self, c: Command) -> Result<(), String> {
         let before = self.scene.clone();
@@ -379,8 +369,8 @@ impl Editor {
                 let ids = std::mem::take(&mut self.selected);
                 self.drawing()?.retain(|s| !ids.contains(&s.id));
             }
-            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.scene, s)); } }
-            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.scene, s)); } }
+            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.scene, s)); self.read_art(); } }
+            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.scene, s)); self.read_art(); } }
             Command::Save {} => return self.save(false),
             Command::Overwrite {} => return self.save(true),
             Command::Reload {} => return self.reload(),
@@ -415,7 +405,7 @@ impl Editor {
         Ok(())
     }
 
-    /// Picks up what someone else wrote to the scene's file or to a drawing or picture it uses. True when
+    /// Picks up what someone else wrote to the scene's file or to a drawing, picture or clip it uses. True when
     /// something changed. With unsaved changes of ours to the scene it only notes the conflict.
     pub fn refresh(&mut self) -> Result<bool, String> {
         let scene = self.refresh_scene();
@@ -460,7 +450,10 @@ impl Editor {
             return Ok(());
         }
         let hit = self.scene.layers.iter().rev().filter(|l| !l.hidden && !l.locked)
-            .find_map(|l| shapes_at(l, self.frame).into_iter().rev().find(|s| hits(s, p, 4.0 * unit, &self.art)).map(|s| (l.id.clone(), s.id)));
+            .find_map(|l| {
+                let place = Place { now: self.now(), layer: l.key_index(self.frame).map(|k| (l, k)), deep: 0 };
+                shapes_at(l, self.frame).into_iter().rev().find(|s| hits(s, place, p, 4.0 * unit, &self.art)).map(|s| (l.id.clone(), s.id))
+            });
         let Some((layer, id)) = hit else { if !shift { self.selected.clear(); } return Ok(()) };
         if layer != self.layer { self.layer = layer; self.selected.clear(); }
         match self.selected.iter().position(|s| *s == id) {
@@ -602,14 +595,14 @@ impl Editor {
         })
     }
 
-    /// Draws a view of w by h pixels. Playing shows only the scene; otherwise also what is selected or being drawn.
-    pub fn paint(&self, p: &mut Painter, w: f32, h: f32, ratio: f32, playing: Option<u32>) {
+    /// Draws a view of w by h pixels. Playing shows only the scene, at the moment given; otherwise also what is selected or being drawn.
+    pub fn paint(&self, p: &mut Painter, w: f32, h: f32, ratio: f32, playing: Option<Now>) {
         let (o, k) = fit(self.scene.size, w, h, MARGIN * ratio);
         p.begin(o, k);
         let [sw, sh] = self.scene.size;
         let ink = |c: &str| color(c).unwrap_or([0.0, 0.0, 0.0, 1.0]);
-        p.fill(&Shape::new("", Kind::Rect, 0.0, 0.0, sw, sh).path(), ink(&self.scene.background));
-        p.scene(&self.scene, playing.unwrap_or(self.frame), &self.art);
+        p.fill(&Shape::new("", Kind::Rect, 0.0, 0.0, sw, sh).path(), color(&self.scene.background).unwrap_or([1.0; 4]));
+        p.scene_at(&self.scene, playing.unwrap_or(self.now()), &self.art);
         if let Some(d) = &self.draft { p.shape(d, &self.art); }
         // What is outside the frame shows faintly while editing, and not at all while playing.
         let (l, t) = (o[0] / k + 1.0, o[1] / k + 1.0);

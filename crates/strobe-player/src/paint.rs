@@ -2,7 +2,7 @@
 use crate::art::{Art, Library, Paint};
 use crate::format::{Blend, Kind, Scene, Shape, color};
 use crate::picture::Picture;
-use crate::tween::shapes_at;
+use crate::play::{self, Now, Place};
 use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
@@ -135,23 +135,56 @@ impl Painter {
             &mut BuffersBuilder::new(&mut self.mesh, |v: StrokeVertex| Vertex { pos: view.transform_point(v.position()).to_array(), color, grad: [0.0; 3] }));
     }
 
-    pub fn shape(&mut self, s: &Shape, library: &Library) {
+    /// A shape by itself. An instance of a clip shows the frame it starts from.
+    pub fn shape(&mut self, s: &Shape, library: &Library) { self.placed(s, Place::LOOSE, library); }
+
+    fn placed(&mut self, s: &Shape, place: Place, library: &Library) {
         if s.opacity <= 0.0 { return }
+        if s.kind == Kind::Clip { return self.instance(s, place, library) }
         // What holds shapes is seen through as one picture, without its own overlaps.
-        if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, library) }
+        if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, place, library) }
         self.push(s.opacity, s.blend);
-        self.solid(s, 1.0, library);
+        self.solid(s, 1.0, place, library);
         self.pop();
     }
 
-    /// Draws a shape and what is inside it, without a layer of its own.
-    fn solid(&mut self, s: &Shape, opacity: f32, library: &Library) {
+    /// Draws what the clip of an instance shows at this moment.
+    fn instance(&mut self, s: &Shape, place: Place, library: &Library) {
+        let Some((clip, mut shapes)) = play::open(s, library, place) else { return };
+        let mut layer = s.blend != Blend::Normal || s.opacity < 1.0;
+        // One plain shape has no overlaps, so it can be seen through without a layer. That is much cheaper.
+        if s.blend == Blend::Normal && let [(one, _)] = shapes.as_mut_slice() && matches!(one.kind, Kind::Rect | Kind::Ellipse | Kind::Path) && one.stroke.is_none() && one.inside.is_empty() && one.blend == Blend::Normal {
+            one.opacity *= s.opacity;
+            layer = false;
+        }
+        if layer { self.push(s.opacity, s.blend); }
         let before = (self.view, self.scale, self.tone);
+        self.tint(s);
+        self.enter(s.placing(clip.size));
+        for (s, place) in &shapes { self.placed(s, *place, library); }
+        (self.view, self.scale, self.tone) = before;
+        if layer { self.pop(); }
+    }
+
+    /// Goes on in the coordinates of something, given the way from there to where we are.
+    fn enter(&mut self, place: Transform) {
+        self.view = place.then(&self.view);
+        self.scale = self.view.m11.hypot(self.view.m12).max(self.view.m21.hypot(self.view.m22));
+    }
+
+    /// Lays a shape's tone and tint over what follows.
+    fn tint(&mut self, s: &Shape) {
         if let Some(t) = s.tone { self.tone = over(self.tone, t); }
         if let Some(c) = s.tint.as_deref().and_then(color).filter(|_| s.tinted > 0.0) {
             let k = 1.0 - s.tinted;
             self.tone = over(self.tone, [k, k, k, c[0] * s.tinted, c[1] * s.tinted, c[2] * s.tinted]);
         }
+    }
+
+    /// Draws a shape and what is inside it, without a layer of its own.
+    fn solid(&mut self, s: &Shape, opacity: f32, place: Place, library: &Library) {
+        let before = (self.view, self.scale, self.tone);
+        self.tint(s);
         let path = s.path();
         let tone = self.tone;
         let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|c| toned(c, tone, opacity));
@@ -163,9 +196,8 @@ impl Painter {
         if !s.inside.is_empty() {
             let clips = s.kind != Kind::Group;
             if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
-            self.view = s.content().then(&self.view);
-            self.scale = self.view.m11.hypot(self.view.m12).max(self.view.m21.hypot(self.view.m22));
-            for s in &s.inside { self.shape(s, library); }
+            self.enter(s.content());
+            for s in &s.inside { self.placed(s, place, library); }
             (self.view, self.scale) = (before.0, before.1);
             if clips { self.unclip(); }
         }
@@ -175,7 +207,12 @@ impl Painter {
 
     /// A whole frame of a scene, without its background.
     pub fn scene(&mut self, scene: &Scene, frame: u32, library: &Library) {
-        for l in scene.layers.iter().filter(|l| !l.hidden) { for s in shapes_at(l, frame) { self.shape(&s, library); } }
+        self.scene_at(scene, Now { frame, passed: frame.saturating_sub(1), fps: scene.fps }, library);
+    }
+
+    /// The same for a scene that has repeated: clips that are there all along go on where they were.
+    pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) {
+        for (s, place) in play::shown(scene, now, 0) { self.placed(&s, place, library); }
     }
 
     fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {

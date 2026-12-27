@@ -9,7 +9,8 @@ use strobe_player::{Art, Library, Scene};
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
 const MAX_TEXT: u64 = 8 * 1024 * 1024;
-const MAX_FILES: usize = 5000;
+/// The most files the window is told about. It asks every second.
+const MAX_FILES: usize = 20_000;
 
 #[derive(Clone, Debug)]
 pub struct Project { root: PathBuf }
@@ -24,6 +25,35 @@ pub fn slug(name: &str) -> Result<String, String> {
     if s.is_empty() { Err("Give it a name with letters or numbers.".into()) } else { Ok(s.chars().take(80).collect()) }
 }
 
+/// Files that are text although their name has no ending.
+const TEXTS: &[&str] = &["readme", "license", "licence", "copying", "notice", "authors", "contributors", "changelog", "changes", "credits", "todo", "makefile", "dockerfile", "justfile"];
+
+/// What a file is, by the end of its name. The window picks its view by this: see docs/design/window.md.
+pub fn kind(name: &str) -> &'static str {
+    let name = name.to_lowercase();
+    if name.ends_with(".scene.json") { return "scene" }
+    let Some((_, end)) = name.rsplit_once('.') else { return if TEXTS.contains(&name.as_str()) { "text" } else { "other" } };
+    match end {
+        "md" => "doc",
+        "txt" | "json" | "toml" | "yaml" | "yml" | "ini" | "cfg" | "log" | "xml" | "html" | "htm" | "css" | "srt" | "vtt" | "lrc" | "gpl" => "text",
+        "ts" | "tsx" | "js" | "jsx" => "code",
+        "csv" | "tsv" => "table",
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" => "image",
+        "wav" | "mp3" | "ogg" | "flac" | "m4a" | "aac" | "opus" | "aif" | "aiff" => "sound",
+        "mid" | "midi" => "music",
+        "ttf" | "otf" | "ttc" | "woff" | "woff2" => "font",
+        "mp4" | "webm" | "mov" | "mkv" | "avi" | "m4v" => "video",
+        "glb" | "gltf" | "obj" | "fbx" | "stl" | "blend" | "dae" | "usdz" => "model",
+        _ => "other",
+    }
+}
+
+/// The bytes as text, unless they are something else, like a picture.
+fn text(path: &str, bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.contains(&0) { return Err(format!("{path} is not a text file. Open it in another app.")) }
+    String::from_utf8(bytes).map_err(|_| format!("{path} is not saved as UTF-8 text. Save it as UTF-8 in another app, or open it there."))
+}
+
 impl Project {
     pub fn open(root: &str) -> Result<Self, String> {
         let root = fs::canonicalize(root).map_err(|e| format!("That folder could not be opened: {e}"))?;
@@ -31,17 +61,26 @@ impl Project {
         Ok(Project { root })
     }
 
+    /// Opens the project that a file or folder is in.
+    pub fn around(path: &Path) -> Result<Self, String> {
+        let full = fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let root = full.ancestors().find(|p| p.join("strobe.json").exists()).ok_or("This is not in a Strobe project: there is no strobe.json.")?;
+        Self::open(&root.to_string_lossy())
+    }
+
     /// Opens a folder and adds the starting files it does not have. Nothing existing is changed.
     pub fn create(root: &str) -> Result<Self, String> {
         let p = Self::open(root)?;
         let name = p.name();
         let has_scene = p.files().iter().any(|f| f.kind == "scene");
-        let mut starter = vec![
-            ("strobe.json", format!("{{\"strobe\": 1, \"name\": {}}}\n", serde_json::to_string(&name).unwrap_or_default())),
-            ("docs/game-design.md", format!("# {name}\n\nOne or two sentences: what is it, and why is it fun?\n\n## Story\n\n## How it plays\n\n## Missions\n\n1. \n\n> [!must]\n> What has to be true, no matter what.\n\n> [!avoid]\n> What to stay away from.\n")),
-        ];
+        let mut starter = vec![("strobe.json", format!("{{\"strobe\": 1, \"name\": {}}}\n", serde_json::to_string(&name).unwrap_or_default()))];
+        starter.extend(GUIDES.iter().map(|(path, text)| (*path, text.to_string())));
+        starter.extend(STARTERS.iter().map(|(path, text)| (*path, text.replace("{name}", &name))));
         if !has_scene { starter.push(("scenes/scene-1.scene.json", Scene::new("Scene 1").to_text())); }
-        for (path, text) in starter { if !p.root.join(path).exists() { p.write(path, &text, None)?; } }
+        for (path, text) in starter {
+            // A link counts as there, wherever it leads.
+            if p.root.join(path).symlink_metadata().is_err() && p.resolve(path).is_ok() { p.write(path, &text, None)?; }
+        }
         Ok(p)
     }
 
@@ -60,29 +99,32 @@ impl Project {
         Ok(full)
     }
 
-    /// The project's documents, scenes and other text, by path.
-    pub fn files(&self) -> Vec<Entry> {
+    /// The project's files that are not hidden, by path.
+    pub fn files(&self) -> Vec<Entry> { self.list(MAX_FILES) }
+
+    pub(crate) fn list(&self, most: usize) -> Vec<Entry> {
         let mut out = vec![];
-        let mut dirs = vec![(self.root.clone(), 0)];
-        while let Some((dir, depth)) = dirs.pop() {
+        let mut dirs = vec![(self.root.clone(), String::new())];
+        while let Some((dir, before)) = dirs.pop() {
             for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let Ok(kind) = e.file_type() else { continue };
-                if name.starts_with('.') || out.len() >= MAX_FILES { continue }
-                if kind.is_dir() { if depth < 8 && !matches!(name.as_str(), "node_modules" | "target") { dirs.push((e.path(), depth + 1)); } continue }
-                if !kind.is_file() { continue }
-                let kind = match name.as_str() {
-                    n if n.ends_with(".scene.json") => "scene",
-                    n if n.ends_with(".md") => "doc",
-                    n if [".json", ".csv", ".ts", ".txt"].iter().any(|x| n.ends_with(x)) => "text",
-                    _ => continue,
-                };
-                let Ok(rel) = e.path().strip_prefix(&self.root).map(|p| p.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")) else { continue };
-                out.push(Entry { path: rel, kind });
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                let Ok(what) = e.file_type() else { continue };
+                if name.starts_with('.') || out.len() >= most { continue }
+                // Links are left out, so a loop cannot trap us.
+                if what.is_dir() { if !matches!(&*name, "node_modules" | "target") { dirs.push((e.path(), format!("{before}{name}/"))); } }
+                else if what.is_file() { out.push(Entry { path: format!("{before}{name}"), kind: kind(&name) }); }
             }
         }
-        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         out
+    }
+
+    /// Where a file is on this computer, and its size in bytes.
+    pub fn info(&self, path: &str) -> Result<(PathBuf, u64), String> {
+        let full = self.resolve(path)?;
+        let m = fs::metadata(&full).map_err(|e| format!("{path} could not be read: {e}"))?;
+        if m.is_file() { Ok((full, m.len())) } else { Err(format!("{path} is a folder.")) }
     }
 
     /// Changes whenever the file does. Empty when there is none.
@@ -99,20 +141,22 @@ impl Project {
         let stamp = self.stamp(path)?;
         let why = |e: std::io::Error| format!("{path} could not be read: {e}");
         if fs::metadata(&full).map_err(why)?.len() > MAX_TEXT { return Err(format!("{path} is too large to open here.")) }
-        Ok((fs::read_to_string(full).map_err(why)?, stamp))
+        Ok((text(path, fs::read(full).map_err(why)?)?, stamp))
     }
 
     /// Writes the whole file in one step, so a crash never leaves half of it. With a
     /// stamp, only when the file is still as it was then.
-    pub fn write(&self, path: &str, text: &str, stamp: Option<&str>) -> Result<String, String> {
+    pub fn write(&self, path: &str, new: &str, stamp: Option<&str>) -> Result<String, String> {
         let full = self.resolve(path)?;
         if let Some(s) = stamp && self.stamp(path)? != s { return Err(CHANGED.into()) }
         let why = |e: std::io::Error| format!("{path} could not be saved: {e}");
+        // Text never replaces a picture or a sound.
+        if full.is_file() { text(path, fs::read(&full).map_err(why)?)?; }
         let dir = full.parent().ok_or("no folder")?;
         fs::create_dir_all(dir).map_err(why)?;
         let temp = dir.join(format!(".{}.{}.tmp", full.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
         let done = (|| {
-            fs::write(&temp, text)?;
+            fs::write(&temp, new)?;
             if let Ok(m) = fs::metadata(&full) { fs::set_permissions(&temp, m.permissions())?; }
             fs::File::open(&temp)?.sync_all()?;
             fs::rename(&temp, &full)
@@ -127,6 +171,12 @@ impl Project {
         self.write(path, text, Some("")).map(|_| ())
     }
 }
+
+macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
+/// The guides for agents that every project gets. They are ordinary files in template/.
+pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/check-your-work/SKILL.md"];
+/// Documents to start from and fill in.
+pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md"];
 
 /// Reads all the art a scene uses. What cannot be read is left out, and said.
 pub fn library(project: &Project, scene: &Scene) -> (Library, Vec<String>) {

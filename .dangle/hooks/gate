@@ -1,0 +1,7 @@
+#!/bin/sh
+# The gate: runs in the worktree before a landing. Exit 0 and the work lands.
+# No window opens on the screen: scripts/test.sh uses scripts/hidden.sh.
+set -e
+export PATH="$HOME/.local/bin:$PATH"
+nsh check
+scripts/test.sh

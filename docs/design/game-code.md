@@ -1,0 +1,180 @@
+# Game code
+
+What plans 500 to 590 build. It fills in "Code", "Settings" and "Buttons" of `library.md`; where a detail differs, this file wins. The library, clips and settings (020 to 190), text and tables (200 to 390) and maps (`maps.md`, 910 to 950) come first.
+
+## The idea, for someone who knows Flash
+
+| Flash | Strobe |
+|---|---|
+| Code on a frame | The frame holds a name, the code is in the clip's file |
+| `onClipEvent(enterFrame)` | `update(dt)` |
+| `gotoAndPlay("run")`, `gotoAndStop(3)` | `play("run")`, `goto(3)` |
+| `_root.ball.bounce()` | `this.scene.ball.bounce()` |
+| `attachMovie("Ball", ...)` | `this.add("Ball", { x, y })` |
+| `swapDepths` | `depth` |
+| `hitTest` | `touches` |
+| a tween library, `onComplete` | `await this.to({ x, y }, 0.5)` |
+| `SharedObject` | `save` |
+
+One file beside each clip or scene that needs one: `library/Ball.ts` next to `library/Ball.clip.json`, `scenes/level-1.ts` next to `scenes/level-1.scene.json`. Code that belongs to no clip goes in `logic/`. A clip without a file is a plain `Clip`.
+
+```ts
+import { Clip, keys } from "strobe";
+
+export default class Ball extends Clip<"Ball"> {
+  speed = 240;                                   // your own values
+
+  start() { this.play("idle"); }                 // once, when it appears
+  update(dt: number) {                           // every step
+    if (keys.down("right")) this.x += this.speed * dt;
+    if (this.touches(this.scene.wall)) this.bounce();
+  }
+  onPress() { this.bounce(); }
+  bounce() { this.play("squash", { once: true, then: "idle" }); this.sound("bounce"); }
+}
+```
+
+`<"Ball">` tells the editor which clip this is. Then `this.eye`, `this.label` and `this.play("sqash")` are checked while typing. Leaving it out works too, with less help. (Tried with TypeScript 7: a wrong name gives "Property 'bonce' does not exist on type 'Ball'. Did you mean 'bounce'?" in 0.06 seconds.)
+
+## A clip
+
+| | |
+|---|---|
+| Place | `x` `y`: where its **pivot** is, in what holds it. The middle, unless the drawing says otherwise, so a turning thing turns around the point you move. `w` `h` `scale` `turn` (degrees). |
+| Look | `alpha` (0 to 1), `visible`, `depth` |
+| Timeline | `play()` goes on from here. `play("run")` plays that label's part, up to the next label, round and round; with `{ once: true, then: "idle" }` it plays once and goes on to another. `play(12)` jumps to a frame and goes on. `stop()`. `goto("run")` and `goto(12)` go there and stand still. `frame`, `part` (the label it is in), `playing`. |
+| Family | `scene`, `parent`, and each named instance inside it by name |
+| Settings | Each by name: `button.label = "Resume"`. Setting one redraws; a value of the wrong type is an error that names the line. |
+| New ones | `add("Ball", { x, y, depth, set: { label: "Hi" } })` puts one inside this one and gives it back. `remove()` |
+| Asking | `touches(other)`, `contains(x, y)`, `all("Enemy")` (every one inside), `toScene(x, y)`, `fromScene(x, y)` |
+| Moving with walls | `move(dx, dy, walls)` moves until something is in the way, and says what and on which side |
+| Over time | `await this.to({ x: 400, alpha: 0 }, 0.5)` goes there in half a second. `await this.wait(1)`, `await this.ended()` (the part has played), `await this.next("press")`. When the clip goes, what waits in it is forgotten. |
+| Events | `on("press", fn)` gives back a function that ends it. Methods do the same: `onPress`, `onRelease`, `onOver`, `onOut`, `onEnd`, `onRemove`. |
+| Sound | `sound("bounce", { volume, pan, speed, loop })` gives back a sound with `stop()` and `volume` |
+| Buttons | `off = true` switches it off |
+
+A setting or an instance may not take one of these names. `strobe check` says so.
+
+**Who moves it, the timeline or the code?** The timeline, until code sets that property. From then on it belongs to the code, for that instance, until the instance goes away. So code can set `x` while the timeline still turns it.
+
+**What stays.** An instance keeps its state as long as the same shape id with the same clip is on the stage. When the timeline takes it away it is removed; when it comes back it is a new one.
+
+**Depth.** Things on a layer are drawn in their order. Those with a `depth` are sorted by it among all that have one in the same holder, small numbers at the back, and drawn where the first of them would be. For a game seen from the side of the map: `this.depth = this.y`. Maps sort their own tiles and characters (`maps.md`).
+
+## A scene
+
+`class Level1 extends Scene<"level-1">`. It is a clip with more:
+
+- `this.goto("level-2", { lives: 3 })` changes to another scene at the end of the step, and that one gets the object in `start(data)`. A label of this scene with the same name wins, and `strobe check` warns.
+- `this.data` is what it was given. `this.restart()`. Values that outlive a scene are plain variables in a file in `logic/`.
+- `"menu": true` on a scene or a clip: arrow keys and a gamepad's cross move between its buttons, and the first one starts chosen. Buttons behind an open menu do not react.
+
+## Without code
+
+Four things that need no file. Each is one of the same actions:
+
+```json
+{ "call": "land" }   { "goto": "level-1" }   { "play": "open" }   { "stop": true }   { "sound": "click" }   { "link": "https://example.com" }
+```
+
+- **On a frame:** `"calls": [{ "at": 13, "call": "land" }, { "at": 24, "stop": true }]` in the scene or clip file. The timeline shows the name.
+- **On an instance:** `"press": { "goto": "level-1" }`. `call` calls a method of the scene or clip that holds the button.
+
+## Buttons
+
+A clip with the label `up` is a button. The player moves it between `up`, `over`, `down` and `off` by itself, plays the part between two labels, and leaves out states it does not have. A layer called `hit` sets the area and is never drawn. A button may hold anything, moving clips and other clips with settings too.
+
+- It holds code like every clip (`library/Button.ts`), for what all of them do.
+- What one of them does is on the scene: `this.playButton.on("press", ...)`, or `press` on the instance.
+- A press is down and up on the same button. A finger that slides off lets go without pressing.
+- Tab chooses the next button; Enter, Space or a gamepad's A presses it. A chosen button shows `over`.
+- Screen readers hear `says` on the instance, else the setting called `label`, else the instance's name.
+
+## The rest of "strobe"
+
+```ts
+import { keys, pointer, pads, random, save, table, sounds, game, map } from "strobe";
+```
+
+- `keys.down("left")`, `keys.hit("space")` (went down in this step), `keys.typed`. Names are for places on the keyboard, the same on every layout: `a` to `z`, `0` to `9`, `left right up down space enter escape shift ctrl alt tab backspace`.
+- `pointer.x`, `.y`, `.down`, `.hit`, and `pointer.all` for several fingers. `pads[0]?.down("a")`, `.left.x`, `.right.y`.
+- `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`. `Math.random` is the same one inside a game.
+- `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
+- `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing.
+- `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.stop()`.
+- `game.time` (seconds played, only while it runs), `game.pause()`, `game.say("text")` for the console. No `Date` for game rules: the test below could not repeat it.
+- `map`: see below.
+
+## The step
+
+The game moves in steps of the same length, 60 a second unless `strobe.json` says otherwise (an imported Flash game keeps its own rate). The picture is drawn once for each screen refresh, showing the last step. After a pause of more than a quarter of a second the lost time is dropped, not caught up.
+
+One step, always in this order:
+
+1. Keys, pointer and gamepads of this step are taken in.
+2. Buttons change state. `over`, `out`, `press`, `release` are told.
+3. Timelines move on, if a frame is due. Each keeps its own frames a second. Instances appear and go.
+4. `start()` of new ones, outer before inner, back to front.
+5. Frame calls.
+6. `update(dt)` of all, in the same order.
+7. Sounds begin and end. A change of scene happens.
+
+**The same input gives the same game.** Steps, random numbers (from a seed) and order are fixed, so a game can be played without a screen and gives the same result every time in the same player. Between two different browsers the last digits of `Math.sin` may differ; do not build a shared contest on it.
+
+## Playing without a screen
+
+`strobe play my-game --script tests/first-level.play.json` plays as fast as it can and answers with what happened. For agents, and for a test run:
+
+```json
+{ "scene": "level-1", "seed": 7, "steps": [
+  { "hold": ["right"], "for": 60 }, { "press": "playButton" }, { "until": "scene == level-2", "most": 600 },
+  { "expect": "hero.x > 400" }, { "picture": "/tmp/end.png" } ] }
+```
+
+## Maps
+
+Maps are data; game code asks and moves. The work is done by `strobe-map`.
+
+- `const m = this.scene.ground`: an instance that shows a map (a shape of kind `map`) has these calls. `map("cave")` reads `levels/cave` without showing it.
+- Asking: `m.cols`, `m.rows`, `m.tile(col, row)` gives the tile's name and its table row, `m.height(col, row)`, `m.objects("door")`, `m.is("walk", col, row)`.
+- Places: `m.toScene(col, row)` gives x and y, `m.toTile(x, y)` the way back, slopes and heights included. The same calls for square and isometric maps.
+- `m.path(from, to, { corners: false })` gives the tiles to walk, or `null`.
+- `hero.walk(m, path, { speed: 3 })` moves tile by tile, sorts it in front of and behind things, and tells `arrive`. `m.stand(hero, col, row)` puts something on a tile.
+- `m.change(col, row, "rubble")` changes a tile while the game runs: a wall that falls. It is not saved.
+- Players making maps of their own is not planned.
+
+## Errors
+
+A broken line stops the game in the editor and shows: `library/Ball.ts:12 speeed is not defined`, with **Open** and **Go on**. In a published game the error goes to the console and that one call is skipped, so one bad button does not end the game. A loop that never ends is stopped after 2 seconds in the editor and in tests.
+
+Changing a file while the game plays puts the new code into the running clips: values and places stay, methods are new. When that is not possible, the scene starts again.
+
+## How TypeScript becomes what runs
+
+- **Types are taken out, nothing else changes.** `swc_ts_fast_strip` (Apache-2.0, 62.0) replaces types by spaces, so line and column of an error are those of the file. No source maps, no bundler, no Node. Tried: 0.2 ms for a small file. The few TypeScript words that make code (`enum`, `namespace`, `constructor(private x)`) are errors with a hint.
+- **Checking** is done by TypeScript's own compiler, version 7, which is one program without Node. nsh uses the same one. Strobe downloads it once (10 MB) and keeps it. It also answers for completion in the code page, over the language server protocol.
+- **In the browser** the game's files run as they are, as modules.
+- **In programs and in the editor** they run in QuickJS, a small JavaScript engine:
+
+| Engine | Licence | Size | Speed | |
+|---|---|---|---|---|
+| QuickJS-ng through `rquickjs` | MIT | 1.7 MB (measured) | 1,000 clips with a small `update` each: 2.3 ms a step (measured) | Chosen |
+| Boa 0.22, all in Rust | MIT | 8.3 MB (measured) | the same: 7.1 ms a step (measured) | The way out if C code becomes a problem |
+| V8 through `deno_core` | MIT | 30 MB and more | fastest | Too large for a small game |
+
+The window is made with nsh, which already carries a build of QuickJS called `quickjs-jit`. Two builds in one program would clash, since both have the same C names. So Strobe uses the same package and version as nsh, everywhere, and the version changes together with nsh's.
+
+Both run the same small library, `crates/strobe-game/js/strobe.js`, over the same few calls into Rust. The state of the game (places, frames, settings) lives in Rust; JavaScript holds only the user's own values.
+
+## Material from an old Flash game
+
+The aim is a **remaster or a remix**, made by an agent from what the old game leaves behind. Not a copy that runs the same.
+
+1. **The library comes first.** The `.swf` gives every drawing, part, movement, effect, picture and sound. Its movements are baked, one place for every frame; the import turns them back into few keys with tweens. Every part stays one clip. Names come from the `.swf`, from the `.fla` where the match is proven, and else from a list that the maker or an agent fills in before the import runs again. A clip whose frames were a choice, such as what a hand holds, becomes one clip with a setting of named choices, shared by all movements, so a change shows everywhere. Of an older `.fla` only the scripts can be read. A `.fla` of Flash CS5 or later is a zip of readable XML with real names and tweens; it is read too, but that comes last (580, 582).
+2. **Scripts are for reading.** They lie in `references/flash/scripts/`, sorted like the library, with a guide to who does what and a table of all named numbers. A class that exists only compiled is listed with its names, its methods and what they use. We decompile no further, translate nothing and run nothing. The maker may put a decompiler's output beside the listing.
+3. **Levels become map files** by a short recipe, whether they were XML in a class, nested arrays in a function, or text. Lists of numbers, such as guns, become tables with column names in `data/`.
+4. **A skill, `remaster`,** leads the agent: learn the old game, agree on the new one with the person, put the material in order, build one piece that can be played, then more.
+
+## Left out
+
+Physics with weight and springs (a game may write its own), playing over a network, 3D, running ActionScript, code from outside packages, typing into a text field on the stage.

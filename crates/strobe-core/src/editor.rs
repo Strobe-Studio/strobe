@@ -1,16 +1,19 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
-use crate::project::{CHANGED, Project, library};
+use crate::project::{CHANGED, Project};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use serde_json::{Value, json};
 use strobe_player::format::color;
 use strobe_player::{point, tween::shapes_at};
-use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
+use strobe_player::{Art, Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
 
 type P = [f32; 2];
 const UNDO: usize = 200;
 /// How near the pointer must be, in view points.
 const GRAB: f32 = 9.0;
 const TURN: f32 = 26.0;
+const NOTHING: &str = "There is no drawing on this frame.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +44,10 @@ pub enum Command {
     /// Makes the current frame a drawn frame, starting from what it shows (or empty).
     AddKey { #[serde(default)] empty: bool },
     RemoveKey {},
+    /// Holds the drawing under the playhead longer. Later keys on its layer move along.
+    AddFrames { #[serde(default = "one")] count: u32 },
+    /// Holds it shorter, down to one frame. No drawing is lost.
+    RemoveFrames { #[serde(default = "one")] count: u32 },
     /// How the drawing before this frame turns into the next one. None: it holds.
     SetTween { tween: Option<Ease> },
     AddShape { shape: Shape },
@@ -60,6 +67,8 @@ pub enum Command {
     Overwrite {},
 }
 
+fn one() -> u32 { 1 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Handle { Size(i8, i8), Turn }
 
@@ -73,6 +82,8 @@ enum Drag {
 pub struct Editor {
     pub scene: Scene,
     pub art: Library,
+    /// The art files' stamps when they were read.
+    art_stamps: HashMap<String, String>,
     pub path: String,
     project: Project,
     stamp: String,
@@ -151,9 +162,26 @@ impl Editor {
         let (text, stamp) = project.read(path)?;
         let scene = Scene::parse(&text)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let art = library(&project, &scene).0;
-        Ok(Editor { saved: scene.clone(), scene, art, path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None })
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::new(), art_stamps: HashMap::new(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
+        e.read_art();
+        Ok(e)
     }
+
+    /// Reads the art files that are new or have changed.
+    fn read_art(&mut self) {
+        for n in self.scene.art().collect::<HashSet<_>>() {
+            let stamp = self.project.stamp(n).unwrap_or_default();
+            if self.art_stamps.get(n) == Some(&stamp) { continue }
+            match self.project.read(n).and_then(|(text, _)| Art::parse(&text)) { Ok(a) => { self.art.insert(n.into(), Arc::new(a)); } Err(_) => { self.art.remove(n); } }
+            self.art_stamps.insert(n.into(), stamp);
+        }
+    }
+
+    /// Another scene comes in front. A drag that was going on ends where it is.
+    pub fn leave(&mut self) { self.drag = None; self.draft = None; }
+
+    /// This scene comes in front again: picks up what others changed meanwhile, art included.
+    pub fn back(&mut self) -> Result<bool, String> { let r = self.refresh(); self.read_art(); r }
 
     pub fn frame(&self) -> u32 { self.frame }
 
@@ -262,6 +290,31 @@ impl Editor {
                 let Some(k) = l.keys.iter().position(|k| k.at == frame) else { return Err("This frame is not a drawn frame.".into()) };
                 if l.keys.len() == 1 { l.keys[0].shapes.clear(); } else { l.keys.remove(k); }
             }
+            Command::AddFrames { count } => {
+                self.open_layer()?;
+                let i = self.at();
+                let l = &mut self.scene.layers[i];
+                let Some(k) = l.key_index(self.frame) else { return Err(NOTHING.into()) };
+                l.keys[k + 1..].iter_mut().for_each(|k| k.at = k.at.saturating_add(count));
+                // The last drawing lasts until the scene ends.
+                let end = if k + 1 == l.keys.len() { self.scene.length.saturating_add(count) } else { l.keys[l.keys.len() - 1].at };
+                self.scene.length = self.scene.length.max(end);
+            }
+            Command::RemoveFrames { count } => {
+                self.open_layer()?;
+                let i = self.at();
+                let ends = self.scene.layers.iter().flat_map(|l| &l.keys).map(|k| k.at).max().unwrap_or(1);
+                let l = &mut self.scene.layers[i];
+                let Some(k) = l.key_index(self.frame) else { return Err(NOTHING.into()) };
+                let (at, next) = (l.keys[k].at, l.keys.get(k + 1).map(|k| k.at));
+                let spare = next.map_or(self.scene.length.saturating_sub(ends), |n| n - at - 1);
+                if spare == 0 { return Err(if next.is_none() && ends > at { "The scene cannot get shorter: another layer has a drawing on its last frame." } else { "This drawing lasts one frame already." }.into()) }
+                let count = count.min(spare);
+                l.keys[k + 1..].iter_mut().for_each(|k| k.at -= count);
+                if next.is_none() { self.scene.length -= count; }
+                // The playhead stays on the same drawing.
+                if let Some(n) = next { self.frame = self.frame.min(n - count - 1); }
+            }
             Command::SetTween { tween } => {
                 self.open_layer()?;
                 let (frame, i) = (self.frame, self.at());
@@ -343,8 +396,8 @@ impl Editor {
         let (text, stamp) = self.project.read(&self.path)?;
         let scene = Scene::parse(&text)?;
         self.cancel();
-        self.art = library(&self.project, &scene).0;
         if scene != self.scene { let before = std::mem::replace(&mut self.scene, scene.clone()); self.remember(before); }
+        self.read_art();
         (self.saved, self.stamp, self.conflict) = (scene, stamp, false);
         Ok(())
     }

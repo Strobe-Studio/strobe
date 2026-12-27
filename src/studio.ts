@@ -1,9 +1,10 @@
-// What is open and what can be done with it. The scene itself lives in Rust (strobe-core).
-import { batch, signal, Storage } from "nsh";
-import { FileDialog } from "nsh/desktop";
+// The engine's side of the window: scenes, sound and the text of open files. The scenes themselves
+// live in Rust (strobe-core). Which tabs are open is in tabs.ts.
+import { batch, type Signal, signal } from "nsh";
 import { Studio } from "strobe-native";
 
-export type FileEntry = { path: string; kind: "doc" | "scene" | "text" };
+export type Kind = "doc" | "scene" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other";
+export type FileEntry = { path: string; kind: Kind };
 export type Project = { root: string; name: string; files: FileEntry[] };
 export type Ease = "linear" | "in" | "out" | "smooth";
 export type Tool = "select" | "rect" | "ellipse" | "line" | "pencil";
@@ -18,48 +19,57 @@ export type SceneState = {
 };
 
 export const project = signal<Project | null>(null);
+/** The engine's current scene: the one on the stage. */
 export const scene = signal<SceneState | null>(null);
 /** Goes up with every change, so the stage draws again. */
 export const revision = signal(0);
 export const playing = signal(false);
 export const playFrame = signal(1);
+/** Whether playing starts over at the end. */
+export const looping = signal(true);
 /** Whether the scene's captions are shown. */
 export const captionsOn = signal(true);
-export const message = signal<string | null>(null);
-/** The open document. It is replaced as a whole when another one opens; typing changes docText only. */
-export const doc = signal<{ path: string; text: string; formatted: boolean } | null>(null);
-export const docText = signal("");
-export const docConflict = signal(false);
-export const docSaved = signal(true);
+/** What to tell the user, with something they can do about it. */
+export const message = signal<{ text: string; label?: string; run?: () => void } | null>(null);
+/** The scenes that have changes no file has yet. */
+export const unsavedScenes = signal<Record<string, true>>({});
 
-let docStamp = "";
-let docOnDisk = "";
-let sceneTimer: ReturnType<typeof setTimeout> | undefined;
-let docTimer: ReturnType<typeof setTimeout> | undefined;
 const SAVE_AFTER = 800;
+let sceneTimer: ReturnType<typeof setTimeout> | undefined;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const tell = (text: string) => message.set({ text });
 /** Runs f, and shows what went wrong instead of failing. */
-function attempt<T>(f: () => T): T | undefined {
+export function attempt<T>(f: () => T): T | undefined {
   try {
     return f();
   } catch (e) {
-    message.set(words(e));
+    tell(words(e));
     return undefined;
   }
 }
 
-// ---- the scene ----
+// ---- scenes ----
+
+/** The scenes the engine holds. */
+const held = new Set<string>();
 
 function show(json: string) {
   const s = JSON.parse(json) as SceneState;
+  const before = scene();
   // Layers and captions are left out when they have not changed.
-  s.layers ??= scene()?.layers ?? [];
-  s.captions ??= scene()?.captions ?? [];
+  s.layers ??= before?.path === s.path ? before.layers : [];
+  s.captions ??= before?.path === s.path ? before.captions : [];
   batch(() => {
     scene.set(s);
     revision.update((r) => r + 1);
-    message.set(s.error);
+    if (s.error) tell(s.error);
+    else if (message() && !message()!.run) message.set(null);
+    if (!!unsavedScenes()[s.path] !== s.dirty) {
+      const { [s.path]: _, ...rest } = unsavedScenes();
+      unsavedScenes.set(s.dirty ? { ...rest, [s.path]: true } : rest);
+      if (!s.dirty) checkSoon();
+    }
   });
   clearTimeout(sceneTimer);
   if (s.dirty && !s.conflict) sceneTimer = setTimeout(saveScene, SAVE_AFTER);
@@ -80,21 +90,57 @@ export function saveScene() {
   else attempt(() => show(Studio.run('{"do":"save"}')));
 }
 
-function stop() {
+/** Puts a scene on the stage. The one before it is saved and stays open in the engine. */
+export function useScene(path: string): boolean {
+  if (scene()?.path === path) return true;
+  stop();
+  saveScene();
+  return !!attempt(() => {
+    show(Studio.openScene(path));
+    held.add(path);
+    // Someone may have changed the file while another scene was on the stage.
+    const changed = Studio.refresh();
+    if (changed) show(changed);
+    return true;
+  });
+}
+
+/** Lets go of a scene. False when it has changes that could not be saved. */
+export function dropScene(path: string): boolean {
+  if (!held.has(path)) return true;
+  if (scene()?.path === path) {
+    stop();
+    saveScene();
+  }
+  if (unsavedScenes()[path] || !attempt(() => (Studio.closeScene(path), true))) return false;
+  held.delete(path);
+  if (scene()?.path === path) {
+    clearTimeout(sceneTimer);
+    scene.set(null);
+  }
+  return true;
+}
+
+// ---- playing ----
+
+export function stop() {
+  if (!playing()) return;
   Studio.silence();
   const at = playFrame();
   playing.set(false);
   attempt(() => show(Studio.run(JSON.stringify({ do: "set_frame", frame: at }))));
 }
 
-export function togglePlay() {
+export function play() {
   const s = scene();
-  if (!s) return;
-  if (playing()) return stop();
-  if (s.dragging) return;
-  playFrame.set(s.frame);
+  if (!s || s.dragging) return;
+  // From the end there is nothing left to play.
+  if (!looping() && s.frame >= s.length) attempt(() => show(Studio.run('{"do":"set_frame","frame":1}')));
+  const from = scene()!.frame;
+  playFrame.set(from);
+  rounds = 0;
   // First, because opening the speakers takes a moment.
-  startSound(s.frame);
+  startSound(from);
   playing.set(true);
 }
 
@@ -102,184 +148,240 @@ function startSound(frame: number) {
   attempt(() => Studio.sound(frame));
 }
 
+/** How often the scene has started over since Play. */
+let rounds = 0;
 /** The stage shows this frame while it plays. */
-export function shown(frame: number) {
+export function shown(frame: number, round: number) {
   if (!playing()) return;
   // Round again from the start: so does the sound.
-  if (frame < playFrame()) startSound(frame);
+  if (round > rounds) startSound(1);
+  rounds = round;
   playFrame.set(frame);
 }
-
-export function openScene(path: string) {
-  saveAll();
-  if (scene()?.dirty) return;
-  playing.set(false);
-  Studio.silence();
-  attempt(() => show(Studio.openScene(path)));
+/** The scene played once and is at its end. */
+export function ended(frame: number) {
+  if (!playing()) return;
+  playFrame.set(frame);
+  stop();
 }
 
-// ---- documents ----
+// ---- text files ----
 
-export function openDoc(path: string, formatted = true) {
-  saveDoc();
-  if (!docSaved()) return;
+/** An open text file. Each has its own text, stamp and state, whichever tab is in front. */
+export type OpenText = {
+  path: string;
+  /** What is in the editor now. */
+  text: Signal<string>;
+  /** What the editor was last given from outside. */
+  given: Signal<string>;
+  /** Goes up when the editor has to start over. */
+  round: Signal<number>;
+  saved: Signal<boolean>;
+  conflict: Signal<boolean>;
+  stamp: string;
+  onDisk: string;
+  timer?: ReturnType<typeof setTimeout>;
+};
+const texts = new Map<string, OpenText>();
+export const textOf = (path: string) => texts.get(path);
+
+function readText(path: string) {
+  const { text, stamp } = JSON.parse(Studio.read(path)) as { text: string; stamp: string };
+  // The editor writes line ends as a single character.
+  return { text: text.replace(/\r\n/g, "\n"), stamp };
+}
+
+/** Reads a text file unless it is open already. False when it cannot be read. */
+export function openText(path: string): boolean {
+  if (texts.has(path)) return true;
+  return !!attempt(() => {
+    const { text, stamp } = readText(path);
+    texts.set(path, { path, text: signal(text), given: signal(text), round: signal(0), saved: signal(true), conflict: signal(false), stamp, onDisk: text });
+    return true;
+  });
+}
+
+/** Takes the file's text, over whatever is in the editor. */
+export function reloadText(t: OpenText) {
   attempt(() => {
-    const { text, stamp } = JSON.parse(Studio.read(path)) as { text: string; stamp: string };
-    // The editor writes line ends as a single character.
-    const clean = text.replace(/\r\n/g, "\n");
-    docStamp = stamp;
-    docOnDisk = clean;
+    const { text, stamp } = readText(t.path);
+    clearTimeout(t.timer);
+    t.stamp = stamp;
+    t.onDisk = text;
     batch(() => {
-      docText.set(clean);
-      docSaved.set(true);
-      docConflict.set(false);
-      doc.set({ path, text: clean, formatted: formatted && path.endsWith(".md") });
+      // The editor was given this very text before, and would not notice it a second time.
+      if (t.given() === text && t.text() !== text) t.round.update((n) => n + 1);
+      t.text.set(text);
+      t.given.set(text);
+      t.saved.set(true);
+      t.conflict.set(false);
     });
   });
 }
 
-export function setFormatted(formatted: boolean) {
-  const d = doc();
-  if (d) doc.set({ ...d, text: docText(), formatted });
-}
-
-export function typed(text: string) {
+export function typed(t: OpenText, text: string) {
+  if (text === t.text()) return;
   batch(() => {
-    docText.set(text);
-    docSaved.set(text === docOnDisk);
+    t.text.set(text);
+    t.saved.set(text === t.onDisk);
   });
-  clearTimeout(docTimer);
-  docTimer = setTimeout(saveDoc, SAVE_AFTER);
+  clearTimeout(t.timer);
+  t.timer = setTimeout(() => saveText(t), SAVE_AFTER);
 }
 
-export function saveDoc(over = false) {
-  const d = doc();
-  clearTimeout(docTimer);
-  if (!d || (docSaved() && !over) || (docConflict() && !over)) return;
-  const text = docText();
+export function saveText(t: OpenText, over = false) {
+  clearTimeout(t.timer);
+  if (!over && (t.saved() || t.conflict())) return;
+  const text = t.text();
   try {
-    docStamp = Studio.write(d.path, text, over ? null : docStamp);
-    docOnDisk = text;
+    t.stamp = Studio.write(t.path, text, over ? null : t.stamp);
+    t.onDisk = text;
+    checkSoon();
     batch(() => {
-      docSaved.set(true);
-      docConflict.set(false);
+      t.saved.set(true);
+      t.conflict.set(false);
     });
   } catch (e) {
-    if (words(e).includes("changed-on-disk")) docConflict.set(true);
-    else message.set(words(e));
+    if (words(e).includes("changed-on-disk")) t.conflict.set(true);
+    else tell(words(e));
   }
 }
 
-export function reloadDoc() {
-  const d = doc();
-  if (!d) return;
-  batch(() => {
-    docSaved.set(true);
-    docConflict.set(false);
-  });
-  openDoc(d.path, d.formatted);
-}
-
-export function closeDoc() {
-  saveDoc();
-  if (docSaved()) doc.set(null);
-}
-
-/** Opens the document a [[link]] names. */
-export function followLink(name: string) {
-  const want = name.toLowerCase().replace(/\.md$/, "");
-  const found = project()?.files.find((f) => f.kind === "doc" && (f.path.toLowerCase().slice(0, -3) === want || f.path.toLowerCase().slice(0, -3).endsWith("/" + want)));
-  if (found) openDoc(found.path);
-  else message.set(`There is no document called "${name}" yet.`);
-}
-
-// ---- the project ----
-
-function enter(json: string) {
-  const p = JSON.parse(json) as Project;
-  batch(() => {
-    project.set(p);
-    scene.set(null);
-    doc.set(null);
-    docSaved.set(true);
-    docConflict.set(false);
-    playing.set(false);
-    Studio.silence();
-    message.set(null);
-  });
-  void Storage.setItem("project", p.root).catch(() => {});
-  const first = p.files.find((f) => f.path === "docs/game-design.md") ?? p.files.find((f) => f.kind === "doc");
-  const start = p.files.find((f) => f.kind === "scene");
-  if (first) openDoc(first.path);
-  if (start) openScene(start.path);
+/** Closes a text file. False when it has changes that could not be saved. */
+export function dropText(path: string, sure = false): boolean {
+  const t = texts.get(path);
+  if (!t) return true;
+  if (!sure) saveText(t);
+  if (!sure && !t.saved()) return false;
+  clearTimeout(t.timer);
+  texts.delete(path);
+  return true;
 }
 
 export function saveAll() {
-  saveDoc();
+  for (const t of texts.values()) saveText(t);
   saveScene();
 }
 
-/** False when something could not be saved and would be lost. */
-function settled() {
-  saveAll();
-  if (docSaved() && !scene()?.dirty) return true;
-  message.set("Something is not saved yet. Choose which version to keep first.");
-  return false;
-}
+/** The files that still have changes no file has. */
+export const unsaved = () => [...[...texts.values()].filter((t) => !t.saved()).map((t) => t.path), ...Object.keys(unsavedScenes())];
 
-export function openProject(path: string) {
-  if (settled()) attempt(() => enter(Studio.open(path)));
-}
+// ---- the project ----
 
-export async function pickProject(create: boolean) {
-  if (!settled()) return;
-  try {
-    const path = await FileDialog.openFolder({ title: create ? "Choose a folder for the new project" : "Open a project folder" });
-    if (path) attempt(() => enter(create ? Studio.create(path) : Studio.open(path)));
-  } catch (e) {
-    message.set(words(e));
-  }
+/** Opens a folder as the project, or starts one in it. Everything open before is let go. */
+export function enter(root: string, create: boolean): Project | undefined {
+  return attempt(() => {
+    const p = JSON.parse(create ? Studio.create(root) : Studio.open(root)) as Project;
+    clearTimeout(sceneTimer);
+    for (const t of texts.values()) clearTimeout(t.timer);
+    texts.clear();
+    held.clear();
+    Studio.silence();
+    batch(() => {
+      playing.set(false);
+      scene.set(null);
+      unsavedScenes.set({});
+      message.set(null);
+      problems.set([]);
+      project.set(p);
+    });
+    sizes.clear();
+    checked = 0;
+    checkSoon();
+    return p;
+  });
 }
 
 export function refreshFiles() {
   attempt(() => {
     const next = JSON.parse(Studio.files()) as Project;
-    if (JSON.stringify(next) !== JSON.stringify(project())) project.set(next);
+    if (JSON.stringify(next) !== JSON.stringify(project())) {
+      project.set(next);
+      checkSoon();
+    }
   });
 }
 
-/** Makes a document or a scene and opens it. True when it worked. */
-export function add(kind: "doc" | "scene", name: string): boolean {
+/** Makes a document or a scene, and answers with its path. */
+export function make(kind: "doc" | "scene", name: string): string | undefined {
   const path = attempt(() => (kind === "doc" ? Studio.addDoc(name) : Studio.addScene(name)));
-  if (!path) return false;
-  refreshFiles();
-  if (kind === "doc") openDoc(path, false);
-  else openScene(path);
-  return true;
+  if (path) refreshFiles();
+  return path;
 }
 
+/** How wide and high a scene is. */
+const sizes = new Map<string, [number, number]>();
+export function sizeOf(path: string): [number, number] {
+  if (!sizes.has(path)) {
+    const size = attempt(() => (JSON.parse(readText(path).text) as { size?: [number, number] }).size);
+    if (!size) return [1280, 720];
+    sizes.set(path, size);
+  }
+  return sizes.get(path)!;
+}
+
+/** Something in the project that is wrong. */
+export type Problem = { path: string; line: number | null; says: string };
+export const problems = signal<Problem[]>([]);
+const CHECK_EVERY = 4000;
+/** Something was saved since the last check. */
+let stale = false;
+let checked = 0;
+export const checkSoon = () => void (stale = true);
+/** Called every second while the count can be seen. The engine looks beside us; asking is what starts it. */
+export function lookForProblems() {
+  if (!stale || !project() || Date.now() - checked < CHECK_EVERY) return;
+  const answer = attempt(() => JSON.parse(Studio.check()) as { busy: boolean; findings: Problem[] | null });
+  if (answer?.findings) problems.set(answer.findings);
+  if (answer?.busy) return;
+  stale = false;
+  checked = Date.now();
+}
+
+// ---- exporting ----
+
+export type Job = { busy: boolean; done: number; total: number; out: string | null; error: string | null };
+/** The export under way, or the last one until it is put away. */
+export const job = signal<Job | null>(null);
+let watch: ReturnType<typeof setInterval> | undefined;
+/** Starts an export. False when it could not start. */
+export function startExport(what: { path: string; out: string; from: number; to: number; width: number }): boolean {
+  saveScene();
+  return !!attempt(() => {
+    Studio.exportStart(JSON.stringify(what));
+    const look = () => {
+      const now = JSON.parse(Studio.exportState()) as Job;
+      if (!now.busy) clearInterval(watch);
+      // After a cancel there is no file and nothing went wrong.
+      job.set(now.busy ? { ...now, out: what.out } : now.out || now.error ? now : null);
+    };
+    clearInterval(watch);
+    watch = setInterval(() => attempt(look), 250);
+    look();
+    return true;
+  });
+}
+/** Asks the export to stop. It is gone when what it had made is removed. */
+export const cancelExport = () => void attempt(() => Studio.exportCancel());
+
+/** Where a file is on this computer, and its size. */
+export const infoOf = (path: string) => attempt(() => JSON.parse(Studio.info(path)) as { full: string; bytes: number });
+export const startupProject = () => Studio.startup();
+export const isGone = (path: string) => attempt(() => Studio.stamp(path)) === "";
+
 /** Shows what others (often agents) changed in the open files. */
-function look() {
+export function lookOutside() {
   if (!project()) return;
   refreshFiles();
   if (!playing()) {
     const changed = attempt(() => Studio.refresh());
     if (changed) show(changed);
   }
-  const d = doc();
-  if (!d || docConflict()) return;
-  const now = attempt(() => Studio.stamp(d.path));
-  if (!now || now === docStamp) return;
-  if (docSaved()) openDoc(d.path, d.formatted);
-  else docConflict.set(true);
-}
-
-export async function start() {
-  setInterval(look, 1000);
-  const given = Studio.startup();
-  const last = given ?? (await Storage.getItem("project").catch(() => null));
-  if (!last) return;
-  openProject(last);
-  // A project that has moved is no reason to greet people with an error.
-  if (!given && !project()) message.set(null);
+  for (const t of texts.values()) {
+    if (t.conflict()) continue;
+    const now = attempt(() => Studio.stamp(t.path));
+    if (!now || now === t.stamp) continue;
+    if (t.saved()) reloadText(t);
+    else t.conflict.set(true);
+  }
 }

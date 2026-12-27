@@ -1,6 +1,6 @@
 # Plan: Strobe, an IDE for directing AI to make animations and games
 
-Status: the first version works. You can write documents, draw shapes, set start and end frames, tween, play and save. The Ultimate Showdown is imported and plays with its music. Next is the one-file web export.
+Status: the first version works. You can write documents, draw shapes, set start and end frames, tween, play and save. The Ultimate Showdown is imported and plays with its music. Next is the new window.
 
 ## The idea
 - You are the director. Docs, boards, timing, sound sketches, rules and data are **direction**; the agent turns them into the **result**.
@@ -16,17 +16,56 @@ Status: the first version works. You can write documents, draw shapes, set start
 5. **Animate:** the agent moves the approved parts, watches its own result and fixes mistakes.
 6. **Review and share:** comment, compare versions, export.
 
+## The window
+- Mockup: `docs/design/ui-mockup.html`.
+- One row of tabs on top, one panel on the right, a thin row of agents at the bottom. The left side is empty unless a drawing is open, when it holds the tools. The menu is hidden behind a button.
+- **The open file picks the view.** Text opens a page, an SVG or scene opens the vector tools, a PNG opens the pixel tools. The View menu can override this.
+- **Right panel, like Flash:** Properties on top, with numbers you drag to change. Files and Library share the space below. The Library has a preview, kinds and use counts. Layers live in the timeline.
+- An agent opens as a normal tab, which can sit beside any file.
+- Shortcuts never use function keys.
+
+## Boards
+- One kind of file for storyboards, game screens, character sheets and loose sketches. Drawing works anywhere on it, with no need to open a frame first.
+- The agent guesses what each frame is and writes it as a visible label. The user can correct it.
+- Arrows show what leads where. Shots have a length and can be played as a rough film.
+
+## Grids and maps
+- Square, isometric and free grids with snapping and Affinity-style planes, part of the vector tools.
+- A tile map editor, square or isometric, comes before the first Flash game, because that game is isometric and tile-based.
+- Map making for players inside finished games is not planned.
+- Details: `docs/design/maps.md`.
+
+## Library
+- Any clip can have settings that each instance fills in, such as a button's label. Buttons are clips and hold code. Details: `docs/design/library.md`.
+- Movie clips with their own timeline, graphics, buttons, bitmaps, sounds, music and fonts.
+- Each drawing is marked Reference (only shows what is meant), Rough (an agent redraws it) or Final (agents leave it alone).
+- Fonts are files in the project. Text uses named styles, and exports include only the characters needed.
+
+## How AI results are handled
+- Agents start only when asked, never because a board changed.
+- They make rough timing first, then final art after approval. One shot is finished before the rest begin.
+- Results are **takes**, kept in a hidden `.strobe/takes` folder and compared beside the sketch. Nothing in the project changes until a take is kept.
+- A kept take goes to its normal place in `scenes` or `library` and is edited like anything else. There is no separate generated folder.
+- Each result remembers the shot, note and references it came from. If the shot changes later, the scene is marked out of date.
+- Hand edits are recorded. A redo makes a new take that keeps them, unless the user says otherwise.
+
+## Guides for agents
+- Every new project gets an `AGENTS.md` with the folder rules, and skills in `.agents/skills`, with matching files so Claude Code finds them too.
+- Skills cover: folder layout, boards to scenes, drawing in the project's style, clips, sound and music, levels, and checking its own work.
+- A `strobe check` command finds misplaced files and broken links, so the layout does not depend on the agent remembering it.
+
 ## References
+- A video can be a guide layer under the drawing, in step with the timeline. The agent takes poses and timing from it. It is never exported.
 - Drop in images, sounds, music, video or links, with a note on what to take from each: "this palette", "this walk", "this mood".
 - Attach a reference to the whole project, a character, a scene or one asset. Agents get only the ones that apply.
 - References guide generation and are never exported with the game. Each generated asset remembers its references and prompt, so it can be redone.
 
 ## Editors
-- **Text:** a Markdown editor with formatted and source views, Obsidian vault support, links, callouts, folder pages, search, live tables, version history. Also opens TypeScript, JSON and CSV.
+- **Text:** one Markdown editor that formats as you type, with no Read and Write switch, Obsidian vault support, links, callouts, folder pages, search, live tables, version history. Also opens TypeScript, JSON and CSV.
 - **Vector and pixel art:** pen, brush, fill, shapes, layers; fixed palettes and whole-pixel movement for pixel art. Raster painting follows.
 - **Animation:** draw the start and end frames, then choose how the middle is made: tweened by the app, or drawn by AI as new frames. Also onion skin, holds and frame by frame.
 - **Music and MIDI:** mood blocks along the timeline; piano roll with tracks, instruments, tempo and note strength; humming to notes; import and export.
-- **Sound effects:** describe or imitate, pick a take, attach it to an event.
+- **Sound effects:** play, loop, trim, fade, volume and pitch, without changing the original file. Describe or imitate a sound, pick a take, attach it to an event.
 - **Dialogue and lip sync:** voice recording to mouth shapes, which you can correct.
 - **Levels:** Tiled-style map editor. AI can generate a level from a description, or fill in a selected area.
 - **Mechanics:** When / If / Then rule cards, written by you or AI, with live sliders and a test room.
@@ -48,7 +87,7 @@ Status: the first version works. You can write documents, draw shapes, set start
 
 ## Agents
 - One set of commands behind both a **CLI** and an **MCP server**.
-- **Agent tabs in the footer:** each shows its task and state, and opens to a chat.
+- **Agents in the footer:** each shows its task and state, and opens as a normal tab.
 - In-app agents connect through the Agent Client Protocol where they support it.
 - Each agent's changes arrive as one reviewable, undoable step. Two agents cannot silently overwrite the same item.
 - Swappable slots for agent, image, cut-out, video, music and sound models, local or hosted.
@@ -71,12 +110,16 @@ Status: the first version works. You can write documents, draw shapes, set start
 0. **Tests:** paper test and nsh test, done.
 1. **First version:** open a project folder, edit Markdown, draw vector shapes, set start and end frames, tween, play, save. Done.
 2. **Ultimate Showdown:** import the SWF as an editable project, with its music, then improve it. It tests gradients, morphs, sound, long timelines and speed. It stays in its own folder, outside the public repo. Imported, cleaned up and rendered.
-3. **One-file web export,** proven with that animation, then a native player.
-4. **Old .fla import,** then pixel art and drawn frames.
-5. **Agents:** CLI and MCP, footer tabs, references, artboards, approval.
-6. **Directed animation:** MIDI, sound, lip sync, video, review.
-7. **Interactive animation:** buttons, choices, touch, screen-size layouts.
-8. **Games:** levels, rule cards, data, saves, automatic player, one old Flash game recreated.
+3. **New window:** file tree, tabs, splits, Markdown editor, hidden menu, new shortcuts. Next.
+4. **Library, movie clips and vector tools,** with the Flash-style right panel. Right after it, the commands and MCP server that let outside agents use Strobe.
+5. **Text, fonts and boards.** Text is typed directly on the stage.
+6. **Sound view, then tables.**
+7. **Publish:** one-file web export, proven with the Showdown, then a native player.
+8. **Game logic, tile maps,** then one old isometric Flash game as a test. Only a base is brought over: art, clips, sounds, main rules and a few levels. An agent then remasters and remixes it.
+9. **Pixel tools.**
+10. **Agents inside Strobe:** agent tabs, project skills, takes, references, video guides. Then the AI remake of the Showdown.
+11. **Directed animation:** MIDI editor, lip sync, AI video.
+12. **Larger games:** levels, rule cards, saves, automatic player.
 
 ## Main risks
 - This is a very large app. Each step must be usable alone before the next begins.

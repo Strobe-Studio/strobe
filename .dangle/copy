@@ -1,0 +1,5 @@
+# Paths copied from the main checkout into every new worktree (before the setup hook).
+# Copies are copy-on-write where the disk allows. Without these every plan builds everything again.
+target
+ext/strobe-native/target
+.nsh

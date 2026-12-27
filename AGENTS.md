@@ -1,0 +1,58 @@
+# Strobe
+
+A free desktop editor for directing AI agents to make 2D animations and games, in the spirit of Flash 8. Read this first, whichever agent you are. People read `README.md`; the direction is in `docs/plan.md`.
+
+## Rules
+
+- **Three languages, three jobs.** Rust is the engine. TSX (nsh) describes the window and nothing else. A game's own logic is TypeScript.
+- A project is a plain folder that people and agents can edit from outside. Never put anything in it that only Strobe can read, and never lose an outside edit: check the file's stamp before writing.
+- 2D only. Vector shapes and tweens are the default look; pixel art is a choice.
+- The window never uses function keys as shortcuts. The list is in `docs/design/window.md`.
+- Words on screen are short and plain. Errors say what happened and what to do.
+- No cost, rights or safety features; those are the user's business.
+- The editor is AGPL-3.0. `strobe-player`, `strobe-gpu` and `strobe-sound` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.
+- Write your own code. Do not copy from other editors.
+- Do not commit, push or change branches unless you were asked to.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `crates/strobe-player` | The scene format, tweens and drawing. Everything a finished game needs. |
+| `crates/strobe-gpu` | Draws a scene with the graphics card. |
+| `crates/strobe-sound` | Plays sound. No system packages needed. |
+| `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
+| `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
+| `crates/strobe-cli` | The `strobe` command. |
+| `ext/strobe-native` | Joins the engine to the window. Keep it thin. |
+| `App.tsx`, `src/` | The window. `src/studio.ts` holds what is open. |
+| `examples/first-bounce` | The example project, also used by the tests. |
+| `docs/design/` | `window.md` is the contract for the window; `ui-mockup.html` is the picture of it. |
+| `docs/superpowers/plans/` | Small plans, one goal each, ready for an agent. |
+
+## Commands
+
+```sh
+export PATH=$HOME/.local/bin:$PATH       # where nsh is
+scripts/test.sh                          # the gate: engine tests, then the real window, silent
+cargo test -q                            # engine only, fast
+nsh check                                # types of the window
+nsh run --target linux App.tsx           # the app itself
+```
+
+**Do not open windows on the user's screen.** Put `scripts/hidden.sh` before anything that opens one, such as `scripts/hidden.sh nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`), and screenshots work as usual. `scripts/test.sh` does this by itself. `STROBE_SHOW=1` shows the windows.
+
+The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.
+
+Work is done when `scripts/test.sh` passes and you have looked at a screenshot of what you changed. Say plainly what you did not test.
+
+## Skills
+
+Read the file before you start that kind of work.
+
+| When | Read |
+|---|---|
+| Changing anything in the window | `.agents/skills/nsh-window/SKILL.md` |
+| Changing the scene format or an editing command | `.agents/skills/scene-format/SKILL.md` |
+| Checking your work, taking screenshots | `.agents/skills/verify/SKILL.md` |
+| Writing a plan for another agent | `.agents/skills/write-plan/SKILL.md` |

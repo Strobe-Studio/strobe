@@ -2,7 +2,12 @@
 mod flash;
 mod render;
 
-const HELP: &str = "strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
+use std::path::Path;
+use strobe_core::Project;
+
+const HELP: &str = "strobe new <folder>                                    make a project, with guides for agents
+strobe check [folder]                                  find broken scenes, missing files, dead links and misplaced files
+strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe render <scene.json> <out.mp4> [--from N] [--to N] [--width N]
 strobe render <scene.json> <out.png> --from N          one frame";
 
@@ -19,7 +24,23 @@ fn run(args: Vec<String>) -> Result<(), String> {
     }
     match plain.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["import-swf", file, folder] => flash::import(file, folder, from, to),
-        ["render", scene, out] => render::render(scene, out, from.unwrap_or(1), to.unwrap_or(u32::MAX), width),
+        ["render", scene, out] => render::render(scene, out, from.unwrap_or(1), to, width),
+        ["new", folder] => {
+            std::fs::create_dir_all(folder).map_err(|e| format!("{folder} could not be made: {e}"))?;
+            let p = Project::create(folder)?;
+            println!("{} is ready. Start with docs/game-design.md; agents start with AGENTS.md.", p.root().display());
+            Ok(())
+        }
+        ["check"] => check("."),
+        ["check", folder] => check(folder),
         _ => Err(HELP.into()),
     }
+}
+
+/// Prints a line for each thing that is wrong. The exit code is 1 when there are any.
+fn check(folder: &str) -> Result<(), String> {
+    let found = strobe_core::check(&Project::around(Path::new(folder))?);
+    for f in &found { println!("{f}"); }
+    if !found.is_empty() { std::process::exit(1) }
+    Ok(())
 }

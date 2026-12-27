@@ -1,0 +1,54 @@
+# How to work in this project
+
+This is a [Strobe](https://github.com/Strobe-Studio/strobe) project: a 2D animation or game, kept as plain files. The person directs, and you turn their direction into the result. Read this first, whichever agent you are.
+
+Before you make anything, read `docs/game-design.md` for what it is and `docs/art-style.md` for how it looks.
+
+## Folders
+
+| Folder | What belongs there |
+|---|---|
+| `docs/` | Documents (`.md`): the design, the art style, a page for each character and mechanic. Pictures shown in them. |
+| `boards/` | Storyboards and sketches of screens: pictures, with notes in `.md`. |
+| `scenes/` | Scenes, as `name.scene.json`. Nothing else. |
+| `library/` | Drawings that scenes use (`.svg`) and other pictures for the game. |
+| `audio/` | Sound effects, voices and recorded music: `.wav`, `.mp3`, `.ogg`, `.flac`. |
+| `music/` | MIDI files (`.mid`), and recordings made from them. |
+| `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
+| `fonts/` | Font files, with their licences. |
+| `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
+| `levels/` | Levels, as text or tables. |
+| `logic/` | Game code: TypeScript. |
+
+- Make a folder when its first file needs it. Do not add other folders at the top.
+- `art/` exists only in projects imported from Flash, and holds their drawings.
+- Only `strobe.json`, `README.md`, these guides and finished films belong in the top folder. Trial pictures and videos go outside the project.
+- Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Never two names that differ only in capital letters.
+- When you move or rename a file, change every scene and `[[link]]` that names it.
+
+## Rules
+
+- **Drawings marked Final are left alone.** A document marks a drawing Reference (shows what is meant), Rough (redraw it) or Final. Do not redraw, recolour, rename or replace a Final one. When it stands in the way, say so and stop there.
+- The person may have the project open in Strobe while you work, and it saves by itself. Read a file again just before you change it, and change only what you were asked to.
+- Do what the documents say. Where they say nothing, choose the simplest thing and tell the person what you chose.
+
+## Check your work
+
+```sh
+strobe check                                                   # in the project's folder
+strobe render scenes/scene-1.scene.json /tmp/look.png --from 12   # one frame, to look at
+```
+
+`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check.
+
+## Skills
+
+Read the file before you start that kind of work.
+
+| When | Read |
+|---|---|
+| Adding, moving or naming files | `.agents/skills/project-layout/SKILL.md` |
+| Making or changing a scene: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
+| Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
+| Writing or changing a document | `.agents/skills/documents/SKILL.md` |
+| Before you say that something is done | `.agents/skills/check-your-work/SKILL.md` |

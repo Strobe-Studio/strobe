@@ -1,6 +1,7 @@
 //! The part of Strobe that ships inside finished work: the scene format, the
 //! in-betweens and the drawing. It knows nothing about editing.
 pub mod art;
+pub mod clock;
 pub mod format;
 pub mod paint;
 pub mod tween;

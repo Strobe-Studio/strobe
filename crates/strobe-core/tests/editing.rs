@@ -2,7 +2,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use strobe_core::{Command, Editor, Project, fit};
+use strobe_core::{Command, Editor, Project, Scenes, check, fit};
 use strobe_player::{Kind, Painter, Scene};
 
 struct Dir(PathBuf);
@@ -149,10 +149,167 @@ fn files_stay_inside_the_project() {
         assert!(p.read("link/secret.md").unwrap_err().contains("outside"));
         assert!(p.write("link/new/file.md", "x", None).unwrap_err().contains("outside"));
     }
-    assert_eq!(p.files().iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["docs/game-design.md", SCENE, "strobe.json"]);
+    assert_eq!(p.files().iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["AGENTS.md", "CLAUDE.md", "docs/art-style.md", "docs/game-design.md", SCENE, "strobe.json"]);
     // Opening it as a project again keeps what is there.
     p.write("docs/game-design.md", "mine", None).unwrap();
     d.project();
     assert_eq!(p.read("docs/game-design.md").unwrap().0, "mine");
     assert!(p.add("docs/game-design.md", "").unwrap_err().contains("already exists"));
+}
+
+#[test]
+fn every_file_is_listed_with_its_kind() {
+    let d = Dir::new();
+    let p = Project::open(d.0.to_str().unwrap()).unwrap();
+    let files = [("LICENSE", "text"), ("a.PNG", "image"), ("a.csv", "table"), ("a.glb", "model"), ("a.json", "text"), ("a.mid", "music"), ("a.mp3", "sound"), ("a.mp4", "video"), ("a.srt", "text"), ("a.svg", "image"), ("a.toml", "text"), ("a.ts", "code"), ("a.ttf", "font"), ("a.yml", "text"), ("deep/1/2/3/4/5/6/7/8/9/a.md", "doc"), ("noend", "other"), ("scenes/a.scene.json", "scene")];
+    for path in files.map(|f| f.0).into_iter().chain([".hidden", ".gitignore", ".git/a.md", "target/a.md", "deep/node_modules/a.js", "deep/.x/a.md"]) {
+        fs::create_dir_all(d.0.join(path).parent().unwrap()).unwrap();
+        fs::write(d.0.join(path), "x").unwrap();
+    }
+    assert_eq!(p.files().iter().map(|f| (f.path.as_str(), f.kind)).collect::<Vec<_>>(), files);
+    let (full, bytes) = p.info("a.mp3").unwrap();
+    assert_eq!((full, bytes), (p.root().join("a.mp3"), 1));
+    for path in ["../x", "/etc/hostname", "gone.md", "deep"] { assert!(p.info(path).is_err(), "{path}"); }
+}
+
+#[test]
+fn text_is_edited_and_other_files_are_refused() {
+    let d = Dir::new();
+    let p = d.project();
+    let stamp = p.write("logic/a.ts", "let a = 1\r\n// é", None).unwrap();
+    assert_eq!(p.read("logic/a.ts").unwrap(), ("let a = 1\r\n// é".into(), stamp.clone()));
+    p.write("logic/a.ts", "let a = 2", Some(&stamp)).unwrap();
+    for bytes in [&b"\x89PNG\r\n\x1a\n\0"[..], b"RIFF\0\0\0\0"] {
+        fs::write(d.0.join("a.png"), bytes).unwrap();
+        assert!(p.read("a.png").unwrap_err().contains("not a text file"));
+        assert!(p.write("a.png", "x", Some(&p.stamp("a.png").unwrap())).unwrap_err().contains("not a text file"));
+        assert_eq!(fs::read(d.0.join("a.png")).unwrap(), bytes);
+    }
+    // Text in an older encoding is not damaged either.
+    fs::write(d.0.join("a.srt"), b"caf\xe9").unwrap();
+    assert!(p.read("a.srt").unwrap_err().contains("UTF-8") && p.write("a.srt", "x", None).is_err());
+}
+
+#[test]
+fn a_new_project_has_guides_and_keeps_what_is_there() {
+    let d = Dir::new();
+    fs::create_dir_all(d.0.join(".agents/skills/drawing")).unwrap();
+    fs::write(d.0.join("AGENTS.md"), "mine").unwrap();
+    fs::write(d.0.join(".agents/skills/drawing/SKILL.md"), "mine too").unwrap();
+    let p = d.project();
+    assert_eq!(p.read("AGENTS.md").unwrap().0, "mine");
+    assert_eq!(p.read(".agents/skills/drawing/SKILL.md").unwrap().0, "mine too");
+    assert_eq!(p.read("CLAUDE.md").unwrap().0.trim(), "@AGENTS.md");
+    assert!(p.read(".agents/skills/scenes/SKILL.md").unwrap().0.contains("name: scenes"));
+    assert!(p.read("docs/game-design.md").unwrap().0.starts_with(&format!("# {}\n", p.name())));
+    assert_eq!(check(&p), []);
+}
+
+#[test]
+fn a_drawing_is_held_longer_or_shorter() {
+    let d = Dir::new();
+    let mut e = d.editor();
+    let keys = |e: &Editor| (e.scene.layers[0].keys.iter().map(|k| k.at).collect::<Vec<_>>(), e.scene.length);
+    run(&mut e, r##"{"do":"add_shape","shape":{"id":"a","kind":"rect","x":0,"y":0,"w":9,"h":9,"fill":"#ff0000"}}"##);
+    for f in [10, 47] { run(&mut e, &format!(r#"{{"do":"set_frame","frame":{f}}}"#)); run(&mut e, r#"{"do":"add_key"}"#); }
+    run(&mut e, r#"{"do":"add_layer"}"#);
+    run(&mut e, r#"{"do":"set_frame","frame":20}"#);
+    run(&mut e, r#"{"do":"add_key"}"#);
+    run(&mut e, r#"{"do":"set_layer","layer":"layer-1"}"#);
+    run(&mut e, r#"{"do":"set_frame","frame":5}"#);
+    run(&mut e, r#"{"do":"add_frames"}"#);
+    assert_eq!(keys(&e), (vec![1, 11, 48], 48));
+    run(&mut e, r#"{"do":"add_frames","count":3}"#);
+    assert_eq!(keys(&e), (vec![1, 14, 51], 51));
+    assert_eq!(e.scene.layers[1].keys[1].at, 20);
+    run(&mut e, r#"{"do":"undo"}"#);
+    assert_eq!(keys(&e), (vec![1, 11, 48], 48));
+    // As short as one frame, and the playhead stays on it.
+    run(&mut e, r#"{"do":"remove_frames","count":99}"#);
+    assert_eq!((keys(&e), e.frame()), ((vec![1, 2, 39], 48), 1));
+    assert!(fails(&mut e, r#"{"do":"remove_frames"}"#).contains("one frame already"));
+    run(&mut e, r#"{"do":"undo"}"#);
+    assert_eq!(keys(&e), (vec![1, 11, 48], 48));
+    // The last drawing lasts as long as the scene does, which never cuts off a drawing.
+    run(&mut e, r#"{"do":"set_frame","frame":48}"#);
+    run(&mut e, r#"{"do":"add_frames","count":2}"#);
+    assert_eq!(keys(&e), (vec![1, 11, 48], 50));
+    run(&mut e, r#"{"do":"remove_frames","count":9}"#);
+    assert_eq!(keys(&e), (vec![1, 11, 48], 48));
+    assert!(fails(&mut e, r#"{"do":"add_frames","count":4000000000}"#).contains("length"));
+    run(&mut e, r#"{"do":"layer_flags","layer":"layer-1","locked":true}"#);
+    assert!(fails(&mut e, r#"{"do":"add_frames"}"#).contains("locked"));
+}
+
+#[test]
+fn several_scenes_stay_open() {
+    let d = Dir::new();
+    let p = d.project();
+    const TWO: &str = "scenes/two.scene.json";
+    p.add(TWO, &Scene::new("Two").to_text()).unwrap();
+    let mut s = Scenes::new(p.clone());
+    s.open(SCENE).unwrap();
+    run(s.current_mut().unwrap(), r#"{"do":"set_length","length":60}"#);
+    s.open(TWO).unwrap();
+    assert_eq!(s.current().unwrap().scene.name, "Two");
+    // Unsaved work stays in memory, and cannot be closed by mistake.
+    assert!(s.close(SCENE).unwrap_err().contains("not saved"));
+    s.open(SCENE).unwrap();
+    let e = s.current_mut().unwrap();
+    assert_eq!(e.scene.length, 60);
+    run(e, r#"{"do":"undo"}"#);
+    assert_eq!(e.scene.length, 48);
+    run(e, r#"{"do":"redo"}"#);
+    // Someone else writes both files while they are open: the saved one is read again, the other asks.
+    let agent = |path: &str| { let mut s = Scene::new("From an agent"); s.length = 99; p.write(path, &s.to_text(), None).unwrap(); };
+    agent(SCENE);
+    agent(TWO);
+    s.open(TWO).unwrap();
+    assert_eq!(s.current().unwrap().scene.length, 99);
+    s.open(SCENE).unwrap();
+    assert_eq!((s.current().unwrap().scene.length, s.current().unwrap().state()["conflict"].clone()), (60, true.into()));
+    // A broken file says so, and the scene stays.
+    p.write(TWO, "{ oops", None).unwrap();
+    assert!(s.open(TWO).unwrap().unwrap().contains("could not be read"));
+    assert_eq!(s.current().unwrap().scene.length, 99);
+    s.close(TWO).unwrap();
+    assert!(s.current().is_none());
+    assert!(s.open("scenes/gone.scene.json").is_err() && s.current().is_none());
+}
+
+#[test]
+fn art_changed_by_others_is_read_again() {
+    let d = Dir::new();
+    let p = d.project();
+    let svg = |w: u32| format!(r##"<svg viewBox="0 0 {w} 10"><path d="M0 0L9 9"/></svg>"##);
+    p.write("library/a.svg", &svg(10), None).unwrap();
+    let mut s = Scenes::new(p.clone());
+    s.open(SCENE).unwrap();
+    run(s.current_mut().unwrap(), r#"{"do":"add_shape","shape":{"id":"a","kind":"art","src":"library/a.svg","x":0,"y":0,"w":10,"h":10}}"#);
+    run(s.current_mut().unwrap(), r#"{"do":"save"}"#);
+    s.open(SCENE).unwrap();
+    assert_eq!(s.current().unwrap().art["library/a.svg"].size, [10.0, 10.0]);
+    p.write("library/a.svg", &svg(2000), None).unwrap();
+    s.open(SCENE).unwrap();
+    assert_eq!(s.current().unwrap().art["library/a.svg"].size, [2000.0, 10.0]);
+}
+
+#[test]
+fn check_finds_what_is_wrong() {
+    let d = Dir::new();
+    let p = d.project();
+    let put = |path: &str, text: &str| { p.write(path, text, None).unwrap(); };
+    put("scenes/broken.scene.json", "{ oops");
+    put("scenes/a.scene.json", r#"{"strobe":1,"name":"A","size":[9,9],"fps":24,"length":1,"background":"\#fff","audio":[{"src":"audio/gone.wav","at":1},{"src":"audio/hit.wav","at":1}],"layers":[{"id":"l","name":"L","keys":[{"at":1,"shapes":[{"id":"a","kind":"art","src":"library/bad.svg","x":0,"y":0,"w":1,"h":1},{"id":"b","kind":"art","src":"../out.svg","x":0,"y":0,"w":1,"h":1}]}]}]}"#.replace("\\#", "#").as_str());
+    put("audio/Hit.wav", "x");
+    put("library/bad.svg", "<svg/>");
+    put("docs/a.md", "[[game-design]] [[A.md#top|this]]\n\n[[nobody]]");
+    put("hero.svg", "x");
+    put("Data/b.txt", "x");
+    put("data/a.csv", "x");
+    let found: Vec<String> = check(&p).iter().map(|f| f.to_string()).collect();
+    let want = ["data: differs from Data only in capital letters", "docs/a.md:3: [[nobody]] leads nowhere", "hero.svg: pictures belong in library/", "library/bad.svg: The drawing has no viewBox.",
+        "scenes/a.scene.json: uses ../out.svg, which is outside the project", "scenes/a.scene.json: uses audio/gone.wav, which does not exist", "scenes/a.scene.json: uses audio/hit.wav, but the file is called audio/Hit.wav"];
+    assert_eq!(&found[..7], &want, "{found:#?}");
+    assert!(found.len() == 8 && found[7].starts_with("scenes/broken.scene.json: The scene file could not be read"), "{found:#?}");
 }

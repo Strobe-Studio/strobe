@@ -1,0 +1,238 @@
+//! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
+use crate::project::{Entry, Project};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use strobe_player::{Art, Scene};
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Finding { pub path: String,
+    /// The line in a document, from 1.
+    pub line: Option<u32>,
+    pub says: String }
+
+impl std::fmt::Display for Finding {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self.line { Some(n) => write!(f, "{}:{n}: {}", self.path, self.says), None => write!(f, "{}: {}", self.path, self.says) }
+    }
+}
+
+/// Everything that is wrong, by path.
+pub fn check(project: &Project) -> Vec<Finding> {
+    let files = project.list(usize::MAX);
+    let mut out = vec![];
+    let mut say = |path: &str, line: Option<u32>, says: String| out.push(Finding { path: path.into(), line, says });
+    let there: HashSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let small: HashMap<String, &str> = files.iter().map(|f| (f.path.to_lowercase(), f.path.as_str())).collect();
+    // What is wrong with a file that a scene names, if anything.
+    let missing = |name: &str| -> Option<String> {
+        if there.contains(name) { return None }
+        if let Some(f) = small.get(&name.to_lowercase()) { return Some(format!("uses {name}, but the file is called {f}")) }
+        match project.info(name) { Ok(_) => None, Err(e) if e.contains("outside") => Some(format!("uses {name}, which is outside the project")), Err(_) => Some(format!("uses {name}, which does not exist")) }
+    };
+    let mut art = BTreeSet::new();
+    for f in files.iter().filter(|f| f.kind == "scene") {
+        let scene = match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => s, Err(e) => { say(&f.path, None, e); continue } };
+        let drawings: BTreeSet<&str> = scene.art().collect();
+        for name in drawings.iter().copied().chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
+            if let Some(e) = missing(name) { say(&f.path, None, e); } else if drawings.contains(name) { art.insert(name.to_owned()); }
+        }
+    }
+    for name in art { if let Err(e) = project.read(&name).and_then(|(text, _)| Art::parse(&text)) { say(&name, None, e); } }
+    for f in files.iter().filter(|f| f.kind == "doc") {
+        let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
+        for (line, name) in links(&text) { if !leads(&files, &name) { say(&f.path, Some(line), format!("[[{name}]] leads nowhere")); } }
+    }
+    for f in &files { if let Some(e) = misplaced(f) { say(&f.path, None, e); } }
+    // Folders count too: on Windows and Mac, Docs and docs are one.
+    let mut names: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+    for f in &files {
+        for end in f.path.match_indices('/').map(|(i, _)| i).chain([f.path.len()]) { names.entry(f.path[..end].to_lowercase()).or_default().insert(&f.path[..end]); }
+    }
+    for same in names.values().filter(|s| s.len() > 1) {
+        // Names inside two such folders differ in the folder only, which is said once.
+        let ends: BTreeSet<&str> = same.iter().map(|p| p.rsplit('/').next().unwrap_or(p)).collect();
+        if ends.len() < 2 { continue }
+        let mut same = same.iter();
+        let first = same.next().unwrap_or(&"");
+        for other in same { say(other, None, format!("differs from {first} only in capital letters")); }
+    }
+    out.sort();
+    out
+}
+
+/// Checks a project in the background, over and over, for whoever asks.
+pub struct Checker { project: Project, last: Arc<Mutex<Last>>, work: Option<JoinHandle<()>>, pause: Duration }
+#[derive(Default)]
+struct Last { found: Option<Vec<Finding>>,
+    /// The files as they were, to see whether anything changed since.
+    files: u64,
+    took: Duration, ended: Option<Instant> }
+
+impl Checker {
+    pub fn new(project: Project) -> Self { Checker { project, last: Default::default(), work: None, pause: Duration::from_secs(2) } }
+
+    /// What was found last, None before the first check is done, and whether a newer check is running.
+    /// Never waits. Starts a check when the last one is a while ago, longer for a project that takes long.
+    pub fn ask(&mut self) -> (Option<Vec<Finding>>, bool) {
+        let mut busy = self.work.as_ref().is_some_and(|w| !w.is_finished());
+        let last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if !busy && last.ended.is_none_or(|t| t.elapsed() >= self.pause.max(last.took * 10)) {
+            let (project, last) = (self.project.clone(), self.last.clone());
+            self.work = std::thread::Builder::new().name("strobe-check".into()).spawn(move || {
+                let start = Instant::now();
+                let files = trace(&project);
+                let known = { let l = last.lock().unwrap_or_else(|e| e.into_inner()); l.found.is_some() && l.files == files };
+                let found = (!known).then(|| check(&project));
+                let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
+                if found.is_some() { l.found = found; }
+                (l.files, l.took, l.ended) = (files, start.elapsed(), Some(Instant::now()));
+            }).ok();
+            busy = self.work.is_some();
+        }
+        (last.found.clone(), busy)
+    }
+}
+
+/// A number that changes when a file is added, removed or written.
+fn trace(project: &Project) -> u64 {
+    let mut h = DefaultHasher::new();
+    for f in project.list(usize::MAX) { f.path.hash(&mut h); project.stamp(&f.path).unwrap_or_default().hash(&mut h); }
+    h.finish()
+}
+
+/// The [[links]] in a document with their lines, without a "|label" or "#heading". Code is left alone.
+fn links(text: &str) -> Vec<(u32, String)> {
+    let mut out = vec![];
+    let mut fence: Option<(char, usize)> = None;
+    for (n, line) in text.lines().enumerate() {
+        let start = line.trim_start_matches([' ', '\t', '>']);
+        let mark = start.chars().next().filter(|c| matches!(c, '`' | '~'));
+        let long = mark.map_or(0, |m| start.chars().take_while(|c| *c == m).count());
+        match (fence, mark) {
+            (Some((m, l)), _) => { if mark == Some(m) && long >= l && start[long..].trim().is_empty() { fence = None; } continue }
+            // Three marks with another one further on are code within the line.
+            (None, Some(m)) if long >= 3 && !(m == '`' && start[long..].contains('`')) => { fence = Some((m, long)); continue }
+            _ => {}
+        }
+        let line = without_code(line);
+        let mut rest = line.as_str();
+        while let Some(i) = rest.find("[[") {
+            rest = &rest[i + 2..];
+            let Some(end) = rest.find("]]") else { break };
+            // A [[ inside is where the link really starts.
+            if rest[..end].contains('[') { continue }
+            let name = rest[..end].split(['|', '#']).next().unwrap_or("").trim();
+            // [[#heading]] stays on the page.
+            if !name.is_empty() { out.push((n as u32 + 1, name.to_owned())); }
+            rest = &rest[end + 2..];
+        }
+    }
+    out
+}
+
+/// A line without what stands between backticks.
+fn without_code(line: &str) -> String {
+    let (mut out, mut rest) = (String::new(), line);
+    while let Some(i) = rest.find('`') {
+        let long = rest[i..].bytes().take_while(|b| *b == b'`').count();
+        let after = &rest[i + long..];
+        // It ends at the next run of as many backticks.
+        let (mut at, mut end) = (0, None);
+        while let Some(j) = after[at..].find('`') {
+            let run = after[at + j..].bytes().take_while(|b| *b == b'`').count();
+            if run == long { end = Some(at + j + run); break }
+            at += j + run;
+        }
+        out += &rest[..i];
+        // A space, so what stood on both sides does not become a link.
+        match end { Some(e) => { out.push(' '); rest = &after[e..]; } None => rest = after }
+    }
+    out + rest
+}
+
+/// Whether a link finds a file, the way the window looks for it: a document's name, with or without
+/// its folder and ".md". Other files need their whole name.
+fn leads(files: &[Entry], name: &str) -> bool {
+    let want = name.to_lowercase();
+    let page = want.strip_suffix(".md").unwrap_or(&want);
+    let is = |path: &str, want: &str| path.strip_suffix(want).is_some_and(|before| before.is_empty() || before.ends_with('/'));
+    files.iter().any(|f| { let p = f.path.to_lowercase(); if f.kind == "doc" { is(&p[..p.len() - 3], page) } else { is(&p, &want) } })
+}
+
+/// Says where a file belongs, when it is not there. The same rules as in the template's AGENTS.md.
+/// references/ may hold anything, and what we do not know is left alone.
+fn misplaced(f: &Entry) -> Option<String> {
+    let (folder, name) = match f.path.split_once('/') { Some((a, _)) => (a, f.path.rsplit('/').next().unwrap_or("")), None => ("", f.path.as_str()) };
+    if folder == "references" { return None }
+    let stem = name.split('.').next().unwrap_or("");
+    let (what, home): (_, &[&str]) = match f.kind {
+        // README.md, AGENTS.md, LICENSE.md and such explain the folder they are in.
+        "doc" if stem.chars().all(|c| !c.is_lowercase()) => return None,
+        "doc" => ("documents belong", &["docs", "boards"]),
+        "scene" => ("scenes belong", &["scenes"]),
+        // A frame exported from a scene may lie beside an exported film.
+        "image" if folder.is_empty() && name.to_lowercase().ends_with(".png") => return None,
+        // art/ is what the Flash import makes.
+        "image" => ("pictures belong", &["library", "docs", "boards", "art"]),
+        "sound" => ("sounds belong", &["audio", "music"]),
+        "music" => ("MIDI files belong", &["music"]),
+        "font" => ("fonts belong", &["fonts"]),
+        // A finished film may lie in the project's own folder.
+        "video" if folder.is_empty() => return None,
+        "video" => ("videos belong", &["references"]),
+        "model" => ("3D files belong", &["references"]),
+        "table" => ("tables belong", &["data", "levels"]),
+        // Settings of tools, such as vite.config.ts.
+        "code" if folder.is_empty() && name.contains(".config.") => return None,
+        "code" => ("game code belongs", &["logic"]),
+        "text" if folder == "scenes" && name.to_lowercase().ends_with(".json") => return Some("scenes end in .scene.json, and other JSON belongs in data/".into()),
+        _ => return None,
+    };
+    if home.contains(&folder) { return None }
+    Some(format!("{what} in {}/", home[0]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_in_the_background_and_sees_changes() {
+        let dir = std::env::temp_dir().join(format!("strobe-checker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = Project::create(dir.to_str().unwrap()).unwrap();
+        let mut c = Checker::new(p.clone());
+        c.pause = Duration::ZERO;
+        assert_eq!(c.ask(), (None, true));
+        let mut until = |n: usize| (0..500).any(|_| { std::thread::sleep(Duration::from_millis(10)); c.ask().0.is_some_and(|f| f.len() == n) });
+        assert!(until(0));
+        p.write("docs/a.md", "[[nobody]]", None).unwrap();
+        assert!(until(1));
+        p.write("docs/a.md", "nobody", None).unwrap();
+        assert!(until(0));
+        // With a pause, asking again gives the same answer and starts nothing.
+        while c.ask().1 && !c.work.as_ref().unwrap().is_finished() { std::thread::sleep(Duration::from_millis(5)); }
+        c.pause = Duration::from_secs(60);
+        while c.work.as_ref().is_some_and(|w| !w.is_finished()) { std::thread::sleep(Duration::from_millis(5)); }
+        assert_eq!(c.ask(), (Some(vec![]), false));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn links_are_found_outside_code() {
+        let text = "See [[ball]] and [[docs/sun.md|the sun]].\n`[[no]]` ``a ` [[no]]`` ![[pic.png]] [[#top]] [[hill#top]]\n```md\n[[no]]\n```\n> [[quoted]] lone ` tick [[after]]\n[[ [1, 2] ]] [[open";
+        let want = [(1, "ball"), (1, "docs/sun.md"), (2, "pic.png"), (2, "hill"), (6, "quoted"), (6, "after")];
+        assert_eq!(links(text), want.map(|(n, l)| (n, l.to_owned())));
+    }
+
+    #[test]
+    fn everything_has_a_folder() {
+        let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) });
+        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd"] { assert_eq!(at(good), None, "{good}"); }
+        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
+    }
+}

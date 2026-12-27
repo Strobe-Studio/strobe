@@ -12,6 +12,5 @@ path = "src/main.rs"
 [dependencies]
 strobe-core = { path = "../strobe-core" }
 strobe-player = { path = "../strobe-player" }
-strobe-gpu = { path = "../strobe-gpu" }
+strobe-export = { path = "../strobe-export" }
 swf = "0.5"
-pollster = "0.4"

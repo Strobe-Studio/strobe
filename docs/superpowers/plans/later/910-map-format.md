@@ -1,0 +1,154 @@
+# The map file and the strobe-map crate
+
+<!-- dangle: depends=490,515 -->
+
+Carries out "Maps" and "Where the code lives" of `docs/design/maps.md`: the file, the tile set, and the sums between tiles and the screen. Nothing is drawn or edited yet.
+
+**Goal:** a new crate, `strobe-map`, that reads, checks and writes maps and tile sets, and says where a tile is on the screen and which tile a point is on, for square and isometric views.
+
+Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `.agents/skills/scene-format/SKILL.md` (its rules hold for this format too), `crates/strobe-player/src/format.rs` (how a file's text is written, one thing to a line).
+
+## Files
+
+| File | What |
+|---|---|
+| `crates/strobe-map/Cargo.toml`, `LICENSE` | Apache-2.0 (copy the licence of `strobe-player`). Depends on `serde` and `serde_json` only |
+| `crates/strobe-map/src/lib.rs` | |
+| `crates/strobe-map/src/format.rs` | `Map`, reading, checking, writing |
+| `crates/strobe-map/src/tiles.rs` | `TileSet`, `Tile` |
+| `crates/strobe-map/src/view.rs` | tiles to screen and back |
+| `crates/strobe-core/src/project.rs`, `check.rs` | the kinds `map` and `tiles`, findings |
+| `examples/first-bounce/levels/` | a small map and tile set |
+| `AGENTS.md` | one row in "Where things are", and the crate's name in the licence rule |
+| the template's `AGENTS.md` and a new skill `maps` | the format for agents |
+
+**Never let it depend on `strobe-core`**: it ships inside people's games. It must also build for `wasm32-unknown-unknown` (check with `cargo check -p strobe-map --target wasm32-unknown-unknown`; when the target is not installed, say so).
+
+## The map
+
+`levels/hill.map.json`:
+
+```json
+{
+"strobe": 1, "name": "Hill", "size": [8, 5],
+"view": {"kind":"iso","size":[64,32],"up":16},
+"tiles": "levels/meadow.tiles.csv",
+"heights": [
+  "00000000",
+  "00011100",
+  "00012100",
+  "00011100",
+  "00000000"],
+"layers": [
+{"id":"ground","name":"Ground","legend":{"g":"grass","w":"water","r":"road"},"rows":[
+  "ggggggww",
+  "ggggggww",
+  "rrrrgggw",
+  "gggrgggg",
+  "gggrgggg"]},
+{"id":"things","name":"Things","legend":{"t":"tree","H":"house"},"rows":[
+  "t      ",
+  "    t",
+  "",
+  "H"]}],
+"objects": [
+  {"id":"start","clip":"library/Hero.clip.json","at":[1,2]},
+  {"id":"coin-1","clip":"library/Coin.clip.json","at":[4.5,1.5],"set":{"worth":5}}
+]}
+```
+
+- `size` is columns and rows, at most 1024 by 1024. All layers together hold at most 4 million cells, and there are at most 32 layers.
+- `view`: `kind` `square` or `iso`; `size` is the width and height of one tile on the screen, in scene units; `up` is how far one height is up. The names are those of the drawing grid (plan 132), so a tile drawn on that grid fits the map. Changing it changes nothing else in the file.
+- `heights`: one character for each cell, `0` to `9` then `a` to `z` (35). Left out: all 0. One set for the whole map.
+- `rows`: one character is one cell, first row first. A space is empty. Rows and lines may be shorter than the map: the rest is empty. Longer is an error. Writing leaves trailing spaces and empty last rows out.
+- `legend`: any single character but a space, a quote or a backslash, to a tile's name. A character may be a letter of any script, so there is room for thousands. In memory a cell is a `u16`: 0 is empty, otherwise a place in the layer's list of tile names.
+- A tile that covers more than one cell stands in the file at its **first cell**: the smallest column and row. The other cells it covers are empty in that layer.
+- `hidden` and `locked` on a layer, left out when false.
+- `objects`: clips at a place. `at` is column and row and may have a fraction; `[1, 2]` is the **middle** of that tile. `set` is as on a clip instance. `high` (a number of steps) lifts it above the ground. `name` is what code calls it; left out, the `id` is.
+- `data`, on the map and on an object: a plain list of names to text, numbers or yes and no, for the game's own use.
+- Unknown fields are errors, as in scenes. `strobe` is the version, 1.
+
+## The tile set
+
+A table, so that it opens in the table view and in any spreadsheet. `levels/meadow.tiles.csv`:
+
+```
+tile,letter,show,covers,high,slope,walk,cost
+grass,g,library/tiles/Grass.clip.json,,,,yes,1
+water,w,library/tiles/Water.clip.json,,,,no,
+road,r,library/tiles/road.png,,,,yes,0.5
+ramp-north,n,library/tiles/ramp-n.png,,,north,yes,2
+tree,t,library/tiles/tree.png,,3,,no,
+house,H,library/tiles/house.png,3x2,4,,no,
+```
+
+| Column | Meaning |
+|---|---|
+| `tile` | its name; must be there, letters, digits and dashes |
+| `letter` | the character a new map uses for it |
+| `show` | a clip, a PNG or an SVG from the library |
+| `covers` | columns by rows; empty is `1x1`, at most 16x16 |
+| `high` | how many steps tall it is, for what is in front; empty is 0, flat |
+| `slope` | `north`, `east`, `south`, `west`: the side that is one step higher |
+| `dx`, `dy` | moves the picture, in scene units |
+
+Every other column belongs to the game. Values become yes or no (`yes`, `no`, `true`, `false`), numbers, or text; empty means not set. North is towards smaller rows, east towards larger columns.
+
+Write the CSV reader yourself (quotes, doubled quotes, line breaks in quotes; `,` or `;` or a tab, by what the first line has), unless the table plans (200 to 390) left one in an Apache-2.0 crate that has no other dependencies.
+
+## The crate's functions
+
+```rust
+impl Map {
+    pub fn parse(text: &str) -> Result<Map, String>;       // checks everything that this one file can tell
+    pub fn to_text(&self) -> String;                       // as above; the same map always gives the same text
+    pub fn get(&self, layer: usize, col: i32, row: i32) -> Option<&str>;   // outside: None
+    pub fn height(&self, col: i32, row: i32) -> u8;        // outside: 0
+}
+impl TileSet { pub fn parse(csv: &str) -> Result<TileSet, String>; pub fn get(&self, name: &str) -> Option<&Tile>; }
+impl Tile { pub fn value(&self, name: &str) -> Option<&Value>; }        // any column
+impl View {
+    pub fn to_screen(&self, col: f32, row: f32, high: f32) -> [f32; 2];
+    pub fn to_ground(&self, p: [f32; 2]) -> [f32; 2];      // column and row at height 0, with fractions
+    pub fn corners(&self, col: i32, row: i32, high: f32) -> [[f32; 2]; 4];
+}
+/// The tile whose top is under a point, with heights and slopes: the one in front wins.
+pub fn tile_at(map: &Map, tiles: &TileSet, p: [f32; 2]) -> Option<(i32, i32)>;
+/// How high the ground is at a place, with a fraction on slopes.
+pub fn ground(map: &Map, tiles: &TileSet, col: f32, row: f32) -> f32;
+```
+
+With tile width W, height H and step S, whole numbers being the **middle** of a tile:
+
+- Square: `x = (col + 0.5) * W`, `y = (row + 0.5) * H - high * S`.
+- Isometric: `x = (col - row) * W / 2`, `y = (col + row + 1) * H / 2 - high * S`. Tile (0, 0) has its upper corner at the origin. Going back at height 0: `col = x / W + y / H - 0.5`, `row = y / H - x / W - 0.5`.
+
+`tile_at`: a point can only be on tiles along one line towards the viewer. For each height h from the highest in the map down to 0, take `to_ground` of the point moved down by `h * S`, round, and accept the tile if its top at that height holds the point (for slopes, test the four-cornered top as two triangles). Of all accepted, the nearest to the viewer wins: the largest `col + row`, or the largest row in the square view. Sides of cliffs count as the tile they belong to.
+
+## Broken and hostile files
+
+Player maps from strangers go through `parse`. It must answer with a sentence, never panic, never take more than 100 MB or a second: refuse text over 8 MB before reading it, check `size` before making anything, and use checked sums.
+
+## In strobe-core
+
+`kind()`: `.map.json` is `map`, `.tiles.csv` is `tiles` (opens as a table). `misplaced`: both belong in `levels/`. `strobe check` reads every map and says: does not load; a legend name that the tile set does not have; a `show` or `clip` that does not exist; two wide tiles on one cell in one layer; an object outside the map; an object's `set` that the clip does not have (use the function plan 060 made for instances). Clips used only by maps count as used.
+
+## Tests
+
+1. The example goes through `parse` and `to_text` and is the same text.
+2. Each rule above has a wrong file, and the message names the layer and the place: "Ground, row 3 has 9 tiles, but the map is 8 wide."
+3. `to_screen` then `to_ground` gives the place back for both views; (0,0), (1,0), (0,1) by hand: with 64 by 32 they are at (0,16), (32,32), (-32,32).
+4. `tile_at` against a slow method that tests every tile front to back, for 500 random points on 50 random maps with heights and slopes.
+5. `ground` in the middle of a slope is half a step.
+6. 20,000 broken files: take the example and change, cut or double random bytes. No panic, no answer slower than 50 ms.
+7. `strobe check` on the example project prints nothing.
+
+## The guide for agents
+
+Skill `maps` in the template: the two files above, how rows line up with columns, that north is up in the rows and up-right on an isometric screen, and "count the characters in a row before you save, then run `strobe check`".
+
+## Left out
+
+Drawing (920), changing maps (915), edges (940), maps without end, six-cornered tiles.
+
+Done when: `cargo test -q -p strobe-map -p strobe-core` and `scripts/test.sh`

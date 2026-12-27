@@ -5,15 +5,14 @@ use nsh_core::prelude::*;
 use nsh_gpu::GpuRegistry;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, MutexGuard};
-use strobe_core::{Editor, Project};
+use strobe_core::{Checker, Editor, Project, Scenes};
+use strobe_export::{Export, Job, State};
 use strobe_player::Scene;
 use strobe_sound::Speaker;
 
-/// What is open: the window changes it, and the stage's thread draws it.
-#[derive(Default)]
-pub(crate) struct Open { pub project: Option<Project>, pub editor: Option<Editor> }
-static OPEN: Mutex<Open> = Mutex::new(Open { project: None, editor: None });
-pub(crate) fn open() -> MutexGuard<'static, Open> { OPEN.lock().unwrap_or_else(|e| e.into_inner()) }
+/// The open project and its open scenes: the window changes them, and the stage's thread draws the current one.
+static OPEN: Mutex<Option<Scenes>> = Mutex::new(None);
+pub(crate) fn open() -> MutexGuard<'static, Option<Scenes>> { OPEN.lock().unwrap_or_else(|e| e.into_inner()) }
 
 static SPEAKER: LazyLock<Mutex<Speaker>> = LazyLock::new(|| {
     let mut s = Speaker::default();
@@ -22,6 +21,10 @@ static SPEAKER: LazyLock<Mutex<Speaker>> = LazyLock::new(|| {
     Mutex::new(s)
 });
 fn speaker() -> MutexGuard<'static, Speaker> { SPEAKER.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// The project's background check, and the last export.
+static CHECKER: Mutex<Option<Checker>> = Mutex::new(None);
+static EXPORT: Mutex<Option<Export>> = Mutex::new(None);
 
 #[native_module("strobe-native")]
 fn native(registry: &mut Registry) {
@@ -33,11 +36,13 @@ fn native(registry: &mut Registry) {
 #[module]
 pub struct Studio;
 
-fn project() -> Result<Project, String> { open().project.clone().ok_or("No project is open.".into()) }
+const CLOSED: &str = "No project is open.";
+fn project() -> Result<Project, String> { open().as_ref().map(|s| s.project().clone()).ok_or(CLOSED.into()) }
 fn shown(p: &Project) -> String { json!({ "root": p.root(), "name": p.name(), "files": p.files() }).to_string() }
 fn enter(p: Project) -> String {
     let text = shown(&p);
-    *open() = Open { project: Some(p), editor: None };
+    *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
+    *open() = Some(Scenes::new(p));
     text
 }
 
@@ -49,7 +54,7 @@ impl Studio {
     /// Opens a folder as the project.
     pub fn open(path: String) -> Result<String, String> { Project::open(&path).map(enter) }
 
-    /// Opens a folder and adds a starting document and scene.
+    /// Opens a folder and adds what a new project starts with: documents, a scene and guides for agents.
     pub fn create(path: String) -> Result<String, String> { Project::create(&path).map(enter) }
 
     /// The project's files now.
@@ -67,6 +72,12 @@ impl Studio {
     /// Changes whenever the file does.
     pub fn stamp(path: String) -> Result<String, String> { project()?.stamp(&path) }
 
+    /// Where a file is on this computer and its size, as { full, bytes }.
+    pub fn info(path: String) -> Result<String, String> {
+        let (full, bytes) = project()?.info(&path)?;
+        Ok(json!({ "full": full, "bytes": bytes }).to_string())
+    }
+
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {
         let path = format!("docs/{}.md", strobe_core::project::slug(&name)?);
@@ -79,29 +90,71 @@ impl Studio {
         project()?.add(&path, &Scene::new(name.trim()).to_text()).map(|()| path)
     }
 
-    /// Opens a scene for editing.
+    /// Makes a scene the current one, which all other scene calls act on. Scenes opened before stay
+    /// open with their undo steps. Answers with everything to show.
     pub fn open_scene(path: String) -> Result<String, String> {
-        let e = Editor::open(project()?, &path)?;
+        let mut o = open();
+        let scenes = o.as_mut().ok_or(CLOSED)?;
+        let error = scenes.open(&path)?;
         *SENT.lock().unwrap_or_else(|e| e.into_inner()) = Value::Null;
-        let state = with(&e, None);
-        open().editor = Some(e);
-        Ok(state)
+        Ok(with(scenes.current().ok_or("No scene is open.")?, error))
     }
+
+    /// Lets go of a scene. Fails when it has unsaved changes. After closing the current one, none is current.
+    pub fn close_scene(path: String) -> Result<(), String> { open().as_mut().ok_or(CLOSED)?.close(&path) }
 
     /// Runs one editing command (see strobe-core's Command) and answers with what to show.
     /// "error" says what went wrong, when something did.
     pub fn run(command: String) -> Result<String, String> {
         let command = serde_json::from_str(&command).map_err(|e| e.to_string())?;
         let mut o = open();
-        let e = o.editor.as_mut().ok_or("No scene is open.")?;
+        let e = o.as_mut().and_then(Scenes::current_mut).ok_or("No scene is open.")?;
         let error = e.run(command).err();
         Ok(with(e, error))
     }
 
+    /// What is wrong in the project's files, as { busy, findings }. findings is a list of { path, line, says },
+    /// or null until the first check is done; line is null when it is about the whole file. busy says that a newer
+    /// check is running. Never waits: ask about once a second while the answer is on screen. Asking is what starts
+    /// a check, at most every 2 seconds, and later in a project where one takes long. Changes that are not saved are not seen.
+    pub fn check() -> Result<String, String> {
+        let (findings, busy) = CHECKER.lock().unwrap_or_else(|e| e.into_inner()).as_mut().ok_or(CLOSED)?.ask();
+        Ok(json!({ "busy": busy, "findings": findings }).to_string())
+    }
+
+    /// Makes a picture or video of a scene in the background, from { path, out, from, to, width } as JSON.
+    /// path is the scene, with its unsaved changes when it is open. out ends in .png (one frame: from) or .mp4,
+    /// and is a full path or one from the project's folder. The rest may be left out: all frames, the scene's own width.
+    /// Fails at once for wrong input or when an export is busy. What goes wrong later is in exportState.
+    pub fn export_start(options: String) -> Result<(), String> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Options { path: String, out: String, from: Option<u32>, to: Option<u32>, width: Option<u32> }
+        let o: Options = serde_json::from_str(&options).map_err(|e| e.to_string())?;
+        if ![".png", ".mp4"].iter().any(|e| o.out.to_lowercase().ends_with(e)) { return Err("Choose a name that ends in .png or .mp4.".into()) }
+        let mut last = EXPORT.lock().unwrap_or_else(|e| e.into_inner());
+        if last.as_ref().is_some_and(|e| e.state().busy) { return Err("An export is still running. Wait for it, or cancel it first.".into()) }
+        let (project, copy) = { let s = open(); let s = s.as_ref().ok_or(CLOSED)?; (s.project().clone(), s.get(&o.path).map(|e| (e.scene.clone(), Some(e.art.clone())))) };
+        let (scene, art) = match copy { Some(c) => c, None => (Scene::parse(&project.read(&o.path)?.0)?, None) };
+        let out = project.root().join(&o.out);
+        *last = Some(Export::start(Job { project, scene, art, out, from: o.from.unwrap_or(1), to: o.to, width: o.width, gentle: true })?);
+        Ok(())
+    }
+
+    /// The last export, as { busy, done, total, out, error }: frames done of total, the file's full path, and what went wrong
+    /// or null. It worked when busy is false, error is null and out is a path. After a cancel, or before any export, out is null.
+    pub fn export_state() -> String {
+        let state = EXPORT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or_else(State::default, Export::state);
+        json!(state).to_string()
+    }
+
+    /// Stops the export and removes what it had made. exportState stays busy for a moment.
+    pub fn export_cancel() { if let Some(e) = EXPORT.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { e.cancel(); } }
+
     /// Plays the open scene's sound from this frame.
     pub fn sound(frame: u32) -> Result<(), String> {
         // Copied out, so opening the sound does not hold up the stage.
-        let (project, scene) = { let o = open(); (o.project.clone().ok_or("No project is open.")?, o.editor.as_ref().ok_or("No scene is open.")?.scene.clone()) };
+        let (project, scene) = { let o = open(); let s = o.as_ref().ok_or(CLOSED)?; (s.project().clone(), s.current().ok_or("No scene is open.")?.scene.clone()) };
         speaker().play(|p| project.resolve(p), &scene, frame)
     }
 
@@ -111,7 +164,7 @@ impl Studio {
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.
     pub fn refresh() -> Option<String> {
         let mut o = open();
-        let e = o.editor.as_mut()?;
+        let e = o.as_mut()?.current_mut()?;
         match e.refresh() { Ok(false) => None, Ok(true) => Some(with(e, None)), Err(m) => Some(with(e, Some(m))) }
     }
 }
@@ -128,4 +181,47 @@ fn with(e: &Editor, error: Option<String>) -> String {
     }
     s["error"] = error.map_or(Value::Null, Value::String);
     s.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn json(text: String) -> Value { serde_json::from_str(&text).unwrap() }
+
+    /// The calls as the window makes them, in one test because they share what is open.
+    #[test]
+    fn exports_and_checks_while_editing_goes_on() {
+        assert_eq!(json(Studio::export_state()), json!({ "busy": false, "done": 0, "total": 0, "out": null, "error": null }));
+        assert!(Studio::check().is_err());
+        let dir = std::env::temp_dir().join(format!("strobe-native-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Studio::create(dir.to_string_lossy().into()).unwrap();
+        assert_eq!(json(Studio::check().unwrap()), json!({ "busy": true, "findings": null }));
+        const ONE: &str = "scenes/scene-1.scene.json";
+        Studio::open_scene(ONE.into()).unwrap();
+        // Not saved, and still in the picture.
+        Studio::run(r##"{"do":"set_background","color":"#ff0000"}"##.into()).unwrap();
+        for (options, says) in [(r#"{"path":"X","out":"a.gif"}"#, ".mp4"), (r#"{"path":"gone.json","out":"a.png"}"#, "gone.json"), (r#"{"path":"X","out":"a.png","form":1}"#, "form"), (r#"{"path":"X","out":"a.png","from":99}"#, "48 frames")] {
+            let e = Studio::export_start(options.replace('X', ONE)).unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
+        Studio::export_start(json!({ "path": ONE, "out": "a.png", "from": 2, "to": null, "width": 64 }).to_string()).unwrap();
+        Studio::run(r##"{"do":"set_background","color":"#00ff00"}"##.into()).unwrap();
+        while json(Studio::export_state())["busy"] == true { std::thread::sleep(Duration::from_millis(5)); }
+        let end = json(Studio::export_state());
+        if end["error"].as_str().is_some_and(|e| e.contains("graphics card")) { eprintln!("skipped: no graphics card"); }
+        else {
+            let full = dir.canonicalize().unwrap().join("a.png");
+            assert_eq!(end, json!({ "busy": false, "done": 1, "total": 1, "out": full, "error": null }));
+            let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(full).unwrap())).read_info().unwrap();
+            let mut px = vec![0; r.output_buffer_size().unwrap()];
+            r.next_frame(&mut px).unwrap();
+            assert_eq!(px[..4], [255, 0, 0, 255]);
+        }
+        Studio::export_cancel();
+        while json(Studio::check().unwrap())["findings"].is_null() { std::thread::sleep(Duration::from_millis(5)); }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

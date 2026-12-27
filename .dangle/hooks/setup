@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs in a new worktree, after .dangle/copy. Nothing to do: cargo and nsh fetch what they need.
+exit 0

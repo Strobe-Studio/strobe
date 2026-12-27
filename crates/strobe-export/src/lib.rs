@@ -1,0 +1,247 @@
+//! Makes a picture or a video of a scene. A picture needs nothing else; a video needs FFmpeg.
+mod camera;
+
+use camera::Camera;
+use serde::Serialize;
+use std::io::{ErrorKind, Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use strobe_core::{Project, project::library};
+use strobe_player::{Library, Scene};
+
+/// What to make. It owns its scene, so the original can change meanwhile.
+pub struct Job {
+    pub project: Project,
+    pub scene: Scene,
+    /// The scene's drawings. None: they are read when the work begins.
+    pub art: Option<Library>,
+    /// A name ending in .png is a picture of the first frame, anything else a video.
+    pub out: PathBuf,
+    pub from: u32,
+    /// The last frame. None: the scene's.
+    pub to: Option<u32>,
+    /// None: as wide as the scene.
+    pub width: Option<u32>,
+    /// Leaves the computer free for other things first.
+    pub gentle: bool,
+}
+
+struct Plan { first: u32, last: u32, size: (u32, u32), video: bool }
+
+impl Job {
+    /// Works out the frames and the size, and says at once what cannot be done.
+    fn plan(&self) -> Result<Plan, String> {
+        let video = !self.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        let first = self.from.max(1);
+        if first > self.scene.length { return Err(format!("The scene has {} frames.", self.scene.length)) }
+        let last = if video { self.to.unwrap_or(u32::MAX).min(self.scene.length) } else { first };
+        if first > last { return Err("The last frame comes before the first.".into()) }
+        let w = self.width.unwrap_or(self.scene.size[0] as u32);
+        if !(1..=LARGEST).contains(&w) { return Err(format!("The width goes from 1 to {LARGEST}.")) }
+        let w = w.next_multiple_of(2);
+        let h = ((w as f32 * self.scene.size[1] / self.scene.size[0]).round() as u32).max(1).next_multiple_of(2);
+        if h > LARGEST { return Err(format!("That would be {h} high, and {LARGEST} is the most. Make it narrower.")) }
+        if self.out.exists() && !self.out.is_file() { return Err(format!("{} is not a file.", self.out.display())) }
+        if !folder(&self.out).is_dir() { return Err(format!("There is no folder {}.", folder(&self.out).display())) }
+        Ok(Plan { first, last, size: (w, h), video })
+    }
+}
+
+const LARGEST: u32 = 8192;
+const CANCELLED: &str = "cancelled";
+
+/// How far an export is, and how to stop it. A copy is the same export.
+#[derive(Clone)]
+pub struct Export(Arc<Inner>);
+struct Inner { out: String, total: u32, done: AtomicU32, cancel: AtomicBool, end: Mutex<Option<Result<(), String>>> }
+
+/// What the window shows. Nothing was exported yet: all empty.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct State {
+    pub busy: bool,
+    /// Frames drawn, of this many. A video is busy a little longer after the last one.
+    pub done: u32,
+    pub total: u32,
+    /// The file. None after a cancel, because there is none.
+    pub out: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Export {
+    /// Starts in the background. Fails at once when the frames, the size or the folder are wrong.
+    pub fn start(job: Job) -> Result<Export, String> {
+        let plan = job.plan()?;
+        let e = Export(Arc::new(Inner { out: job.out.to_string_lossy().into_owned(), total: plan.last - plan.first + 1, done: AtomicU32::new(0), cancel: AtomicBool::new(false), end: Mutex::new(None) }));
+        let inner = e.0.clone();
+        std::thread::Builder::new().name("strobe-export".into()).spawn(move || {
+            if job.gentle { step_back(); }
+            let r = catch_unwind(AssertUnwindSafe(|| make(&job, &plan, &inner.done, &inner.cancel))).unwrap_or(Err("The export stopped because of a mistake in Strobe or the graphics card's driver.".into()));
+            *inner.end.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+        }).map_err(|e| format!("The export could not start: {e}"))?;
+        Ok(e)
+    }
+
+    /// Asks it to stop. It is still busy for a moment, while it cleans up.
+    pub fn cancel(&self) { self.0.cancel.store(true, Relaxed); }
+
+    pub fn state(&self) -> State {
+        let end = self.0.end.lock().unwrap_or_else(|e| e.into_inner());
+        let error = end.as_ref().and_then(|r| r.clone().err());
+        let stopped = error.as_deref() == Some(CANCELLED);
+        State { busy: end.is_none(), done: self.0.done.load(Relaxed), total: self.0.total, out: (!stopped).then(|| self.0.out.clone()), error: error.filter(|_| !stopped) }
+    }
+}
+
+/// Does a job and waits for it. Answers with the number of frames.
+pub fn export(job: &Job) -> Result<u32, String> {
+    let plan = job.plan()?;
+    make(job, &plan, &AtomicU32::new(0), &AtomicBool::new(false))?;
+    Ok(plan.last - plan.first + 1)
+}
+
+fn folder(of: &Path) -> &Path { of.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")) }
+
+/// A file that is still being made, beside its place and hidden. Gone unless it is finished.
+struct Draft { temp: PathBuf, out: PathBuf }
+impl Draft {
+    fn new(out: &Path) -> Self {
+        // Through a link, so the file it leads to is replaced and not the link. The ending says the kind of video.
+        let out = out.canonicalize().unwrap_or(out.into());
+        let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+        Draft { temp: folder(&out).join(format!(".{}.{}.tmp.{}", part(out.file_stem()), std::process::id(), part(out.extension()))), out }
+    }
+    fn finish(&self) -> Result<(), String> { std::fs::rename(&self.temp, &self.out).map_err(|e| format!("{} could not be saved: {e}", self.out.display())) }
+}
+impl Drop for Draft { fn drop(&mut self) { let _ = std::fs::remove_file(&self.temp); } }
+
+/// FFmpeg, which never outlives the work.
+struct Running(Child);
+impl Drop for Running { fn drop(&mut self) { let _ = self.0.kill(); let _ = self.0.wait(); } }
+
+fn make(job: &Job, plan: &Plan, done: &AtomicU32, cancel: &AtomicBool) -> Result<(), String> {
+    let scene = &job.scene;
+    let read;
+    let art = match &job.art { Some(a) => a, None => { read = library(&job.project, scene).0; &read } };
+    let go = || if cancel.load(Relaxed) { Err(CANCELLED.to_owned()) } else { Ok(()) };
+    go()?;
+    let draft = Draft::new(&job.out);
+    if !plan.video {
+        let pixels = Camera::new(plan.size)?.shoot(scene, art, plan.first)?;
+        go()?;
+        picture(&draft.temp, plan.size, &pixels).map_err(|e| format!("{} could not be saved: {e}", job.out.display()))?;
+        draft.finish()?;
+        done.store(1, Relaxed);
+        return Ok(())
+    }
+    let words = subtitles(scene, plan.first, plan.last);
+    // Captions go beside the video, for sites that take a file, and into it, for players that can turn them on.
+    let beside = (!words.is_empty()).then(|| Draft::new(&job.out.with_extension("srt")));
+    if let Some(b) = &beside { std::fs::write(&b.temp, words).map_err(|e| format!("{} could not be saved: {e}", b.out.display()))?; }
+    let mut command = ffmpeg(job, plan, &draft.temp, beside.as_ref().map(|b| b.temp.as_path()))?;
+    if job.gentle { step_back_too(&mut command); }
+    let mut child = Running(command.spawn().map_err(|e| if e.kind() == ErrorKind::NotFound { MISSING.into() } else { format!("FFmpeg could not start: {e}") })?);
+    let (mut pipe, mut says) = (child.0.stdin.take().ok_or("FFmpeg takes no pictures.")?, child.0.stderr.take().ok_or("FFmpeg says nothing.")?);
+    // Read all along, or FFmpeg would wait for us.
+    let says = std::thread::spawn(move || { let mut t = vec![]; let _ = says.read_to_end(&mut t); String::from_utf8_lossy(&t).trim().to_owned() });
+    let mut camera = Camera::new(plan.size)?;
+    for f in plan.first..=plan.last {
+        go()?;
+        // FFmpeg says itself what went wrong when it stops early.
+        if pipe.write_all(&camera.shoot(scene, art, f)?).is_err() { break }
+        done.fetch_add(1, Relaxed);
+    }
+    drop(pipe);
+    let end = loop {
+        go()?;
+        match child.0.try_wait().map_err(|e| e.to_string())? { Some(end) => break end, None => std::thread::sleep(Duration::from_millis(10)) }
+    };
+    if !end.success() { return Err(format!("FFmpeg could not make the video. {}", says.join().unwrap_or_default().replace(&*draft.temp.to_string_lossy(), &job.out.to_string_lossy()))) }
+    draft.finish()?;
+    if let Some(b) = &beside { b.finish()?; }
+    Ok(())
+}
+
+const MISSING: &str = if cfg!(target_os = "macos") { "Making a video needs FFmpeg, which is not on this computer. Install it with: brew install ffmpeg" }
+    else if cfg!(windows) { "Making a video needs FFmpeg, which is not on this computer. Install it with: winget install ffmpeg. Then start Strobe again." }
+    else { "Making a video needs FFmpeg, which is not on this computer. Install the package \"ffmpeg\" with your system's software manager." };
+
+/// The command that turns raw pictures into a video with the scene's sound and captions.
+fn ffmpeg(job: &Job, plan: &Plan, out: &Path, words: Option<&Path>) -> Result<Command, String> {
+    let scene = &job.scene;
+    let mut c = Command::new("ffmpeg");
+    c.args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", plan.size.0, plan.size.1), "-r", &scene.fps.to_string(), "-i", "-"]);
+    let from = (plan.first - 1) as f32 / scene.fps;
+    // Each sound starts at its frame, seen from the first frame drawn.
+    let mut sounds = vec![];
+    for s in &scene.audio {
+        let at = (s.at.max(1) - 1) as f32 / scene.fps - from;
+        sounds.push((job.project.info(&s.src)?.0, at.max(0.0), s.skip + (-at).max(0.0)));
+    }
+    for (src, _, skip) in &sounds { c.args(["-ss", &skip.to_string(), "-i"]).arg(src); }
+    if let Some(words) = words {
+        c.arg("-i").arg(words).args(["-map", &format!("{}:s", sounds.len() + 1), "-c:s", "mov_text"]);
+        if sounds.is_empty() { c.args(["-map", "0:v"]); }
+    }
+    if !sounds.is_empty() {
+        let delays: String = sounds.iter().enumerate().map(|(i, (_, at, _))| format!("[{}:a]adelay={}:all=1[a{i}];", i + 1, (at * 1000.0) as u32)).collect();
+        let names: String = (0..sounds.len()).map(|i| format!("[a{i}]")).collect();
+        c.args(["-filter_complex", &format!("{delays}{names}amix=inputs={}:normalize=0[a]", sounds.len()), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]);
+    }
+    c.args(["-t", &((plan.last - plan.first + 1) as f32 / scene.fps).to_string(), "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
+    c.arg(out).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    Ok(c)
+}
+
+fn picture(path: &Path, size: (u32, u32), pixels: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path)?), size.0, size.1);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    let mut w = e.write_header()?;
+    w.write_image_data(pixels)?;
+    Ok(w.finish()?)
+}
+
+/// Lets the window go first when the processor is busy. On Linux this is for one thread; elsewhere it would be the whole app.
+fn step_back() {
+    #[cfg(target_os = "linux")]
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+}
+
+/// The same for FFmpeg, which uses every core it gets.
+fn step_back_too(_c: &mut Command) {
+    #[cfg(unix)] {
+        use std::os::unix::process::CommandExt;
+        // Between fork and exec, where only simple system calls are allowed. This is one.
+        unsafe { _c.pre_exec(|| { libc::setpriority(libc::PRIO_PROCESS, 0, 10); Ok(()) }); }
+    }
+    #[cfg(windows)] {
+        use std::os::windows::process::CommandExt;
+        // Below normal priority, and no console window.
+        _c.creation_flags(0x4000 | 0x0800_0000);
+    }
+}
+
+/// The captions between two frames as an SRT file, timed from the first.
+fn subtitles(scene: &Scene, first: u32, last: u32) -> String {
+    let clock = |f: u32| { let ms = ((f - first) as f64 / scene.fps as f64 * 1000.0).round() as u64; format!("{:02}:{:02}:{:02},{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000) };
+    let ends = scene.captions.iter().skip(1).map(|c| c.at).chain([last + 1]);
+    scene.captions.iter().zip(ends).map(|(c, end)| (c.at.max(first), end.min(last + 1), &c.text)).filter(|(a, b, t)| a < b && !t.is_empty())
+        .enumerate().map(|(i, (a, b, t))| format!("{}\n{} --> {}\n{t}\n\n", i + 1, clock(a), clock(b))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use strobe_player::format::Caption;
+
+    #[test]
+    fn captions_are_cut_to_the_part_that_is_drawn() {
+        let mut s = Scene::new("Test");
+        s.captions = [(1, "One"), (25, ""), (37, "Two")].map(|(at, t)| Caption { at, text: t.into() }).to_vec();
+        assert_eq!(subtitles(&s, 13, 48), "1\n00:00:00,000 --> 00:00:00,500\nOne\n\n2\n00:00:01,000 --> 00:00:01,500\nTwo\n\n");
+    }
+}

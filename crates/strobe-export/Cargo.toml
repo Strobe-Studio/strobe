@@ -1,0 +1,17 @@
+[package]
+name = "strobe-export"
+description = "Makes pictures and videos of Strobe scenes, for the app and the command line."
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+strobe-core = { path = "../strobe-core" }
+strobe-player = { path = "../strobe-player" }
+strobe-gpu = { path = "../strobe-gpu" }
+pollster = "0.4"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -5,6 +5,10 @@
   "build": 1,
   "window": {
     "title": "Strobe",
+    "titleBar": {
+      "style": "hidden",
+      "height": 42
+    },
     "defaultSize": {
       "width": 1500,
       "height": 920

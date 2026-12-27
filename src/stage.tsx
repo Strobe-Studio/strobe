@@ -1,22 +1,17 @@
-// The stage, and the tools that draw on it.
-import { computed, gpuView, pixelRatio, Text, View } from "nsh";
-import { captionsOn, playFrame, playing, revision, run, scene, shown, togglePlay, type Tool } from "./studio";
+// A scene's page: the tools, the stage and the timeline.
+import { computed, gpuView, pixelRatio, Text, untracked, View, type ViewRef } from "nsh";
+import { Icon } from "./icons";
+import { captionsOn, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
+import { focusMode, nameOf, panelTab } from "./tabs";
+import { Timeline } from "./timeline";
+import { Tools } from "./tools";
 import { Button, Conflict } from "./ui";
 
-const Surface = gpuView<{ playing: boolean; revision: number; ratio: number }, { frame: { frame: number } }>("strobe/stage", {
-  props: ["playing", "revision", "ratio"],
-  events: ["frame"],
+const Surface = gpuView<{ playing: boolean; loop: boolean; revision: number; ratio: number }, { frame: { frame: number; round: number }; ended: { frame: number } }>("strobe/stage", {
+  props: ["playing", "loop", "revision", "ratio"],
+  events: ["frame", "ended"],
 });
 
-export const TOOLS: { id: Tool; label: string; key: string }[] = [
-  { id: "select", label: "Select", key: "v" },
-  { id: "rect", label: "Rectangle", key: "r" },
-  { id: "ellipse", label: "Ellipse", key: "o" },
-  { id: "line", label: "Line", key: "l" },
-  { id: "pencil", label: "Pencil", key: "p" },
-];
-
-const hasCaptions = computed(() => !!scene()?.captions.length);
 /** The words to show on the current frame. */
 const caption = computed(() => {
   const s = scene();
@@ -25,38 +20,36 @@ const caption = computed(() => {
   return s.captions.findLast((c) => c.at <= now)?.text ?? "";
 });
 
-export function Toolbar() {
-  return (
-    <View class="min-h-11 px-3 py-1 flex-row flex-wrap items-center gap-1 border-b border-border">
-      {TOOLS.map((t) => (
-        <Button label={t.label} hint={`${t.label} (${t.key.toUpperCase()})`} on={scene()?.tool === t.id} onPress={() => run({ do: "tool", tool: t.id })} />
-      ))}
-      <View class="flex-1" />
-      {hasCaptions() ? <Button label="Captions" hint={captionsOn() ? "Hide captions" : "Show captions"} on={captionsOn()} onPress={() => captionsOn.update((on) => !on)} /> : null}
-      <Button label="Undo" off={!scene()?.canUndo} onPress={() => run({ do: "undo" })} />
-      <Button label="Redo" off={!scene()?.canRedo} onPress={() => run({ do: "redo" })} />
-      <Button label={playing() ? "Stop" : "Play"} hint={playing() ? "Stop (Space)" : "Play (Space)"} main onPress={togglePlay} />
-    </View>
-  );
-}
+let area: ViewRef | undefined;
+/** Gives the keys to the stage, so letters pick tools instead of rows in the file tree. */
+export const focusStage = () => setTimeout(() => area?.focus(), 30);
 
-export function Stage() {
+function Stage() {
   const conflict = computed(() => !!scene()?.conflict);
   let size = { width: 1, height: 1 };
-  const send = (phase: "down" | "move" | "up", at: { x: number; y: number }, shift: boolean) =>
+  /** Properties came forward for this selection already. */
+  let told = !!untracked(scene)?.selected;
+  const send = (phase: "down" | "move" | "up", at: { x: number; y: number }, shift: boolean) => {
     run({ do: "pointer", phase, x: at.x, y: at.y, w: size.width, h: size.height, shift });
+    if (phase !== "up") return;
+    const some = !!scene()?.selected;
+    if (some && !told) panelTab.set("properties");
+    told = some;
+  };
   return (
     <View class="flex-1 min-h-0">
       {conflict() ? <Conflict what="scene" onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
-      <View class="flex-1 min-h-0">
+      <View ref={(r: ViewRef) => (area = r)} focusable class="flex-1 min-h-0 bg-sidebar">
         <Surface
           testID="stage"
           accessibilityLabel="Stage"
           class="flex-1 min-h-0"
           playing={playing()}
+          loop={looping()}
           revision={revision()}
           ratio={pixelRatio()}
-          onFrame={(e) => shown(e.frame)}
+          onFrame={(e) => shown(e.frame, e.round)}
+          onEnded={(e) => ended(e.frame)}
           onLayout={({ bounds }) => (size = bounds.size)}
           onTouchStart={(e) => send("down", { x: e.locationX, y: e.locationY }, e.modifiers.shift)}
           // Coming back over the stage with no button held means it was let go outside.
@@ -69,6 +62,30 @@ export function Stage() {
           </View>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** The scene in a pane. Only one scene is on the stage, so another one waits here until it is pressed. */
+export function ScenePage(props: { path: string }) {
+  const mine = computed(() => scene()?.path === props.path);
+  return (
+    <View class="flex-1 min-h-0">
+      {mine() ? (
+        <View class="flex-1 min-h-0 flex-row">
+          {focusMode() ? null : <Tools />}
+          <View class="flex-1 min-w-0">
+            <Stage />
+            {focusMode() ? null : <Timeline />}
+          </View>
+        </View>
+      ) : (
+        <View class="flex-1 items-center justify-center gap-3 bg-sidebar">
+          <Icon name="scene" size={36} />
+          <Text class="text-sm text-muted-foreground">{`${nameOf(props.path)} waits while another scene is on the stage.`}</Text>
+          <Button label="Show it here" onPress={() => useScene(props.path)} />
+        </View>
+      )}
     </View>
   );
 }

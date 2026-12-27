@@ -1,5 +1,5 @@
 //! What a game's code can ask of the world. js/strobe.js calls this, in whichever engine it runs.
-use crate::input::Input;
+use crate::input::{Input, Key};
 use crate::node::{Node, Prop};
 use crate::world::{From, How, Id, News, World};
 use serde::Deserialize;
@@ -58,6 +58,10 @@ enum Ask {
     Caller { id: Id, name: String },
     /// Steps in a second.
     Rate,
+    /// The names of all keys.
+    Keys,
+    /// Why there is no key with this name.
+    NoKey { name: String },
     /// The numbers of all instances, outer before inner. Nothing when they are those it was last asked for, but with "again".
     Order { #[serde(default)] again: bool },
     /// What is in the open menu, with the menu itself, in the same order.
@@ -113,6 +117,8 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Listen { id, on } => world.listen(id, on),
         Ask::Caller { id, name } => return Ok(json!(world.recall(id).map(|n| caller(n, &name)))),
         Ask::Rate => return Ok(world.rate().into()),
+        Ask::Keys => return Ok(Key::ALL.iter().map(|k| k.word()).collect()),
+        Ask::NoKey { name } => return Err(Key::missing(&name)),
         Ask::Order { again } => return Ok(world.order().or_else(|| again.then(|| world.tree(0))).map_or(Value::Null, |o| json!(o))),
         Ask::Menu => return Ok(world.menu().map_or(json!([]), |m| json!(world.tree(m)))),
         Ask::Pause { on } => world.pause(on),
@@ -176,13 +182,18 @@ pub fn set_num(world: &mut World, id: Id, prop: u32, to: f64) -> u32 {
 }
 
 /// Moves the world on by one step, but for its end: the library asks for that with "turn" when all code has run. Gives
-/// what the library wants to know, `{"news":[…],"points":[…]}`, and the rest of the news for the player. "points" says
-/// where each press and release was, in the coordinates of what it was on.
+/// what the library wants to know, `{"news":[…],"points":[…],"input":{…}}`, and the rest of the news for the player.
+/// "points" says where each press and release was, in the coordinates of what it was on. "input" is `down`, `up`, `typed`
+/// and `wheel` as in Input, and `fingers`, each with "on": the instance that it went down on just now, or null.
 pub fn step(world: &mut World, input: &Input) -> (String, Vec<News>) {
     world.go(input);
     let points = std::mem::take(&mut world.points);
     let (rest, news): (Vec<_>, Vec<_>) = world.news().into_iter().partition(|n| matches!(n, News::Scene(_) | News::Sound { .. } | News::Link(_) | News::Trouble(_)));
-    (json!({ "news": news, "points": points }).to_string(), rest)
+    let words = |keys: &[Key]| keys.iter().map(|k| k.word()).collect::<Vec<_>>();
+    let fingers: Vec<_> = input.fingers.iter().zip(std::mem::take(&mut world.taken))
+        .map(|(f, on)| json!({ "id": f.id, "x": f.x, "y": f.y, "down": f.down, "touch": f.touch, "here": f.here, "on": on })).collect();
+    let input = json!({ "down": words(&input.keys_down), "up": words(&input.keys_up), "typed": input.typed, "wheel": input.wheel, "fingers": fingers });
+    (json!({ "news": news, "points": points, "input": input }).to_string(), rest)
 }
 
 /// The place in the project that a stack of calls leads to: the first of the game's own files in it, whose modules are

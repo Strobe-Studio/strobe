@@ -44,7 +44,7 @@ nsh check                                # types of the window
 nsh run --target linux App.tsx           # the app itself
 ```
 
-**Do not open windows on the user's screen.** Put `scripts/hidden.sh` before anything that opens one, such as `scripts/hidden.sh nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`), and screenshots work as usual. `scripts/test.sh` does this by itself. `STROBE_SHOW=1` shows the windows.
+**Do not open windows on the user's screen.** Put `scripts/hidden.sh` before anything that opens one, such as `scripts/hidden.sh nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`, and `wtype` for a real key), and screenshots work as usual. `scripts/test.sh` does this by itself. `STROBE_SHOW=1` shows the windows.
 
 The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.
 

@@ -28,13 +28,14 @@ impl World {
 
     /// Takes in what the mouse and the fingers did, one after the other.
     pub(crate) fn point(&mut self, fingers: &[Finger]) {
-        for f in fingers { self.finger(*f); }
+        self.taken = fingers.iter().map(|f| self.finger(*f)).collect();
         // Things may have moved under those that did nothing.
         let still: Vec<Finger> = self.hands.iter().map(|h| h.last).filter(|l| !fingers.iter().any(|f| f.id == l.id)).collect();
         for f in still { self.finger(f); }
     }
 
-    fn finger(&mut self, f: Finger) {
+    /// Gives what it went down on, if it did just now.
+    fn finger(&mut self, f: Finger) -> Option<Id> {
         let i = self.hands.iter().position(|h| h.last.id == f.id).unwrap_or_else(|| {
             self.hands.push(Hand { last: Finger { down: false, ..f }, on: None, holds: None });
             self.hands.len() - 1
@@ -50,7 +51,7 @@ impl World {
         h.on = if h.holds.is_some() { under.filter(|u| h.holds == Some(*u)) } else { under };
         let on = h.on;
         self.hover(f, was, on);
-        if !began && !ended { return }
+        if !began && !ended { return None }
         let held = self.hands[i].holds;
         if ended {
             self.hands[i].holds = None;
@@ -60,7 +61,10 @@ impl World {
             if let Some(id) = held { self.show(id); self.tell_at(News::Release(id), id, f); }
             self.hover(f, on, next);
             if let Some(id) = held.filter(|h| on == Some(*h)) { self.press(id, f); }
-        } else if let Some(id) = held { self.show(id); }
+            return None
+        }
+        if let Some(id) = held { self.show(id); }
+        held
     }
 
     /// Tells what the mouse has left and come to. A finger only touches.

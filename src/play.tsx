@@ -1,5 +1,5 @@
 // The Play tab: the running game, a thin row to pause it, step it and start it again, its mistakes and its console.
-import { computed, effect, gpuView, keymap, type KeyEvent, lifecycle, List, type ListRef, cleanup, Text, untracked, View, type ViewRef } from "nsh";
+import { computed, effect, gpuView, keymap, type KeyEvent, lifecycle, List, type ListRef, cleanup, platform, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 import { badLine, clearConsole, consoleOn, foldConsole, game, gameKeys, input, type Line, lines, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
 import { Icon } from "./icons";
 import { focusMode, nameOf, openAt, playAgain } from "./tabs";
@@ -32,6 +32,13 @@ function key(e: KeyEvent, down: boolean) {
   const { control, platform, alt } = e.modifiers;
   if (down && (control || platform) && e.key !== "Control") return;
   input({ do: "key", code: e.code, key: e.key, typed: down && !alt && [...e.key].length === 1 ? e.key : "", down });
+}
+
+// What one notch of a mouse's wheel is: three lines on Windows, elsewhere one. A touchpad tells points.
+const NOTCH = { lines: platform.os === "windows" ? 3 : 1, points: 100 };
+/** On Windows a pinch on the touchpad comes as the wheel with Ctrl. */
+function wheel(e: WheelEvent) {
+  if (!e.modifiers.control && e.delta.y) input({ do: "wheel", by: e.delta.y / NOTCH[e.deltaMode] });
 }
 
 function Screen() {
@@ -85,6 +92,7 @@ function Screen() {
       onMouseEnter={(e) => pressed || point(e.position.x, e.position.y, false)}
       onMouseMove={(e) => pressed || point(e.position.x, e.position.y, false)}
       onMouseLeave={() => pressed || point(-1e6, -1e6, false)}
+      onWheel={wheel}
     />
   );
 }

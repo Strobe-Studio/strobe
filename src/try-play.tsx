@@ -1,6 +1,6 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and scripts/try-play.sh only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
-// game with code: a title with a button, and a level with a ball and two clips that make mistakes.
+// game with code: a title with a button, a level with a ball and two clips that make mistakes, and a scene for the keys.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -40,6 +40,18 @@ const files: Record<string, string> = {
   "library/Loop.clip.json": JSON.stringify(square("Loop", "#a855f7")),
   "scenes/title.scene.json": JSON.stringify(scene("Title", [put("Go", 590, 310, { press: { goto: "level" } })])),
   "scenes/level.scene.json": JSON.stringify(scene("Level", [put("Ball", 100, 100), put("Oops", 100, 300), put("Loop", 100, 500)])),
+  "library/Runner.clip.json": JSON.stringify(square("Runner", "#ef4444")),
+  "scenes/keyboard.scene.json": JSON.stringify(scene("Keyboard", [put("Runner", 100, 100), put("Go", 590, 310)])),
+  "library/Runner.ts": clipCode("Runner", `  began = 0;
+  steps = 0;
+  still = 0;
+  update(dt: number) {
+    if (keys.hit("1")) [this.began, this.steps] = [this.x, 0];
+    if (keys.down("1")) [this.x, this.steps] = [this.x + 240 * dt, this.steps + 1];
+    if (keys.up("1")) [this.began, this.still] = [this.x, (console.log("ran", Math.round(this.x - this.began), "in", this.steps), 30)];
+    if (this.still && !--this.still) console.log("then", this.x - this.began);
+    if (pointer.hit) console.log("pointer", pointer.x, pointer.y, pointer.on?.name ?? "nothing");
+  }`, 'import { keys, pointer } from "strobe";'),
   [WORDS]: 'export const words: string[] = ["saved"];\n',
   "library/Ball.ts": clipCode("Ball", '  jumps = 0;\n  start() { console.log("words:", words.join(" "), globalThis.typed ?? "nothing typed"); }\n  onPress() {\n    this.x += 300;\n    console.log("ball at", this.x);\n  }', 'import { words } from "../logic/words";'),
   "library/Oops.ts": clipCode("Oops", '  speed = 3;\n  onPress() {\n    console.warn("now it comes");\n    this.x += speeed;\n  }'),
@@ -98,4 +110,6 @@ keymap.bind("mod+shift+2", () => (look(), tell(`The game: ${JSON.stringify(game(
 // Code that no game can start with, and then the same file whole again.
 keymap.bind("mod+shift+4", () => (Studio.write(WORDS, 'enum Mood { Calm }\nexport const words: string[] = [];\nnamespace Far { export const away = 1; }\n'), playGame()), { when: "always", overFocused: true });
 keymap.bind("mod+shift+6", () => void Studio.write(WORDS, files[WORDS]), { when: "always", overFocused: true });
+// A key that is really held, for most of a second: scripts/hidden.sh waits for this file.
+keymap.bind("mod+shift+7", () => void Studio.write("hold-a-key.txt", ""), { when: "always", overFocused: true });
 keymap.bind("mod+shift+5", () => void rounds(100).then(() => tell("A hundred games")), { when: "always", overFocused: true });

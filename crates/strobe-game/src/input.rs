@@ -1,11 +1,16 @@
 //! What came in from the mouse, fingers, keys and gamepads.
+use crate::words::hint;
 
 /// Everything that came in since the last step.
 #[derive(Clone, Debug, Default)]
 pub struct Input {
     /// In the order it happened: one finger may be here several times. One that did nothing may be left out.
     pub fingers: Vec<Finger>,
-    pub keys_down: Vec<Key>, pub keys_up: Vec<Key>, pub typed: String, pub pads: Vec<Pad> }
+    /// A key that is in both went down first.
+    pub keys_down: Vec<Key>, pub keys_up: Vec<Key>, pub typed: String,
+    /// How far the wheel was turned, in notches: down is above 0.
+    pub wheel: f32,
+    pub pads: Vec<Pad> }
 
 /// The mouse is finger 0. Places are in the scene's coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -44,4 +49,16 @@ keys! {
     N0 "0", N1 "1", N2 "2", N3 "3", N4 "4", N5 "5", N6 "6", N7 "7", N8 "8", N9 "9",
     Left "left", Right "right", Up "up", Down "down", Space "space", Enter "enter", Escape "escape",
     Shift "shift", Ctrl "ctrl", Alt "alt", Tab "tab", Backspace "backspace",
+}
+
+impl Key {
+    /// What to say of a key that is not there. Names from browsers, such as ArrowLeft, lead to ours.
+    pub(crate) fn missing(name: &str) -> String {
+        let low = name.to_lowercase();
+        let bare = ["arrow", "key", "digit"].iter().find_map(|p| low.strip_prefix(p)).unwrap_or(&low);
+        let bare = match bare { " " => "space", "control" => "ctrl", "esc" => "escape", "return" => "enter", b => b };
+        let side = ["left", "right"].iter().find_map(|s| bare.strip_suffix(s)).map(|b| if b == "control" { "ctrl" } else { b });
+        let meant = Key::parse(bare).or(side.and_then(Key::parse)).map(|k| format!(" Did you mean {}?", k.word()));
+        format!("There is no key {name}.{}", meant.unwrap_or_else(|| hint(name, Key::ALL.iter().map(|k| k.word()))))
+    }
 }

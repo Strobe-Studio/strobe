@@ -563,6 +563,77 @@ export function strobe(host) {
     say(...what) { console.log(...what); },
   });
 
+  // Keys and the pointer, as they are in this step. Only takeIn() changes them, before anything else of a step runs.
+
+  const KEYS = new Set(ask({ do: "keys" }));
+  const held = new Set();
+  let hits = new Set(), ups = new Set(), typed = "", wheel = 0;
+  const pressed = (call, all) => (name) => {
+    if (typeof name !== "string") throw new Error(`keys.${call} takes the name of a key such as "left", not ${show(name)}.`);
+    if (!KEYS.has(name)) ask({ do: "no_key", name });
+    return all().has(name);
+  };
+  const keys = Object.freeze({
+    down: pressed("down", () => held),
+    /** Went down in this step, also when it is up again by now. */
+    hit: pressed("hit", () => hits),
+    up: pressed("up", () => ups),
+    get typed() { return typed; },
+  });
+
+  /** The mouse, which is number 0, and the fingers on the glass, in the order in which they came down. One that was
+   * lifted is still here for that step. */
+  const hands = new Map();
+  /** What `pointer` tells: the mouse, or the first finger. "on" is the number of a clip, and "clip" its object once known. */
+  const lead = { id: 0, x: 0, y: 0, down: false, hit: false, up: false, here: false, on: null, clip: null };
+  const pointer = Object.freeze({
+    get x() { return lead.x; },
+    get y() { return lead.y; },
+    get down() { return lead.down; },
+    get hit() { return lead.hit; },
+    get up() { return lead.up; },
+    /** Whether it is over the game. */
+    get here() { return lead.here; },
+    /** The clip that it went down on, until the step in which it was let go is over. */
+    get on() {
+      if (lead.on !== null) lead.clip ??= objectOf(lead.on) ?? null;
+      return lead.clip;
+    },
+    /** Turned in this step, in notches. Down is above 0. */
+    get wheel() { return wheel; },
+    /** The mouse while it is over the game or down, and every finger. */
+    get all() { return [...hands.values()].filter((h) => h.here || h.down || h.up).map(({ id, x, y, down, hit, up }) => ({ id, x, y, down, hit, up })); },
+  });
+
+  /** Takes in what came since the last step. */
+  function takeIn(input) {
+    // A key that did both went down first.
+    for (const k of input.down) held.add(k);
+    for (const k of input.up) held.delete(k);
+    [hits, ups, typed, wheel] = [new Set(input.down), new Set(input.up), input.typed, input.wheel];
+    for (const h of hands.values()) if (h.touch && !h.down) hands.delete(h.id); else h.hit = h.up = false;
+    if (!lead.down) lead.on = lead.clip = null;
+    lead.hit = lead.up = false;
+    for (const f of input.fingers) point(f);
+  }
+
+  function point(f) {
+    const was = hands.get(f.id), began = f.down && !was?.down, ended = !f.down && !!was?.down;
+    // Where it was let go outside, or left, says nothing.
+    const at = f.down || f.here || !was ? f : was;
+    const h = { id: f.id, x: at.x, y: at.y, down: f.down, hit: began || !!was?.hit, up: ended || !!was?.up, here: f.touch ? f.down : f.here, touch: f.touch };
+    // One that comes down again comes after the others.
+    if (began && f.touch) hands.delete(f.id);
+    hands.set(f.id, h);
+    // Nobody takes over from one that is down. A mouse that only lies there does not take over at all.
+    if (lead.id !== f.id && !lead.down && (began || (!f.touch && (was ? was.x !== h.x || was.y !== h.y || was.here !== h.here : h.here)))) lead.id = f.id;
+    if (lead.id !== f.id) return;
+    [lead.x, lead.y, lead.down, lead.here] = [h.x, h.y, h.down, h.here];
+    lead.hit ||= began;
+    lead.up ||= ended;
+    if (began) [lead.on, lead.clip] = [f.on, f.on === null ? null : objects.get(f.on) ?? null];
+  }
+
   /** The object of an instance on the stage. One that came in the middle of a step is made when it is first asked for. */
   const objectOf = (id) => objects.get(id) ?? make(id);
 
@@ -729,7 +800,8 @@ export function strobe(host) {
     open = false;
     still = paused;
     if (!still) steps++;
-    const { news, points } = JSON.parse(host.step());
+    const { news, points, input } = JSON.parse(host.step());
+    takeIn(input);
     for (const l of [buttons, gone, fresh, late, calls, ends, leaving]) l.length = 0;
     const come = new Set();
     for (const one of news) {
@@ -780,5 +852,5 @@ export function strobe(host) {
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 
-  return { api: Object.freeze({ Clip, Scene, game, gameMath }), step, reload, lost };
+  return { api: Object.freeze({ Clip, Scene, game, gameMath, keys, pointer }), step, reload, lost };
 }

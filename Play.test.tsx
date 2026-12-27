@@ -373,3 +373,40 @@ test("plain keys belong to the game while it has them", async () => {
   await app.keyboard.press("escape");
   await app.waitFor("role:tab[Play]");
 }, 60000);
+
+const said = (app: App, start: string) => app.texts().filter((t) => t.startsWith(start));
+for (const size of [large, small]) {
+  test(`code sees the pointer where it is at ${size.width}`, async () => {
+    const app = await start(size, "keyboard");
+    await app.keyboard.press("mod+enter");
+    await app.waitUntil(() => step(app) > 2);
+    // The first one unfolds the console, which takes some of the room.
+    for (const [x, y] of [[300, 600], [900, 200], [1270, 10], [15, 700]]) {
+      const before = said(app, "pointer ").length;
+      await pressAt(app, x, y);
+      await app.waitUntil(() => said(app, "pointer ").length > before);
+      const [, px, py, on] = said(app, "pointer ").at(-1)!.split(" ");
+      expect(Math.abs(Number(px) - x)).toBeLessThan(1);
+      expect(Math.abs(Number(py) - y)).toBeLessThan(1);
+      expect(on).toBe("nothing");
+      await app.wait(200);
+    }
+    await pressAt(app, 640, 360);
+    await app.waitUntil(() => said(app, "pointer ").at(-1)!.endsWith(" go"));
+    await app.screenshot(`.nsh/shots/play-pointer-${size.width}.png`);
+  }, 60000);
+}
+
+test("a key that is held moves the ball, and no longer", async () => {
+  const app = await start(small, "keyboard");
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => step(app) > 2);
+  await app.keyboard.press("mod+shift+7");
+  // The key comes from outside, as from a keyboard. Nothing comes without sway and wtype, or with STROBE_SHOW.
+  await app.waitUntil(() => said(app, "then ").length > 0, { timeout: 15000 });
+  const [, far, , steps] = said(app, "ran ")[0].split(" ").map(Number);
+  expect(steps).toBeGreaterThan(20);
+  expect(far).toBe(steps * 4);
+  expect(said(app, "then ")).toEqual(["then 0"]);
+  await app.screenshot(".nsh/shots/play-key.png");
+}, 60000);

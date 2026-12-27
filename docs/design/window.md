@@ -53,6 +53,7 @@ Two kinds of playing. **Space** and the Play button run the timeline on the stag
 - Ctrl+Enter in the Play tab ends the game and goes back to the scene. Closing the tab or opening another project ends it too.
 - Out of view it pauses, and goes on when it is back, unless it was paused by hand.
 - **Keys.** The game has them from the start, and again after a press on it. Then every key is the game's, Escape, Tab and Space too, except those with Ctrl or Cmd. A press anywhere else gives the keys back to the window, and lets go of every key that is down. Keys are places on the keyboard, the same on every layout.
+- **The wheel** over the game is the game's too. With Ctrl, which is also how Windows tells a pinch, it is not.
 - **Code that cannot start** is told in place of the game: a row for each mistake with its file, its line and **Open**.
 - **A mistake while it runs** stops the game. Over its lower edge stand the file and line, what is wrong, the line of code itself, and **Open**, **Go on** and **Start again**. Go on leaves out the call with the mistake, and the same place says nothing from then on. A loop without end is stopped after 2 seconds and told the same way. The other clips still finish the step in which it happened.
 - Open puts the cursor at the line and column.

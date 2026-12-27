@@ -175,9 +175,10 @@ impl Studio {
     /// game nothing happens.
     pub fn game_do(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::act).map_err(|e| e.to_string()) }
 
-    /// Tells the game what the mouse, a finger or a key did, as JSON. Places are parts of the view, from 0 to 1.
+    /// Tells the game what the mouse, its wheel, a finger or a key did, as JSON. Places are parts of the view, from 0 to 1.
     /// {"do":"pointer","id":0,"x":0.5,"y":0.5,"down":true,"here":true,"touch":false}: the mouse is 0.
     /// {"do":"key","code":"KeyA","key":"a","typed":"a","down":true}: code as in browsers, or "" when it is not known.
+    /// {"do":"wheel","by":1}: turned by so many notches, down above 0.
     /// {"do":"leave"}: the keys go elsewhere now, so all are let go. It all waits until the next step.
     pub fn game_input(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::input).map_err(|e| e.to_string()) }
 

@@ -78,6 +78,8 @@ pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pu
     pub(crate) paused: bool,
     /// Where each press and release in the news was, in the coordinates of what it was on.
     pub(crate) points: Vec<[f32; 2]>,
+    /// For each finger of the last input: what it went down on, if it did.
+    pub(crate) taken: Vec<Option<Id>>,
     /// Those that went since the news was taken, and those that this news told of. Code may still ask how they were.
     gone: HashMap<Id, Box<Node>>, told_gone: HashMap<Id, Box<Node>>,
     /// For code that asks in the middle of a step.
@@ -132,7 +134,7 @@ impl World {
     pub fn open(mut files: Box<dyn Files>, scene: &str, step: u32) -> Result<World, String> {
         let mut shelf = Shelf::default();
         let clip = shelf.get(&mut *files, scene).map_err(|e| e.unwrap_or_default())?;
-        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
+        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], taken: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
         world.begin(scene, clip);
         Ok(world)
     }

@@ -79,8 +79,8 @@ export function clearConsole() {
   folded = false;
 }
 
-/** What the mouse, a finger or a key did, for the game's next step. src/lib.rs of strobe-native says how it is written. */
-export const input = (what: { do: "pointer" | "key" | "leave"; [key: string]: unknown }) => Studio.gameInput(JSON.stringify(what));
+/** What the mouse, its wheel, a finger or a key did, for the game's next step. src/lib.rs of strobe-native says how it is written. */
+export const input = (what: { do: "pointer" | "wheel" | "key" | "leave"; [key: string]: unknown }) => Studio.gameInput(JSON.stringify(what));
 
 function act(what: "stop" | "pause" | "go" | "step" | "restart" | "skip") {
   Studio.gameDo(JSON.stringify({ do: what }));

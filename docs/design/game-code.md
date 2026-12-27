@@ -122,8 +122,10 @@ A clip with the label `up` is a button. The player moves it between `up`, `over`
 import { keys, pointer, pads, random, save, table, sounds, game, map } from "strobe";
 ```
 
-- `keys.down("left")`, `keys.hit("space")` (went down in this step), `keys.typed`. Names are for places on the keyboard, the same on every layout: `a` to `z`, `0` to `9`, `left right up down space enter escape shift ctrl alt tab backspace`.
-- `pointer.x`, `.y`, `.down`, `.hit`, and `pointer.all` for several fingers. `pads[0]?.down("a")`, `.left.x`, `.right.y`.
+- `keys.down("left")` (is held), `keys.hit("space")` and `keys.up("space")` (went down or up in this step), `keys.typed` (the letters of this step). One pressed and let go within a step is a hit and not down. Names are for places on the keyboard, the same on every layout: `a` to `z`, `0` to `9`, `left right up down space enter escape shift ctrl alt tab backspace`.
+- `pointer.x`, `.y`, `.down`, `.hit`, `.up`, `.here` (over the game): the mouse, or the first finger until it is lifted, in the scene's coordinates. `pointer.on` is the clip that got the press, or `null`. `pointer.wheel` is what was turned in this step, in notches, down above 0. `pointer.all` has the mouse and every finger as `{ id, x, y, down, hit, up }`, in the order they came. The mouse is 0.
+- All of it is the state of this step, the same for whoever asks.
+- `pads[0]?.down("a")`, `.left.x`, `.right.y`.
 - `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`. `Math.random` is the same one inside a game.
 - `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
 - `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing.

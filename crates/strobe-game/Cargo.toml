@@ -33,3 +33,7 @@ required-features = ["quick"]
 [[test]]
 name = "over_time"
 required-features = ["quick"]
+
+[[test]]
+name = "input"
+required-features = ["quick"]

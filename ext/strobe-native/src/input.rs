@@ -10,6 +10,8 @@ pub enum What {
     /// "code" is the place on the keyboard as browsers name it, "key" what the layout has there, and "typed" the letter
     /// that this types, if any.
     Key { code: String, key: String, #[serde(default)] typed: String, down: bool },
+    /// Turned by so many notches: down is above 0.
+    Wheel { by: f32 },
     /// The game does not hear the keys any more.
     Leave,
 }
@@ -25,7 +27,7 @@ pub struct Point { id: u32, x: f32, y: f32, down: bool, here: bool, #[serde(defa
 enum Event { Point(Point), Key(Key, bool), Typed(String) }
 
 #[derive(Default)]
-pub struct Waiting { list: VecDeque<Event>, held: Vec<Key>, down: HashMap<u32, bool> }
+pub struct Waiting { list: VecDeque<Event>, held: Vec<Key>, down: HashMap<u32, bool>, wheel: f32 }
 
 impl Waiting {
     /// Takes in what happened. While the game stands still for a mistake, "still", nothing new is pressed.
@@ -46,6 +48,7 @@ impl Waiting {
                 }
                 if down && !still && !typed.is_empty() { self.list.push_back(Event::Typed(typed)); }
             }
+            What::Wheel { by } => if !still { self.wheel += by; }
             What::Leave => self.list.extend(self.held.drain(..).map(|k| Event::Key(k, false))),
         }
     }
@@ -55,7 +58,7 @@ impl Waiting {
     pub fn take(&mut self, view: (u32, u32), scene: [f32; 2]) -> Input {
         let (w, h) = (view.0 as f32, view.1 as f32);
         let scale = (w / scene[0]).min(h / scene[1]).max(f32::MIN_POSITIVE);
-        let mut out = Input::default();
+        let mut out = Input { wheel: std::mem::take(&mut self.wheel), ..Input::default() };
         while let Some(event) = self.list.pop_front() {
             match event {
                 Event::Point(p) => out.fingers.push(Finger { id: p.id, down: p.down, touch: p.touch, here: p.here,
@@ -135,5 +138,13 @@ mod tests {
         assert_eq!(at, [(200.0, 100.0, false), (200.0, 100.0, true), (400.0, 250.0, true), (400.0, 250.0, false)]);
         w.add(serde_json::from_str(r#"{"do":"pointer","id":0,"x":0,"y":0,"down":true,"here":true}"#).unwrap(), true);
         assert!(!take(&mut w).fingers[0].down);
+    }
+
+    #[test]
+    fn the_wheel_adds_up_until_a_step_takes_it() {
+        let mut w = Waiting::default();
+        for by in [1.0, 0.5, -0.25] { tell(&mut w, &format!(r#"{{"do":"wheel","by":{by}}}"#)); }
+        w.add(What::Wheel { by: 5.0 }, true);
+        assert_eq!((take(&mut w).wheel, take(&mut w).wheel), (1.25, 0.0));
     }
 }

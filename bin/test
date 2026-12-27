@@ -17,6 +17,10 @@ for a in "$@"; do
        engine="" files+=("$a.test.tsx") ;;
   esac
 done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# No test reads or writes the settings of the person whose computer this is.
+export STROBE_CONFIG="$work/config" STROBE_STATE="$work/state"
 if [ -n "$engine" ]; then
   cargo test -q
   # The code of games runs in an engine that only this feature brings.
@@ -24,8 +28,6 @@ if [ -n "$engine" ]; then
 fi
 [ -n "$window" ] || exit 0
 mkdir -p .nsh/shots
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 cp -r examples/first-bounce "$work/project"
 STROBE_MUTE=1 STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
 case " ${files[*]-} " in "  "|*" App.test.tsx "*) ;; *) exit 0 ;; esac

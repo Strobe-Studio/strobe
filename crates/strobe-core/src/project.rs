@@ -2,9 +2,11 @@
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_player::{Art, Kind, Library, Picture, Scene, Shape, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
@@ -64,6 +66,51 @@ pub fn kind(name: &str) -> &'static str {
 fn text(path: &str, bytes: Vec<u8>) -> Result<String, String> {
     if bytes.contains(&0) { return Err(format!("{path} is not a text file. Open it in another app.")) }
     String::from_utf8(bytes).map_err(|_| format!("{path} is not saved as UTF-8 text. Save it as UTF-8 in another app, or open it there."))
+}
+
+/// Changes whenever the file does. Empty when there is none.
+pub(crate) fn stamp_of(full: &Path) -> String {
+    fs::metadata(full).ok().map_or(String::new(), |m| {
+        let t = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        format!("{t}-{}", m.len())
+    })
+}
+
+/// The file that a link leads to, also when that one is not there yet.
+fn behind(full: &Path) -> PathBuf {
+    let mut at = full.to_owned();
+    // More links than this only lead round in a circle.
+    for _ in 0..40 { match fs::read_link(&at) { Ok(to) => at = at.parent().unwrap_or(Path::new("")).join(to), Err(_) => break } }
+    at
+}
+
+/// Writes a whole file in one step, so a crash never leaves half of it. A link stays a link, and the file keeps its
+/// rights. With a stamp, only when the file is still as it was then: CHANGED if not. `own`: nobody else may read it.
+pub(crate) fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bool) -> Result<(), String> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let why = |e: std::io::Error| format!("{name} could not be saved: {e}");
+    let same = || stamp.is_none_or(|s| stamp_of(full) == s);
+    if !same() { return Err(CHANGED.into()) }
+    let real = behind(full);
+    let dir = real.parent().ok_or("no folder")?;
+    fs::create_dir_all(dir).map_err(why)?;
+    let temp = dir.join(format!(".{}.{}-{}.tmp", real.file_name().unwrap_or_default().to_string_lossy(), std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let done = (|| {
+        let mut how = fs::OpenOptions::new();
+        how.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        if own { std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600); }
+        let mut file = how.open(&temp)?;
+        file.write_all(new.as_bytes())?;
+        if !own && let Ok(m) = fs::metadata(&real) { fs::set_permissions(&temp, m.permissions())?; }
+        file.sync_all()?;
+        drop(file);
+        // That took a moment.
+        if !same() { return Ok(false) }
+        fs::rename(&temp, &real).map(|_| true)
+    })();
+    if !matches!(done, Ok(true)) { let _ = fs::remove_file(&temp); }
+    if done.map_err(why)? { Ok(()) } else { Err(CHANGED.into()) }
 }
 
 impl Project {
@@ -152,10 +199,7 @@ impl Project {
 
     /// Changes whenever the file does. Empty when there is none.
     pub fn stamp(&self, path: &str) -> Result<String, String> {
-        Ok(fs::metadata(self.resolve(path)?).ok().map_or(String::new(), |m| {
-            let t = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-            format!("{t}-{}", m.len())
-        }))
+        Ok(stamp_of(&self.resolve(path)?))
     }
 
     /// The text and its stamp.
@@ -180,19 +224,9 @@ impl Project {
     pub fn write(&self, path: &str, new: &str, stamp: Option<&str>) -> Result<String, String> {
         let full = self.resolve(path)?;
         if let Some(s) = stamp && self.stamp(path)? != s { return Err(CHANGED.into()) }
-        let why = |e: std::io::Error| format!("{path} could not be saved: {e}");
         // Text never replaces a picture or a sound.
-        if full.is_file() { text(path, fs::read(&full).map_err(why)?)?; }
-        let dir = full.parent().ok_or("no folder")?;
-        fs::create_dir_all(dir).map_err(why)?;
-        let temp = dir.join(format!(".{}.{}.tmp", full.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
-        let done = (|| {
-            fs::write(&temp, new)?;
-            if let Ok(m) = fs::metadata(&full) { fs::set_permissions(&temp, m.permissions())?; }
-            fs::File::open(&temp)?.sync_all()?;
-            fs::rename(&temp, &full)
-        })();
-        if let Err(e) = done { let _ = fs::remove_file(&temp); return Err(why(e)) }
+        if full.is_file() { text(path, fs::read(&full).map_err(|e| format!("{path} could not be saved: {e}"))?)?; }
+        put_file(&full, path, new, stamp, false)?;
         self.stamp(path)
     }
 
@@ -320,7 +354,7 @@ pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String
 
 macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
 /// The guides for agents that every project gets. They are ordinary files in template/.
-pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/check-your-work/SKILL.md"];
+pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md"];
 /// Documents to start from and fill in.
 pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md"];
 

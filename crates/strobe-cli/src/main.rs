@@ -2,6 +2,7 @@
 mod flash;
 mod play;
 mod render;
+mod settings;
 
 use std::path::Path;
 use strobe_core::Project;
@@ -13,6 +14,9 @@ strobe play [folder] --all [--json]                      play every script in te
 strobe play [folder] --scene <name> [--steps N] [--hold right,a] [--picture out.png]   play a scene without a script
     --seconds <N> goes with each: how long one may take, 60 when left out
     --seed <N> goes with each: where chance begins, or else what the script says, or 1
+strobe settings                                         your settings and the project's: what is not the default
+strobe settings list [word] | get <name> | set <name> <value> | unset <name> | check | example <file> | files
+    --here goes with set and unset, for this project; --json goes with each
 strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe import-swf <game.swf> <new folder> --game [--components]   every symbol as a clip, to remake a game from
 strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts and keys of a .fla from before Flash CS5, and the clips of its .swf
@@ -24,6 +28,7 @@ strobe render <scene.json> <out.png> --from N          one frame";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "play") { std::process::exit(play::run(&args[1..])) }
+    if args.first().is_some_and(|a| a == "settings") { std::process::exit(settings::run(&args[1..])) }
     if let Err(e) = run(args) { eprintln!("{e}"); std::process::exit(1) }
 }
 

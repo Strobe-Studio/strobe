@@ -44,6 +44,7 @@ bin/test engine                          # engine only; bin/test Play: only Play
 bin/check                                # everything compiles, types of the window; no tests
 bin/shot out.png --open level-1          # a picture of the window, without showing it
 bin/strobe check                         # the strobe command from the code as it is now
+bin/strobe settings list                 # every setting, what it takes and where it comes from
 bin/hidden <command>                     # runs a command whose windows nobody should see
 ```
 
@@ -52,6 +53,8 @@ bin/hidden <command>                     # runs a command whose windows nobody s
 **Do not open windows on the user's screen.** Put `bin/hidden` before anything that opens one, such as `bin/hidden nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`, and `wtype` for a real key), and screenshots work as usual. `bin/test` does this by itself. `STROBE_SHOW=1` shows the windows.
 
 The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.
+
+`bin/test` sets `STROBE_CONFIG` and `STROBE_STATE` to folders of its own, so no test reads or writes the person's settings. Set both yourself when you run a test or the app without it.
 
 Work is done when `bin/test` passes and you have looked at a screenshot of what you changed. Say plainly what you did not test.
 

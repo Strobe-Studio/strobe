@@ -55,4 +55,5 @@ Read the file before you start that kind of work.
 | Writing or changing code, or playing the game by a script | `.agents/skills/game-code/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |
+| Reading or changing a setting: how new drawings and scenes begin, sizes, saving, playing | `.agents/skills/settings/SKILL.md` |
 | Before you say that something is done | `.agents/skills/check-your-work/SKILL.md` |

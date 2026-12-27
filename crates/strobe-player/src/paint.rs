@@ -2,7 +2,8 @@
 use crate::art::{Art, Library, Paint};
 use crate::format::{Blend, Kind, Scene, Shape, color};
 use crate::picture::Picture;
-use crate::play::{self, Now, Place};
+use crate::play::{self, Now, Open, Place};
+use crate::settings::{Values, tied};
 use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
@@ -61,6 +62,8 @@ pub struct Painter {
     hair: f32,
     /// What every colour is multiplied by, then what is added to it.
     tone: [f32; 6],
+    /// The settings of the clip we are in. A scene has none.
+    values: Values,
 }
 
 const PLAIN: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
@@ -73,7 +76,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN, values: Values::new() } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -88,6 +91,7 @@ impl Painter {
         // At least a pixel wide in all, and wider on large pictures.
         self.hair = (scale * 0.5).max(0.5);
         self.tone = PLAIN;
+        self.values.clear();
         self.view = Transform::scale(scale, scale).then_translate(vector(origin[0], origin[1]));
     }
 
@@ -150,7 +154,7 @@ impl Painter {
 
     /// Draws what the clip of an instance shows at this moment.
     fn instance(&mut self, s: &Shape, place: Place, library: &Library) {
-        let Some((clip, mut shapes)) = play::open(s, library, place) else { return };
+        let Some(Open { size, values, mut shapes }) = play::open(s, library, place, &self.values) else { return };
         let mut layer = s.blend != Blend::Normal || s.opacity < 1.0;
         // One plain shape has no overlaps, so it can be seen through without a layer. That is much cheaper.
         if s.blend == Blend::Normal && let [(one, _)] = shapes.as_mut_slice() && matches!(one.kind, Kind::Rect | Kind::Ellipse | Kind::Path) && one.stroke.is_none() && one.inside.is_empty() && one.blend == Blend::Normal {
@@ -160,8 +164,10 @@ impl Painter {
         if layer { self.push(s.opacity, s.blend); }
         let before = (self.view, self.scale, self.tone);
         self.tint(s);
-        self.enter(s.placing(clip.size));
+        self.enter(s.placing(size));
+        let around = std::mem::replace(&mut self.values, values);
         for (s, place) in &shapes { self.placed(s, *place, library); }
+        self.values = around;
         (self.view, self.scale, self.tone) = before;
         if layer { self.pop(); }
     }
@@ -197,7 +203,7 @@ impl Painter {
             let clips = s.kind != Kind::Group;
             if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
             self.enter(s.content());
-            for s in &s.inside { self.placed(s, place, library); }
+            for s in &s.inside { if let Some(s) = tied(s, &self.values) { self.placed(&s, place, library); } }
             (self.view, self.scale) = (before.0, before.1);
             if clips { self.unclip(); }
         }
@@ -212,7 +218,7 @@ impl Painter {
 
     /// The same for a scene that has repeated: clips that are there all along go on where they were.
     pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) {
-        for (s, place) in play::shown(scene, now, 0) { self.placed(&s, place, library); }
+        for (s, place) in play::shown(scene, now, 0, scene.size, &Values::new()) { self.placed(&s, place, library); }
     }
 
     fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {

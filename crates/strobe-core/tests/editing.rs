@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_core::{Command, Editor, Project, Scenes, check, fit};
-use strobe_player::{Kind, Library, Painter, Scene, Shape};
+use strobe_player::{Kind, Library, Painter, Scene, Setting, Shape};
 
 struct Dir(PathBuf);
 impl Dir {
@@ -467,4 +467,109 @@ fn an_instance_is_picked_where_its_clip_is_drawn() {
     drag(&mut e, &[[20.0, 20.0], [30.0, 20.0]]);
     run(&mut e, r#"{"do":"save"}"#);
     assert!(!fs::read_to_string(d.0.join("library/Ball.clip.json")).unwrap().contains("background"));
+}
+
+/// The clip of `clip`, 100 by 100, with these settings and a slot that is tied to the setting "icon".
+fn slotted(settings: &str) -> Scene {
+    let mut c = Scene::parse(&clip(&[])).unwrap();
+    c.settings = serde_json::from_str::<Vec<Setting>>(settings).unwrap();
+    c.layers[0].keys[0].shapes.push(Shape { tie: [("src".into(), "icon".into())].into(), ..instance("Star", 0.0) });
+    c
+}
+fn with(s: Shape, set: &str) -> Shape { Shape { set: serde_json::from_str(set).unwrap(), ..s } }
+fn says(p: &Project) -> Vec<String> { check(p).iter().map(|f| f.to_string()).collect() }
+
+#[test]
+fn files_that_settings_name_are_read() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut c = slotted(r#"[{"name":"icon","type":"clip","value":"library/Star.clip.json"},{"name":"face","type":"picture","value":"library/a.png"},{"name":"label","type":"text","value":""},{"name":"hit","type":"sound","value":null}]"#);
+    c.layers[0].keys[0].shapes[1].src = Some("library/Star.clip.json".into());
+    p.write("library/Card.clip.json", &c.to_text(), None).unwrap();
+    for n in ["Star", "Play"] { p.write(&format!("library/{n}.clip.json"), &clip(&[]), None).unwrap(); }
+    for n in ["a", "b"] { fs::write(d.0.join(format!("library/{n}.png")), png(1, 1, &[0; 4])).unwrap(); }
+    let mut s = uses(&p, &["Card"]);
+    s.layers[0].keys[0].shapes[0] = with(instance("Card", 0.0), r#"{"icon":"library/Play.clip.json","face":"library/b.png","label":"Export .png"}"#);
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    let e = Editor::open(p.clone(), SCENE).unwrap();
+    assert_eq!((held(&e.art), e.art.pictures.len()), (vec!["library/Card.clip.json", "library/Play.clip.json", "library/Star.clip.json"], 2));
+    // Words are no file, however they end.
+    assert_eq!(says(&p), Vec::<String>::new());
+    s.layers[0].keys[0].shapes[0] = with(instance("Card", 0.0), r#"{"icon":"library/No.clip.json","hit":"audio/no.wav"}"#);
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    assert_eq!(says(&p), ["library/No.clip.json", "audio/no.wav"].map(|n| format!("{SCENE}: uses {n}, which does not exist")).into_iter().rev().collect::<Vec<_>>());
+}
+
+#[test]
+fn check_looks_at_what_instances_set() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut b = Scene::parse(&clip(&[])).unwrap();
+    b.settings = serde_json::from_str(r##"[{"name":"color","type":"color","value":"#ffffff"},{"name":"label","type":"text","value":""}]"##).unwrap();
+    p.write("library/Button.clip.json", &b.to_text(), None).unwrap();
+    let mut s = Scene::new("Menu");
+    let button = |name: &str, set: &str| with(Shape { id: name.into(), name: Some(name.into()), ..instance("Button", 0.0) }, set);
+    let mut tied = button("okButton", "{}");
+    tied.tie = [("set.label", "tone"), ("set.color", "tone"), ("set.sound", "tone")].map(|(a, b)| (a.into(), b.into())).into();
+    s.settings = serde_json::from_str(r##"[{"name":"tone","type":"color","value":"#ffffff"}]"##).unwrap();
+    s.layers[0].keys[0].shapes = vec![button("playButton", r##"{"colour":"#ff0000","label":"Play"}"##), button("quitButton", r#"{"color":5}"#), tied];
+    p.write("scenes/menu.scene.json", &s.to_text(), None).unwrap();
+    assert_eq!(says(&p), [
+        "scenes/menu.scene.json: okButton sets sound, but Button has no such setting",
+        "scenes/menu.scene.json: okButton ties label to tone, which is a color, but in Button it is a text",
+        "scenes/menu.scene.json: playButton sets colour, but Button has no such setting",
+        "scenes/menu.scene.json: quitButton sets color to 5, but in Button it has to be a colour like #ff8800",
+    ]);
+}
+
+#[test]
+fn a_loop_through_a_setting_is_found() {
+    let d = Dir::new();
+    let p = d.project();
+    let icon = |value: &str| format!(r#"[{{"name":"icon","type":"clip","value":{value}}}]"#);
+    let put = |name: &str, c: &Scene| { p.write(&format!("library/{name}.clip.json"), &c.to_text(), None).unwrap(); };
+    let lost = |s: &Scene| strobe_core::project::library(&p, s).1;
+    put("Star", &Scene::parse(&clip(&[])).unwrap());
+    // By its own default.
+    put("Card", &slotted(&icon(r#""library/Card.clip.json""#)));
+    let s = uses(&p, &["Card"]);
+    assert_eq!((says(&p), lost(&s)), (vec!["library/Card.clip.json: is inside itself".to_owned()], vec!["library/Card.clip.json is inside itself".to_owned()]));
+    // By what a scene sets.
+    put("Card", &slotted(&icon("null")));
+    assert_eq!((says(&p), lost(&s)), (vec![], vec![]));
+    let mut s = s;
+    s.layers[0].keys[0].shapes[0] = with(instance("Card", 0.0), r#"{"icon":"library/Card.clip.json"}"#);
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    assert_eq!((says(&p).len(), lost(&s).len()), (1, 1));
+    // Passed on: the box gives its thing to the card, which shows it.
+    let mut thing = Scene::parse(&clip(&[])).unwrap();
+    thing.settings = serde_json::from_str(&icon("null").replace("icon", "thing")).unwrap();
+    thing.layers[0].keys[0].shapes.push(Shape { tie: [("set.icon".into(), "thing".into())].into(), ..instance("Card", 0.0) });
+    put("Box", &thing);
+    s.layers[0].keys[0].shapes = vec![with(instance("Box", 0.0), r#"{"thing":"library/Star.clip.json"}"#)];
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    assert_eq!((says(&p), lost(&s)), (vec![], vec![]));
+    s.layers[0].keys[0].shapes = vec![with(instance("Box", 0.0), r#"{"thing":"library/Box.clip.json"}"#)];
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    assert_eq!((says(&p).len(), lost(&s).len()), (2, 1));
+}
+
+#[test]
+fn an_instance_is_picked_where_its_pins_and_ties_put_it() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut c = Scene::parse(&clip(&[]).replace(r#""w":50.0"#, r#""w":20.0,"pin":["right"],"tie":{"show":"on_"}"#).replace("\"layers\"", "\"settings\": [{\"name\":\"on_\",\"type\":\"yesno\",\"value\":true}],\n\"layers\"")).unwrap();
+    c.resize = strobe_player::Resize::Pins;
+    p.write("library/Ball.clip.json", &c.to_text(), None).unwrap();
+    let mut s = uses(&p, &["Ball"]);
+    let wide = Shape { w: 300.0, ..instance("Ball", 100.0) };
+    let hidden = Shape { id: "off".into(), y: 400.0, ..with(wide.clone(), r#"{"on_":false}"#) };
+    s.layers[0].keys[0].shapes = vec![wide, hidden];
+    p.write(SCENE, &s.to_text(), None).unwrap();
+    let mut e = Editor::open(p, SCENE).unwrap();
+    // 200 wider, so the bar is at 200 to 220 of it. Stretched, it would be at 0 to 60.
+    for ([x, y], want) in [([310.0, 150.0], 1), ([140.0, 150.0], 0), ([330.0, 150.0], 0), ([310.0, 450.0], 0)] {
+        drag(&mut e, &[[x, y]; 2]);
+        assert_eq!(e.state()["selected"], want, "{x} {y}");
+    }
 }

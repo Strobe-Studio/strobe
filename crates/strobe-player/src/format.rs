@@ -3,7 +3,9 @@
 use lyon::math::{Angle, Point, Transform, point, vector};
 use lyon::path::{Path, Winding, builder::BorderRadii, iterator::PathIterator};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
+use crate::settings::{self, Setting, Type};
 
 pub const VERSION: u32 = 1;
 
@@ -20,6 +22,9 @@ pub struct Scene {
     /// Empty: see-through, as clips are.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub background: String,
+    /// What an instance of another size does with this clip.
+    #[serde(default, skip_serializing_if = "is_stretch")]
+    pub resize: Resize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio: Vec<Sound>,
     /// Words to show along with the picture, for whoever turns them on.
@@ -28,8 +33,24 @@ pub struct Scene {
     /// Names for frames.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<Label>,
+    /// What each instance of this clip can fill in for itself, in the order people see them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Setting>,
     pub layers: Vec<Layer>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Resize {
+    /// Stretches all of it, as a picture would.
+    #[default] Stretch,
+    /// Lays it out again: the shapes on its layers keep their distance to the edges they are pinned to.
+    Pins }
+
+/// An edge of a clip that a shape is pinned to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge { Left, Right, Top, Bottom }
 
 /// Words shown from a frame until the next caption. Empty words end the one before.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -182,6 +203,15 @@ pub struct Shape {
     /// What a tint cannot say: red, green and blue multiplied by the first three, then the last three added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tone: Option<[f32; 6]>,
+    /// What an instance fills in of its clip's settings. The others are as the clip has them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub set: BTreeMap<String, Value>,
+    /// Which part of it follows which setting of the clip it is in: fill, stroke, opacity, show, src or set.<name>.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tie: BTreeMap<String, String>,
+    /// The edges it keeps its distance to, in a clip that is laid out again for another size.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pin: Vec<Edge>,
     /// Shapes it holds, back to front, counted from the top left corner of its box before it is turned.
     /// They show over its fill, under its outline and only within its outline. A group does not cut them off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -210,6 +240,7 @@ fn is_zero(n: &f32) -> bool { *n == 0.0 }
 fn is_one(n: &f32) -> bool { *n == 1.0 }
 fn is_normal(b: &Blend) -> bool { *b == Blend::Normal }
 fn one() -> f32 { 1.0 }
+fn is_stretch(r: &Resize) -> bool { *r == Resize::Stretch }
 fn is_own(p: &Play) -> bool { *p == Play::Own }
 fn first() -> u32 { 1 }
 fn is_first(n: &u32) -> bool { *n == 1 }
@@ -237,7 +268,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), pin: vec![], inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -386,7 +417,7 @@ impl Shape {
         (out, closed)
     }
 
-    fn check(&self, depth: usize) -> Result<(), String> {
+    fn check(&self, depth: usize, settings: &[Setting]) -> Result<(), String> {
         let bad = |what: &str| Err(format!("shape \"{}\": {what}", self.id));
         if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted].iter().chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).chain(self.view.iter().flatten()).chain(self.pivot.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
         if self.w < 0.0 || self.h < 0.0 || self.width < 0.0 { return bad("sizes cannot be negative") }
@@ -412,12 +443,13 @@ impl Shape {
         if !(0.0..=1.0).contains(&self.mix) || !(0.0..=1.0).contains(&self.tinted) { return bad("mix and tinted go from 0 to 1") }
         if self.skew.abs() >= 90.0 { return bad("skew stays under 90 degrees") }
         for c in [&self.fill, &self.stroke, &self.tint].into_iter().flatten() { if color(c).is_none() { return bad(&format!("\"{c}\" is not a colour like #ff8800")) } }
-        self.inside.iter().try_for_each(|s| s.check(depth + 1))
+        if let Err(e) = settings::check_ties(self, settings) { return bad(&e) }
+        self.inside.iter().try_for_each(|s| s.check(depth + 1, settings))
     }
 
     /// A copy without what is inside.
     pub(crate) fn bare(&self) -> Shape {
-        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), inside: vec![], ..*self }
+        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), set: self.set.clone(), tie: self.tie.clone(), pin: self.pin.clone(), inside: vec![], ..*self }
     }
 
     /// Its text with rounded numbers. Each shape inside gets a line of its own, two spaces further in.
@@ -452,7 +484,7 @@ fn view_for(view: [f32; 2], size: [f32; 2]) -> Option<[f32; 2]> {
 
 impl Scene {
     pub fn new(name: impl Into<String>) -> Self {
-        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), audio: vec![], captions: vec![], labels: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
+        Scene { strobe: VERSION, name: name.into(), size: [1280.0, 720.0], fps: 24.0, length: 48, background: "#ffffff".into(), resize: Resize::Stretch, audio: vec![], captions: vec![], labels: vec![], settings: vec![], layers: vec![Layer::new("layer-1", "Layer 1")] }
     }
 
     /// Reads and checks the file of a scene or a clip. The message says what to fix.
@@ -481,6 +513,7 @@ impl Scene {
             if !names.insert(&l.name) { return Err(format!("two labels have the name \"{}\"", l.name)) }
             if !(1..=self.length).contains(&l.at) { return Err(format!("the label \"{}\" is on frame {}, and there are frames 1 to {}", l.name, l.at, self.length)) }
         }
+        settings::check(&self.settings)?;
         if self.layers.is_empty() { return Err("at least one layer is needed".into()) }
         let mut ids = HashSet::new();
         for l in &self.layers {
@@ -492,7 +525,7 @@ impl Scene {
                 for s in every(&k.shapes) {
                     if !ids.insert(&s.id) { return Err(format!("frame {} of \"{}\" has two shapes with the id \"{}\"", k.at, l.name, s.id)) }
                 }
-                for s in &k.shapes { s.check(1)?; }
+                for s in &k.shapes { s.check(1, &self.settings)?; }
             }
         }
         Ok(())
@@ -504,21 +537,36 @@ impl Scene {
     /// Every art file it uses.
     pub fn art(&self) -> impl Iterator<Item = &str> { self.all(Kind::Art).flat_map(|s| [&s.src, &s.to]).flatten().map(String::as_str) }
 
-    /// Every PNG file it uses.
-    pub fn pictures(&self) -> impl Iterator<Item = &str> { self.all(Kind::Pixels).filter_map(|s| s.src.as_deref()) }
+    /// Every file of this type that a setting names: its own settings, and what it sets on instances. Those go by how
+    /// the name ends, since what the other clip lists is not known here.
+    fn named(&self, kind: Type) -> impl Iterator<Item = &str> {
+        let own = self.settings.iter().filter(move |s| s.kind == kind).filter_map(|s| s.value.as_str());
+        own.chain(self.all(Kind::Clip).flat_map(|s| s.set.values()).filter_map(Value::as_str).filter(move |f| kind.names(f)))
+    }
 
-    /// Every clip file it shows, not those that are only inside these clips.
-    pub fn clips(&self) -> impl Iterator<Item = &str> { self.all(Kind::Clip).filter_map(|s| s.src.as_deref()) }
+    /// Every PNG file it uses, also through settings.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> { self.all(Kind::Pixels).filter_map(|s| s.src.as_deref()).chain(self.named(Type::Picture)) }
+
+    /// Every clip file it shows or gives to a setting, not those that are only inside these clips.
+    pub fn clips(&self) -> impl Iterator<Item = &str> { self.instances().filter_map(|s| s.src.as_deref()).chain(self.named(Type::Clip)) }
+
+    /// Every sound file it uses, also through settings.
+    pub fn sounds(&self) -> impl Iterator<Item = &str> { self.audio.iter().map(|s| s.src.as_str()).chain(self.named(Type::Sound)) }
+
+    /// Every instance of a clip, in all keys and at every depth.
+    pub fn instances(&self) -> impl Iterator<Item = &Shape> { self.all(Kind::Clip) }
 
     /// The file's text: numbers rounded, one shape per line, so it is short to read and changes show clearly.
     pub fn to_text(&self) -> String {
         let q = |s: &str| serde_json::to_string(s).unwrap_or_default();
         let r = |n: f32| (n * 100.0).round() / 100.0;
-        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}{},\n{}{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length,
+        let mut o = format!("{{\n\"strobe\": {}, \"name\": {}, \"size\": [{}, {}], \"fps\": {}, \"length\": {}{}{},\n{}{}{}{}\"layers\": [", self.strobe, q(&self.name), r(self.size[0]), r(self.size[1]), r(self.fps), self.length,
             if self.background.is_empty() { String::new() } else { format!(", \"background\": {}", q(&self.background)) },
+            if self.resize == Resize::Pins { ", \"resize\": \"pins\"" } else { "" },
             if self.audio.is_empty() { String::new() } else { format!("\"audio\": {},\n", serde_json::to_string(&self.audio).unwrap_or_default()) },
             if self.captions.is_empty() { String::new() } else { format!("\"captions\": [\n{}],\n", self.captions.iter().map(|c| format!("  {}", serde_json::to_string(c).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) },
-            if self.labels.is_empty() { String::new() } else { format!("\"labels\": {},\n", serde_json::to_string(&self.labels).unwrap_or_default()) });
+            if self.labels.is_empty() { String::new() } else { format!("\"labels\": {},\n", serde_json::to_string(&self.labels).unwrap_or_default()) },
+            if self.settings.is_empty() { String::new() } else { format!("\"settings\": [\n{}],\n", self.settings.iter().map(|s| format!("  {}", serde_json::to_string(s).unwrap_or_default())).collect::<Vec<_>>().join(",\n")) });
         for (i, l) in self.layers.iter().enumerate() {
             o += if i > 0 { ",\n" } else { "\n" };
             o += &format!("{{\"id\": {}, \"name\": {}, ", q(&l.id), q(&l.name));

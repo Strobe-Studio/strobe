@@ -21,6 +21,7 @@ The format is `crates/strobe-player/src/format.rs`. Files are small JSON that a 
 1. `format.rs`: the field, its default, and its check in `Scene`'s validation.
 2. `tween.rs`: what happens between two keys.
 3. `paint.rs` or `art.rs`: how it is drawn. Editor, video export and web must look the same, so draw it only here.
+   What a clip's instance shows is worked out in `play::open` (layers, tween, pins, ties), which drawing and pointer hits share.
 4. `strobe-core/src/editor.rs`: the command, with undo. One drag is one undo step.
 5. The state sent to the window, and its type in `src/studio.ts`.
 6. Tests: a round trip through JSON, a tween halfway, and the command followed by undo.

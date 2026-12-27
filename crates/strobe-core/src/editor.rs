@@ -3,9 +3,9 @@ use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use strobe_player::format::{color, every};
-use strobe_player::play::{self, Now, Place};
+use strobe_player::play::{self, Now, Open, Place};
 use strobe_player::{point, tween::shapes_at};
-use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
+use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape, Values};
 
 type P = [f32; 2];
 const UNDO: usize = 200;
@@ -131,13 +131,13 @@ fn simplify(p: &[P], by: f32) -> Vec<P> {
     l.extend(simplify(&p[i..], by));
     l
 }
-fn hits(s: &Shape, place: Place, p: P, slack: f32, art: &Library) -> bool {
+fn hits(s: &Shape, place: Place, p: P, slack: f32, art: &Library, around: &Values) -> bool {
     if s.kind == Kind::Clip {
-        let Some((clip, shapes)) = play::open(s, art, place) else { return false };
-        let Some(back) = s.placing(clip.size).inverse() else { return false };
+        let Some(Open { size, values, shapes }) = play::open(s, art, place, around) else { return false };
+        let Some(back) = s.placing(size).inverse() else { return false };
         let q = back.transform_point(point(p[0], p[1])).to_array();
-        let slack = slack * clip.size[0] / s.w.max(1e-3);
-        return shapes.iter().rev().any(|(s, place)| hits(s, *place, q, slack, art))
+        let slack = slack * size[0] / s.w.max(1e-3);
+        return shapes.iter().rev().any(|(s, place)| hits(s, *place, q, slack, art, &values))
     }
     if s.kind == Kind::Art {
         let Some(a) = s.src.as_ref().and_then(|n| art.art.get(n)) else { return false };
@@ -452,7 +452,7 @@ impl Editor {
         let hit = self.scene.layers.iter().rev().filter(|l| !l.hidden && !l.locked)
             .find_map(|l| {
                 let place = Place { now: self.now(), layer: l.key_index(self.frame).map(|k| (l, k)), deep: 0 };
-                shapes_at(l, self.frame).into_iter().rev().find(|s| hits(s, place, p, 4.0 * unit, &self.art)).map(|s| (l.id.clone(), s.id))
+                shapes_at(l, self.frame).into_iter().rev().find(|s| hits(s, place, p, 4.0 * unit, &self.art, &Values::new())).map(|s| (l.id.clone(), s.id))
             });
         let Some((layer, id)) = hit else { if !shift { self.selected.clear(); } return Ok(()) };
         if layer != self.layer { self.layer = layer; self.selected.clear(); }

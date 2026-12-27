@@ -1,6 +1,7 @@
 //! Which frame a clip shows inside a scene. Worked out from the frame number alone, so scrubbing, playing and rendering agree.
 use crate::art::Library;
-use crate::format::{Layer, Play, Scene, Shape, find};
+use crate::format::{Layer, Play, Resize, Scene, Shape, find};
+use crate::settings::{self, Values};
 use crate::tween::shapes_at;
 use std::ops::RangeInclusive;
 
@@ -31,7 +32,8 @@ pub fn part(clip: &Scene, label: &str) -> Option<RangeInclusive<u32>> {
 /// How long an instance has been there, in frames of its holder.
 fn age(s: &Shape, layer: Option<(&Layer, usize)>, now: Now) -> u32 {
     let Some((layer, key)) = layer else { return 0 };
-    let has = |i: usize| find(&layer.keys[i].shapes, &s.id).is_some_and(|o| o.src == s.src);
+    // One tied to a setting shows another file than the one written beside it.
+    let has = |i: usize| find(&layer.keys[i].shapes, &s.id).is_some_and(|o| match (o.tie.get("src"), s.tie.get("src")) { (None, None) => o.src == s.src, (a, b) => a == b });
     // One that fades in on the way to its first key starts to move on that key.
     if s.play == Play::Hold || !has(key) { return 0 }
     if s.play == Play::Follow { return now.frame.saturating_sub(layer.keys[key].at) }
@@ -54,18 +56,36 @@ pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now)
     Now { frame: start + at, passed, fps: clip.fps }
 }
 
-/// What the layers of a scene or clip show, back to front, without the hidden ones.
-pub fn shown(scene: &Scene, now: Now, deep: usize) -> Vec<(Shape, Place<'_>)> {
+/// What the layers of a scene or clip show at a size, back to front, without the hidden ones: tweened, then laid out for
+/// that size, then with the ties of the shapes on the layers filled in.
+pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> {
+    let pins = scene.resize == Resize::Pins && size != scene.size;
     scene.layers.iter().filter(|l| !l.hidden).flat_map(|l| {
         let place = Place { now, layer: l.key_index(now.frame).map(|k| (l, k)), deep };
-        shapes_at(l, now.frame).into_iter().map(move |s| (s, place))
+        shapes_at(l, now.frame).into_iter().filter_map(move |mut s| {
+            if pins { settings::pin(&mut s, scene.size, size); }
+            Some((settings::tie(s, values)?, place))
+        })
     }).collect()
 }
 
-/// The clip of an instance and what it shows. None when its file is not there, or too many clips are inside each other.
-pub fn open<'a>(s: &Shape, library: &'a Library, place: Place) -> Option<(&'a Scene, Vec<(Shape, Place<'a>)>)> {
+/// An instance's clip as it is at a moment.
+pub struct Open<'a> {
+    /// The size it is laid out for, which the instance's box shows.
+    pub size: [f32; 2],
+    /// What its settings are here. Shapes inside other shapes still have to be tied to them.
+    pub values: Values,
+    pub shapes: Vec<(Shape, Place<'a>)>,
+}
+
+/// What an instance shows, given the settings of the clip around it. None when its file is not there, or too many
+/// clips are inside each other.
+pub fn open<'a>(s: &Shape, library: &'a Library, place: Place, around: &Values) -> Option<Open<'a>> {
     let clip = library.clips.get(s.src.as_ref()?).filter(|_| place.deep < DEPTH)?;
-    Some((clip, shown(clip, inside(s, clip, place.layer, place.now), place.deep + 1)))
+    let size = if clip.resize == Resize::Pins { [s.w, s.h] } else { clip.size };
+    let values = settings::values(clip, s, around);
+    let shapes = shown(clip, inside(s, clip, place.layer, place.now), place.deep + 1, size, &values);
+    Some(Open { size, values, shapes })
 }
 
 #[cfg(test)]
@@ -172,7 +192,7 @@ mod tests {
         p.shape(&ball(), &library);
         assert!(p.mesh.indices.is_empty());
         let mut place = Place::LOOSE;
-        while let Some((_, s)) = open(&ball(), &library, place) { place = s[0].1; }
+        while let Some(o) = open(&ball(), &library, place, &Values::new()) { place = o.shapes[0].1; }
         assert_eq!(place.deep, 32);
     }
 }

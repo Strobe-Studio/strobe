@@ -1,12 +1,12 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
-use crate::project::{Entry, Project, read_art, read_picture};
+use crate::project::{Entry, Project, read_art, read_picture, within};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::Scene;
+use strobe_player::{Scene, Setting, Type};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -34,19 +34,22 @@ pub fn check(project: &Project) -> Vec<Finding> {
         match project.info(name) { Ok(_) => None, Err(e) if e.contains("outside") => Some(format!("uses {name}, which is outside the project")), Err(_) => Some(format!("uses {name}, which does not exist")) }
     };
     let (mut art, mut pictures) = (BTreeSet::new(), BTreeSet::new());
-    // The clips that each clip shows.
-    let mut within: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut scenes: BTreeMap<&str, (&str, Scene)> = BTreeMap::new();
     for f in files.iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
-        let scene = match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => s, Err(e) => { say(&f.path, None, e); continue } };
-        for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.audio.iter().map(|s| s.src.as_str())).collect::<BTreeSet<_>>() {
-            if let Some(e) = missing(name) { say(&f.path, None, e); }
+        match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => { scenes.insert(&f.path, (f.kind, s)); } Err(e) => say(&f.path, None, e) }
+    }
+    for (path, (_, scene)) in &scenes {
+        let (wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
+        for e in wrong { say(path, None, e); }
+        for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.sounds()).filter(|n| !words.contains(n)).collect::<BTreeSet<_>>() {
+            if let Some(e) = missing(name) { say(path, None, e); }
         }
-        if f.kind == "clip" { within.insert(&f.path, scene.clips().map(str::to_owned).collect()); }
         art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
         pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
     }
-    for name in within.keys() {
-        let (mut left, mut seen) = (vec![*name], HashSet::new());
+    let within = within(&scenes.iter().map(|(path, (_, s))| (*path, s)).collect());
+    for name in scenes.iter().filter(|(_, (kind, _))| *kind == "clip").map(|(path, _)| *path) {
+        let (mut left, mut seen) = (vec![name], HashSet::new());
         while let Some(n) = left.pop() { left.extend(within.get(n).into_iter().flatten().map(String::as_str).filter(|n| seen.insert(*n))); }
         if seen.contains(name) { say(name, None, "is inside itself".into()); }
     }
@@ -72,6 +75,33 @@ pub fn check(project: &Project) -> Vec<Finding> {
     }
     out.sort();
     out
+}
+
+/// What is wrong with what a scene or clip fills in on its instances. Also the values that are words there, which are
+/// no files, however they end.
+fn fillings<'a>(scene: &'a Scene, clip: impl Fn(&str) -> Option<&'a Scene>) -> (BTreeSet<String>, HashSet<&'a str>) {
+    let (mut wrong, mut words) = (BTreeSet::new(), HashSet::new());
+    for s in scene.instances() {
+        let Some((src, of)) = s.src.as_deref().and_then(|src| Some((src, clip(src)?))) else { continue };
+        let (who, what) = (s.name.as_ref().unwrap_or(&s.id), src.rsplit('/').next().unwrap_or(src).split('.').next().unwrap_or(src));
+        let find = |name: &str| -> Option<&'a Setting> { of.settings.iter().find(|o| o.name == name) };
+        let none = |name: &str| format!("{who} sets {name}, but {what} has no such setting");
+        for (name, value) in &s.set {
+            match find(name) {
+                None => { wrong.insert(none(name)); }
+                Some(o) if !o.takes(value) => { wrong.insert(format!("{who} sets {name} to {value}, but in {what} it has to be {}", o.wants())); }
+                Some(o) => if matches!(o.kind, Type::Text | Type::Choice) { words.extend(value.as_str()); }
+            }
+        }
+        for (name, from) in s.tie.iter().filter_map(|(part, from)| Some((part.strip_prefix("set.")?, from))) {
+            match (find(name), scene.settings.iter().find(|o| o.name == *from)) {
+                (None, _) => { wrong.insert(none(name)); }
+                (Some(a), Some(b)) if a.kind != b.kind => { wrong.insert(format!("{who} ties {name} to {from}, which is a {}, but in {what} it is a {}", b.kind.word(), a.kind.word())); }
+                _ => {}
+            }
+        }
+    }
+    (wrong, words)
 }
 
 /// Checks a project in the background, over and over, for whoever asks.

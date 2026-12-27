@@ -1,6 +1,6 @@
 ---
 name: scenes
-description: Use when making or changing a Strobe scene (scenes/*.scene.json) or clip (library/*.clip.json) - layers, drawings on frames, tweens, timing, captions and sound.
+description: Use when making or changing a Strobe scene (scenes/*.scene.json) or clip (library/*.clip.json) - layers, drawings on frames, tweens, timing, settings, captions and sound.
 ---
 
 # Scenes
@@ -134,12 +134,67 @@ A scene, or another clip, shows it with shapes of the kind `clip`:
 | `first` | The clip's frame to start from, or to hold. Left out: 1. |
 | `once` | `true`: it stops on its last frame. Left out: it repeats. |
 
-- The box shows the clip's whole `size`, stretched. Keep w and h in its proportions.
+- The box shows the clip's whole `size`, stretched. Keep w and h in its proportions, unless the clip has pins (see Settings).
 - `rot`, `skew`, `flip`, `pivot`, `opacity`, `blend` and `tint` work on the whole instance. It has no `fill`, `stroke`, `points` or `inside`.
 - In a tween an instance moves, turns and changes colour. With another `src` on the next key, it changes on that key. It never turns into another shape: it fades.
 - The clip keeps its own `fps`: 12 in a scene of 24 shows each frame twice.
 - A clip cannot be inside itself, also not through others. `strobe check` says so.
 - Sound in a clip is not heard. Put it in the scene.
+
+## Settings
+
+A clip can list `settings` that each instance fills in for itself. **Make one clip with settings, not ten copies of it:** a change to the clip then reaches them all. This is `library/Button.clip.json`:
+
+```json
+{
+"strobe": 1, "name": "Button", "size": [200, 60], "fps": 24, "length": 3, "resize": "pins",
+"labels": [{"at":1,"name":"up"},{"at":2,"name":"over"},{"at":3,"name":"down"}],
+"settings": [
+  {"name":"label","type":"text","value":"Button"},
+  {"name":"color","type":"color","value":"#ffcf3f"},
+  {"name":"strength","type":"number","value":1,"min":0,"max":1},
+  {"name":"badge","type":"yesno","value":false},
+  {"name":"mood","type":"choice","value":"calm","options":["calm","angry"]},
+  {"name":"icon","type":"clip","value":null}],
+"layers": [
+{"id": "layer-1", "name": "Button", "keys": [
+  {"at": 1, "shapes": [
+    {"id":"back","kind":"rect","x":0,"y":0,"w":200,"h":60,"fill":"#ffcf3f","tie":{"fill":"color","opacity":"strength"},"pin":["left","right","top","bottom"]},
+    {"id":"icon","kind":"clip","src":"library/Star.clip.json","x":10,"y":10,"w":40,"h":40,"tie":{"src":"icon"},"pin":["left"]},
+    {"id":"dot","kind":"ellipse","x":184,"y":-6,"w":22,"h":22,"fill":"#ef4444","tie":{"show":"badge"},"pin":["right","top"]},
+    {"id":"brows","kind":"path","x":90,"y":20,"w":20,"h":6,"points":[[0,0],[10,6],[20,0]],"stroke":"#1f2430","tie":{"show":"mood=angry"}}]}]}
+]}
+```
+
+An instance keeps in `set` only what differs from the clip's own values. The second one here sits in another clip, with settings `okLabel` and `color` of its own, and passes those on:
+
+```
+{"id":"shape-9","kind":"clip","src":"library/Button.clip.json","name":"playButton","x":540,"y":600,"w":260,"h":60,"set":{"color":"#22c55e","icon":"library/Play.clip.json"}}
+{"id":"ok","kind":"clip","src":"library/Button.clip.json","x":20,"y":200,"w":200,"h":60,"tie":{"set.label":"okLabel","set.color":"color"}}
+```
+
+| `type` | `value` |
+|---|---|
+| `text` | Text. Nothing shows it yet. |
+| `number` | A number, within `min` and `max` when they are given. |
+| `yesno` | `true` or `false`. |
+| `color` | A colour such as `"#ff8800"`. |
+| `choice` | One of `options`. |
+| `picture`, `clip`, `sound` | A file: `.png`, `.clip.json` or a sound. `null` for nothing. Sounds are not played yet. |
+
+A name starts with a letter and holds only letters, digits and `_`. Names that every clip has already are an error, such as `x`, `w`, `name`, `play` and `visible`.
+
+`tie` makes a part of a shape follow a setting **of the file the shape is in**. It holds in every frame and wins over a tween, but each key lists it again, like all of a shape. Keep the fixed value beside it.
+
+| Tie | Setting | What it does |
+|---|---|---|
+| `fill`, `stroke` | `color` | Takes the colour. How far it is seen through stays its own. |
+| `opacity` | `number` | 0 to 1, multiplied with its own. |
+| `show` | `yesno`, or `"name=option"` of a `choice` | Drawn only when yes, or when that option is chosen. |
+| `src` | `picture` on `pixels`, `clip` on `clip` | Shows another file. `null` draws nothing. |
+| `set.<name>` | The same type | On an instance: passes the setting on to it. |
+
+**Other sizes:** an instance stretches the whole clip, corners and all. With `"resize": "pins"` on the clip it is laid out again: each shape directly on a layer keeps its distance to the edges in its `pin`: `left`, `right`, `top`, `bottom`. Both sides: it grows with the clip. One side: it keeps its size and moves with that edge. Neither: it keeps its size, and its middle stays at the same part of the clip.
 
 There are no text shapes or cameras yet. Do not invent fields for them. Lettering is drawn as paths.
 

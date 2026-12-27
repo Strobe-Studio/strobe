@@ -6,11 +6,13 @@ pub mod format;
 pub mod paint;
 pub mod picture;
 pub mod play;
+pub mod settings;
 pub mod tween;
 
 pub use lyon::math::{Transform, point};
 pub use art::{Art, Library};
-pub use format::{Blend, Ease, Key, Kind, Layer, Play, Scene, Shape};
+pub use format::{Blend, Ease, Edge, Key, Kind, Layer, Play, Resize, Scene, Shape};
 pub use paint::{Painter, Step, Vertex};
 pub use picture::Picture;
 pub use play::Now;
+pub use settings::{Setting, Type, Values};

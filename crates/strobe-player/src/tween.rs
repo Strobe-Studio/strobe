@@ -75,7 +75,7 @@ pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
         s.reframe(if s.flip { 2.0 * s.x + s.w - p.x - p.w } else { p.x }, p.y, p.w, p.h);
         (s.kind, s.points, s.closed, s.smooth, s.tinted) = (p.kind, p.points, p.closed, p.smooth, mix(a.tinted, b.tinted, t));
         s
-    } else { Shape { blend: a.blend, name: a.name.clone(), ..morph(a, b, t) } };
+    } else { Shape { blend: a.blend, name: a.name.clone(), tie: a.tie.clone(), pin: a.pin.clone(), ..morph(a, b, t) } };
     s.fill = mix_color(&a.fill, &b.fill, t);
     s.stroke = mix_color(&a.stroke, &b.stroke, t);
     s.tint = if a.tint.is_none() || a.tinted == 0.0 { b.tint.clone() } else if b.tint.is_none() || b.tinted == 0.0 { a.tint.clone() } else { mix_color(&a.tint, &b.tint, t) };

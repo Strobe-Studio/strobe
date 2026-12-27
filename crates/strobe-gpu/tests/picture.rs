@@ -262,3 +262,22 @@ fn a_clip_is_seen_through_as_one() {
         assert_eq!(p.steps.len(), n, "{src}: {:?}", p.steps);
     }
 }
+
+#[test]
+fn instances_of_one_clip_have_colours_of_their_own() {
+    let clip = Scene::parse(r##"{"strobe":1,"name":"Bar","size":[20,20],"fps":24,"length":1,"resize":"pins","settings":[{"name":"color","type":"color","value":"#ff0000"}],
+        "layers":[{"id":"l","name":"L","keys":[{"at":1,"shapes":[
+            {"id":"back","kind":"rect","x":0,"y":0,"w":20,"h":20,"fill":"#ff0000","tie":{"fill":"color"},"pin":["left","right","top","bottom"]},
+            {"id":"end","kind":"rect","x":14,"y":0,"w":6,"h":20,"fill":"#000000","pin":["right","top"]}]}]}]}"##).unwrap();
+    let mut library = Library::default();
+    library.clips.insert("Bar.clip.json".into(), Arc::new(clip));
+    let bar = |y, w, color: Option<&str>| Shape { src: Some("Bar.clip.json".into()), set: color.map(|c| ("color".to_owned(), c.into())).into_iter().collect(), ..Shape::new("b", Kind::Clip, 0.0, y, w, 20.0) };
+    let [p] = draw([&|p| { p.shape(&bar(0.0, 60.0, Some("#00ff00")), &library); p.shape(&bar(20.0, 40.0, Some("#0000ff")), &library); p.shape(&bar(40.0, 20.0, None), &library); }]);
+    for (y, end, color) in [(10, 54, [0, 255, 0]), (30, 34, [0, 0, 255]), (50, 14, [255, 0, 0])] {
+        p.has(2, y, color);
+        // The end stays 6 wide, however wide the bar is.
+        p.has(end - 2, y, color);
+        for x in [end + 1, end + 4] { p.has(x, y, [0; 3]); }
+        if end + 8 < SIZE { p.has(end + 8, y, [255; 3]); }
+    }
+}

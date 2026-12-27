@@ -1,11 +1,11 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
-use strobe_player::{Art, Kind, Library, Picture, Scene};
+use strobe_player::{Art, Kind, Library, Picture, Scene, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
@@ -207,14 +207,19 @@ pub(crate) struct News { pub changed: bool, pub problems: Vec<String> }
 /// Brings a library up to date with a scene and all the clips in it: their art, their pictures and their clips.
 /// Files that are not used any more are forgotten.
 pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, library: &mut Library) -> News {
-    let mut round = Round { project, shelf, library, seen: HashSet::new(), reading: vec![], loops: BTreeSet::new(), news: News::default() };
+    let mut round = Round { project, shelf, library, seen: HashSet::new(), news: News::default() };
     round.scene(scene);
-    let Round { seen, loops, mut news, .. } = round;
+    let Round { seen, mut news, .. } = round;
     let used = |kind, name: &str| seen.contains(&(kind, name.to_owned()));
     let before = shelf.stamps.len();
     shelf.stamps.retain(|f, _| seen.contains(f));
     news.changed |= shelf.stamps.len() != before;
     shelf.clips.retain(|n, _| used(Kind::Clip, n));
+    // The scene itself has no name here.
+    let all: BTreeMap<&str, &Scene> = shelf.clips.iter().map(|(n, c)| (n.as_str(), &**c)).chain([("", scene)]).collect();
+    let (within, mut loops) = (within(&all), BTreeSet::new());
+    let mut done = HashSet::new();
+    for n in within.keys() { if !done.contains(n.as_str()) { around(n, &within, &mut vec![], &mut done, &mut loops); } }
     library.art.retain(|n, _| used(Kind::Art, n));
     library.pictures.retain(|n, _| used(Kind::Pixels, n));
     library.clips = shelf.clips.iter().filter(|(n, _)| !loops.contains(*n)).map(|(n, c)| (n.clone(), c.clone())).collect();
@@ -222,22 +227,57 @@ pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, librar
     news
 }
 
-struct Round<'a> { project: &'a Project, shelf: &'a mut Shelf, library: &'a mut Library, seen: HashSet<File>,
-    /// The clips we are in, from the outside in.
-    reading: Vec<String>,
-    loops: BTreeSet<String>, news: News }
+/// The clips that each scene or clip can show, by its name. A shape tied to a setting can show whatever that setting is
+/// given anywhere among these files.
+pub(crate) fn within(all: &BTreeMap<&str, &Scene>) -> BTreeMap<String, BTreeSet<String>> {
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // The clips that each clip's settings can be.
+    let mut can: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    for (name, scene) in all { for s in scene.settings.iter().filter(|s| s.kind == Type::Clip) { can.entry((name, &s.name)).or_default().extend(s.value.as_str()); } }
+    // What is set on one clip can be passed on to the next, so go round until nothing is new.
+    loop {
+        let mut more = false;
+        for (name, scene) in all {
+            for s in scene.instances() {
+                let shows: Vec<&str> = match s.tie.get("src") { Some(t) => can.get(&(*name, t.as_str())).into_iter().flatten().copied().collect(), None => s.src.as_deref().into_iter().collect() };
+                for clip in shows {
+                    if !out.get(*name).is_some_and(|o| o.contains(clip)) { out.entry((*name).into()).or_default().insert(clip.into()); more = true; }
+                    let Some((clip, of)) = all.get_key_value(clip) else { continue };
+                    for setting in of.settings.iter().filter(|s| s.kind == Type::Clip) {
+                        let passed = s.tie.get(&format!("set.{}", setting.name)).and_then(|t| can.get(&(*name, t.as_str()))).cloned().unwrap_or_default();
+                        let given = s.set.get(&setting.name).filter(|v| setting.takes(v)).and_then(|v| v.as_str());
+                        let into = can.entry((clip, &setting.name)).or_default();
+                        let before = into.len();
+                        into.extend(passed.into_iter().chain(given));
+                        more |= into.len() > before;
+                    }
+                }
+            }
+        }
+        if !more { return out }
+    }
+}
+
+/// Finds the clips that are inside themselves, going in from one of them. `path` is what we are in.
+fn around<'a>(name: &'a str, within: &'a BTreeMap<String, BTreeSet<String>>, path: &mut Vec<&'a str>, done: &mut HashSet<&'a str>, loops: &mut BTreeSet<String>) {
+    path.push(name);
+    for n in within.get(name).into_iter().flatten() {
+        if path.contains(&n.as_str()) { loops.insert(n.clone()); } else if !done.contains(n.as_str()) { around(n, within, path, done, loops); }
+    }
+    path.pop();
+    done.insert(name);
+}
+
+struct Round<'a> { project: &'a Project, shelf: &'a mut Shelf, library: &'a mut Library, seen: HashSet<File>, news: News }
 
 impl Round<'_> {
     fn scene(&mut self, scene: &Scene) {
         for n in scene.art().collect::<BTreeSet<_>>() { self.file(Kind::Art, n); }
         for n in scene.pictures().collect::<BTreeSet<_>>() { self.file(Kind::Pixels, n); }
         for n in scene.clips().collect::<BTreeSet<_>>() {
-            if self.reading.iter().any(|r| r == n) { self.loops.insert(n.into()); continue }
             if !self.file(Kind::Clip, n) { continue }
             let Some(clip) = self.shelf.clips.get(n).cloned() else { continue };
-            self.reading.push(n.into());
             self.scene(&clip);
-            self.reading.pop();
         }
     }
 

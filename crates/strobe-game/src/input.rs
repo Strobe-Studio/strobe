@@ -53,7 +53,7 @@ keys! {
 
 impl Key {
     /// What to say of a key that is not there. Names from browsers, such as ArrowLeft, lead to ours.
-    pub(crate) fn missing(name: &str) -> String {
+    pub fn missing(name: &str) -> String {
         let low = name.to_lowercase();
         let bare = ["arrow", "key", "digit"].iter().find_map(|p| low.strip_prefix(p)).unwrap_or(&low);
         let bare = match bare { " " => "space", "control" => "ctrl", "esc" => "escape", "return" => "enter", b => b };

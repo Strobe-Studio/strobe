@@ -24,7 +24,7 @@
 | `crates/strobe-sound` | Plays sound. No system packages needed. |
 | `crates/strobe-game` | A running game: clips that play, stop and move on their own. With the feature `quick` also their TypeScript, through `js/strobe.js`. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
-| `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column, and opened as a game. Never part of a finished game. |
+| `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column, and opened as a game or played by a script. Never part of a finished game. |
 | `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
 | `crates/strobe-cli` | The `strobe` command. |
 | `ext/strobe-native` | Joins the engine to the window. Keep it thin. |

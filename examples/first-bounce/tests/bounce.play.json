@@ -1,0 +1,7 @@
+{ "scene": "first-bounce", "steps": [
+  { "expect": "frame == 1" },
+  { "wait": 33 },
+  { "expect": "frame == 14" },
+  { "until": "frame == 28", "most": 60 },
+  { "expect": "step == 68" }
+] }

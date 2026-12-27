@@ -16,7 +16,7 @@ pub fn apart(a: &str, b: &str) -> usize {
 }
 
 /// " Did you mean Ball?", or nothing when no name is near. At least one letter has to be the same.
-pub(crate) fn hint<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> String {
+pub fn hint<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> String {
     names.map(|n| (apart(&n.to_lowercase(), &word.to_lowercase()), apart(n, word), n))
         .filter(|(d, _, n)| *d <= 2 && *d < n.rsplit('/').next().unwrap_or("").chars().count()).min()
         .map_or(String::new(), |(_, _, n)| format!(" Did you mean {n}?"))

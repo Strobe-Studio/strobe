@@ -1,5 +1,6 @@
 //! strobe: the command line.
 mod flash;
+mod play;
 mod render;
 
 use std::path::Path;
@@ -7,6 +8,10 @@ use strobe_core::Project;
 
 const HELP: &str = "strobe new <folder>                                    make a project, with guides for agents
 strobe check [folder]                                  find broken scenes, missing files, dead links and misplaced files
+strobe play [folder] --script <file> [--json]            play a game by a script, without a screen (- reads it from the pipe)
+strobe play [folder] --all [--json]                      play every script in tests/
+strobe play [folder] --scene <name> [--steps N] [--hold right,a] [--picture out.png]   play a scene without a script
+    --seconds <N> goes with each: how long one may take, 60 when left out
 strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe import-swf <game.swf> <new folder> --game [--components]   every symbol as a clip, to remake a game from
 strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts and keys of a .fla from before Flash CS5, and the clips of its .swf
@@ -16,7 +21,9 @@ strobe render <scene.json> <out.mp4> [--from N] [--to N] [--width N]
 strobe render <scene.json> <out.png> --from N          one frame";
 
 fn main() {
-    if let Err(e) = run(std::env::args().skip(1).collect()) { eprintln!("{e}"); std::process::exit(1) }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "play") { std::process::exit(play::run(&args[1..])) }
+    if let Err(e) = run(args) { eprintln!("{e}"); std::process::exit(1) }
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {

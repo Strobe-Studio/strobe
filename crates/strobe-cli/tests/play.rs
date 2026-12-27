@@ -1,0 +1,313 @@
+//! strobe play: the real command plays small games made for it.
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+use strobe_core::{Project, check};
+
+const EXAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce");
+const SKILL: &str = include_str!("../../strobe-core/template/.agents/skills/game-code/SKILL.md");
+
+/// A project in a folder that goes away again.
+struct Temp(PathBuf);
+impl Drop for Temp { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
+impl Temp {
+    fn new(files: &[(&str, &str)]) -> Temp {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let t = Temp(std::env::temp_dir().join(format!("strobe-play-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
+        t.put("strobe.json", "{\"strobe\": 1, \"name\": \"Test\"}\n");
+        for (path, text) in files { t.put(path, text); }
+        t
+    }
+    fn put(&self, path: &str, text: &str) { let p = self.0.join(path); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, text).unwrap(); }
+    fn at(&self) -> &str { self.0.to_str().unwrap() }
+    fn found(&self) -> Vec<String> { check(&Project::open(self.at()).unwrap()).iter().map(|f| f.to_string()).collect() }
+    /// Plays these steps in the scene "main", from the pipe. Gives the exit code and the answer.
+    fn play(&self, steps: Value) -> (i32, Value) { self.script(&json!({ "scene": "main", "steps": steps }).to_string()) }
+    fn script(&self, script: &str) -> (i32, Value) {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_strobe")).args(["play", self.at(), "--script", "-", "--json"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        c.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+        let out = c.wait_with_output().unwrap();
+        (out.status.code().unwrap(), serde_json::from_slice(&out.stdout).unwrap())
+    }
+    /// Plays steps that go well.
+    fn well(&self, steps: Value) -> Value { let (code, r) = self.play(steps); assert!(code == 0 && r["ok"] == true, "{r:#}"); r }
+    /// What the first failure says.
+    fn fails(&self, steps: Value) -> String { let (code, r) = self.play(steps); assert_eq!((code, &r["ok"]), (1, &json!(false)), "{r:#}"); r["failed"][0]["says"].as_str().unwrap_or_else(|| panic!("{r:#}")).to_owned() }
+}
+fn strobe(args: &[&str]) -> Output { Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).output().unwrap() }
+fn text(bytes: &[u8]) -> String { String::from_utf8(bytes.to_vec()).unwrap() }
+
+/// A scene or clip of one frame.
+fn film(size: [u32; 2], more: &str, shapes: &[String]) -> String {
+    format!("{{\"strobe\":1,\"name\":\"T\",\"size\":{size:?},\"fps\":60,\"length\":1,{more}\"layers\":[{{\"id\":\"l\",\"name\":\"l\",\"keys\":[{{\"at\":1,\"shapes\":[{}]}}]}}]}}", shapes.join(","))
+}
+fn square(color: &str) -> String { film([100, 100], "", &[format!(r##"{{"id":"s","kind":"rect","x":0,"y":0,"w":100,"h":100,"fill":"{color}"}}"##)]) }
+/// An instance of 100 by 100, called as its clip but small.
+fn on(clip: &str, x: i32, y: i32, more: &str) -> String { let id = clip.to_lowercase(); format!(r#"{{"id":"{id}","kind":"clip","src":"library/{clip}.clip.json","name":"{id}","x":{x},"y":{y},"w":100,"h":100{more}}}"#) }
+fn class(name: &str, base: &str, body: &str) -> String { format!("import {{ {base}, keys, pointer, game }} from \"strobe\";\nexport default class {name} extends {base} {{\n{body}\n}}\n") }
+
+/// A hero who walks with the arrows, and a scene that tells what it hears.
+fn hero() -> Temp {
+    Temp::new(&[
+        ("scenes/main.scene.json", &film([800, 600], "", &[on("Hero", 0, 0, "")])),
+        ("scenes/other.scene.json", &film([800, 600], "", &[])),
+        ("library/Hero.clip.json", &square("#ff0000")),
+        ("library/Hero.ts", &class("Hero", "Clip", "  lives = 3; bag = { gold: 5 }; list = [1]; label = \"Well done, Ada\"; target = null; pressed = 0;\n  update() { if (keys.down(\"right\")) this.x += 5; }\n  onPress() { this.pressed++; }\n  die() {}")),
+        ("scenes/main.ts", &class("Main", "Scene", "  most = 3; given = 0; heard = \"\"; down = 0; way = \"\";\n  start(data) { this.given = data?.lives ?? 0; }\n  update() {\n    this.heard += keys.typed;\n    for (const k of [\"space\", \"a\", \"right\"]) { if (keys.hit(k)) this.heard += `[${k}`; if (keys.up(k)) this.heard += `]`; }\n    if (keys.down(\"space\")) this.down++;\n    if (pointer.down) this.way += `${pointer.x} `;\n  }")),
+    ])
+}
+
+#[test]
+fn the_ball_of_the_example_is_on_the_ground() {
+    let r = strobe(&["play", EXAMPLE, "--script", "tests/bounce.play.json"]);
+    assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
+    // The same in a picture: the ball is flat and touches the ground, and is not where it began.
+    let t = Temp::new(&[]);
+    let out = t.0.join("ground.png");
+    let r = strobe(&["play", EXAMPLE, "--scene", "first-bounce", "--steps", "33", "--picture", out.to_str().unwrap()]);
+    assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
+    let (size, pixels) = picture(&out);
+    let at = |x: usize, y: usize| &pixels[(y * size[0] as usize + x) * 4..][..3];
+    assert_eq!((size, at(560, 555), at(560, 200)), ([1280, 720], &[0xef, 0x44, 0x44][..], &[0xfd, 0xe7, 0xc3][..]));
+}
+
+fn picture(path: &Path) -> ([u32; 2], Vec<u8>) {
+    let mut r = png::Decoder::new(std::io::BufReader::new(fs::File::open(path).unwrap())).read_info().unwrap();
+    let mut pixels = vec![0; r.output_buffer_size().unwrap()];
+    let info = r.next_frame(&mut pixels).unwrap();
+    ([info.width, info.height], pixels)
+}
+
+#[test]
+fn every_kind_of_step() {
+    let t = hero();
+    let r = t.well(json!([
+        { "wait": 1 }, { "expect": "hero.x == 50" }, { "expect": "step == 1" },
+        { "hold": ["right"], "for": 60 }, { "expect": "hero.x == 350" }, { "expect": "time == 1.0166" },
+        // Held on without a gap, and let go in the next step.
+        { "hold": ["right"], "for": 2 }, { "expect": "heard == '[right'" }, { "wait": 1 }, { "expect": "heard == '[right]'" }, { "expect": "hero.x == 360" },
+        { "tap": "space" }, { "tap": "space" }, { "expect": "down == 4" }, { "expect": "heard == '[right][space][space]'" },
+        { "hold": ["space"], "for": 1 }, { "tap": "space" }, { "expect": "heard == '[right][space][space][space][space]'" },
+        { "press": "hero" }, { "expect": "hero.pressed == 1" }, { "press": [360, 50] }, { "expect": "hero.pressed == 2" }, { "press": [10, 10] }, { "expect": "hero.pressed == 2" },
+        { "until": "step == 100" }, { "say": "step" }, { "say": "hero.label" }, { "say": "hero.target" },
+    ]));
+    assert_eq!(r["said"], json!([{ "step": 26, "line": 1, "what": "step", "value": 100 }, { "step": 27, "line": 1, "what": "hero.label", "value": "Well done, Ada" }, { "step": 28, "line": 1, "what": "hero.target", "value": null }]));
+    assert_eq!((&r["steps"], &r["seconds"]), (&json!(100), &json!(100.0 / 60.0)));
+    t.well(json!([{ "type": "Aa b" }, { "wait": 1 }, { "expect": "heard == 'A[a]a[a] [space]b'" }]));
+    t.well(json!([{ "drag": [[100, 300], [400, 300]], "for": 3 }, { "expect": "way == '100 200 300 400 '" }]));
+    t.well(json!([{ "goto": "other" }, { "expect": "scene == other" }, { "expect": "count(Hero) == 0" }]));
+    let (code, _) = t.script(r#"{ "scene": "main", "data": { "lives": 7 }, "steps": [ { "wait": 1 }, { "expect": "given == 7" } ] }"#);
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn comparisons_look_names_up() {
+    let t = hero();
+    t.well(json!(["hero.lives == 3", "3 <= hero.lives", "hero.bag.gold > 4", "hero.list.length == 1", "hero.lives == scene.most", "hero.label == 'Well done, Ada'", "hero.visible == true", "hero.target == null", "hero.target != 3", "count(Hero) == 1", "scene != other", "hero.x > -3"].map(|e| json!({ "expect": e }))));
+    for (expect, says) in [
+        ("hero.x > 400", "it is 50"), ("400 < hero.x", "hero.x is 50"), ("hero.x > hero.lives.x", "hero.lives is 3, so it has no x."), ("hero.lives > scene.most", "it is 3, and scene.most is 3"), ("1 == 2", "it is never true"),
+        ("hero.lifes == 3", "Hero has no lifes. Did you mean lives?"), ("heroo.x == 3", "The scene has no heroo. Did you mean hero?"), ("hero.die == 3", "hero.die is a method and has no value."), ("hero == 3", "hero is a clip. Ask for something of it, such as hero.x."), ("hero.bag == 3", "hero.bag is an object. Ask for something in it."),
+        ("hero.bag.glod == 5", "hero.bag has no glod. Did you mean gold?"), ("hero.label == 3", "it cannot be compared: the text \"Well done, Ada\" and the number 3"), ("hero.label > 3", "only numbers are smaller or larger, not the text \"Well done, Ada\" and the number 3"),
+        // Nothing of it is ever run.
+        ("hero.die() == 3", "Hero has no die()."),
+    ] { assert_eq!(t.fails(json!([{ "wait": 1 }, { "expect": expect }])), format!("expect {expect}   {says}")); }
+    // A failed "expect" does not end the play, and another failure does.
+    let (_, r) = t.play(json!([{ "expect": "1 == 2" }, { "until": "hero.x > 60", "most": 5 }, { "wait": 50 }]));
+    assert_eq!(r["failed"], json!([{ "step": 1, "line": 1, "says": "expect 1 == 2   it is never true" }, { "step": 2, "line": 1, "says": "until hero.x > 60   not true after 5 steps: it is 50" }]));
+    assert_eq!(r["steps"], 5);
+    assert_eq!(t.fails(json!([{ "until": "dialog.x > 60" }])), "until dialog.x > 60   not true after 600 steps: The scene has no dialog.");
+}
+
+#[test]
+fn a_press_that_cannot_be_says_why() {
+    let presses = |name: &str| (format!("library/{name}.clip.json"), square("#00ff00"));
+    let clips = ["Free", "Under", "Half", "Panel", "Off", "Hidden", "Clear", "Plain", "Away"].map(presses);
+    let shapes = [on("Free", 0, 0, ""), on("Under", 200, 0, ""), on("Half", 330, 0, ""), on("Panel", 200, 0, "").replace("\"w\":100", "\"w\":200"), on("Off", 0, 200, ",\"off\":true"), on("Hidden", 200, 200, ""), on("Clear", 400, 200, ",\"opacity\":0"), on("Plain", 600, 200, ""), on("Away", 900, 200, ""), on("Box", 0, 400, "")];
+    let main = class("Main", "Scene", "  got = \"\"; seen = 0;\n  start() {\n    for (const n of [\"free\", \"under\", \"half\", \"panel\", \"off\", \"hidden\", \"clear\", \"away\"]) this[n].on(\"press\", () => { this.got += n + \" \"; });\n    this.box.okButton.on(\"press\", () => { this.got += \"ok \"; });\n    this.hidden.visible = false;\n  }\n  update() { if (keys.hit(\"a\")) this.free.remove(); if (keys.hit(\"p\")) game.pause(); if (pointer.hit) this.seen = pointer.x; }").replace("\"off\"", "\"off\" as any");
+    let ok = on("Free", 0, 0, "").replace("\"name\":\"free\"", "\"name\":\"okButton\"");
+    let mut files: Vec<(&str, String)> = clips.iter().map(|(p, t)| (p.as_str(), t.clone())).collect();
+    files.extend([("scenes/main.scene.json", film([800, 600], "", &shapes)), ("scenes/main.ts", main.replace("this[n]", "(this.all().find((c: any) => c.name === n) as any)")), ("library/Box.clip.json", film([100, 100], "", &[ok]))]);
+    let t = Temp::new(&files.iter().map(|(p, s)| (*p, s.as_str())).collect::<Vec<_>>());
+    // The middle of the half one is covered, but not all of it.
+    t.well(json!([{ "wait": 2 }, { "press": "free" }, { "press": "half" }, { "press": "box.okButton" }, { "press": "panel" }, { "expect": "got == 'free half ok panel '" }, { "press": "plain" }, { "expect": "seen == 650" }]));
+    for (name, says) in [
+        ("under", "panel is in front of it."), ("off", "it is off."), ("hidden", "it is hidden."), ("clear", "it is hidden."), ("away", "it is outside the picture."),
+        ("fre", "there is no fre in main now. Did you mean free?"), ("box.ok", "there is no ok in box now."),
+    ] { assert_eq!(t.fails(json!([{ "wait": 2 }, { "press": name }])), format!("press {name}   {name} was not pressed: {says}")); }
+    assert_eq!(t.fails(json!([{ "wait": 2 }, { "tap": "a" }, { "press": "free" }])), "press free   free was not pressed: there is no free in main now.");
+    assert_eq!(t.fails(json!([{ "wait": 2 }, { "tap": "a" }, { "expect": "free.x == 1" }])), "expect free.x == 1   There is no free on the stage now.");
+    assert_eq!(t.fails(json!([{ "wait": 2 }, { "tap": "p" }, { "press": "free" }])), "press free   free was not pressed: the game is paused, and no menu is open.");
+}
+
+#[test]
+fn a_failure_has_the_line_of_its_step() {
+    let t = hero();
+    t.put("tests/first.play.json", "{ \"scene\": \"main\",\n  \"steps\": [\n    { \"wait\": 1 },\n    { \"expect\": \"hero.x > 400\" },\n\n    {\n      \"expect\":\n        \"hero.x > 500\"\n    }, { \"wait\": 1 },\n    { \"press\": \"nobody\" }\n  ] }\n");
+    let r = strobe(&["play", t.at(), "--script", t.0.join("tests/first.play.json").to_str().unwrap()]);
+    let out = text(&r.stdout);
+    assert_eq!(r.status.code(), Some(1));
+    let (first, rest) = out.split_once('\n').unwrap();
+    assert!(first.starts_with("main, 2 steps, 0.0 seconds of play in "), "{first}");
+    assert_eq!(rest, "  tests/first.play.json:4  step 2  expect hero.x > 400   it is 50\n  tests/first.play.json:6  step 3  expect hero.x > 500   it is 50\n  tests/first.play.json:10  step 5  press nobody   nobody was not pressed: there is no nobody in main now.\n");
+}
+
+#[test]
+fn a_script_with_mistakes_does_not_start_and_the_check_says_the_same() {
+    let t = hero();
+    t.put("tests/sub/bad.play.json", "{ \"scene\": \"main\", \"steps\": [\n  { \"wait\": 1 },\n  { \"pres\": \"hero\" },\n  { \"goto\": \"othr\" } ] }");
+    let says = ["tests/sub/bad.play.json:3", "Step 2 has \"pres\". Did you mean press?", "tests/sub/bad.play.json:4", "Step 3 has goto. There is no scene othr in scenes/. Did you mean other?"];
+    let r = strobe(&["play", t.at(), "--script", "tests/sub/bad.play.json"]);
+    assert_eq!((r.status.code(), text(&r.stderr)), (Some(2), format!("{}  {}\n{}  {}\n", says[0], says[1], says[2], says[3])));
+    assert_eq!(t.found(), [format!("{}: {}", says[0], says[1]), format!("{}: {}", says[2], says[3])]);
+    fs::rename(t.0.join("tests/sub/bad.play.json"), t.0.join("logic.play.json")).unwrap();
+    assert_eq!(t.found(), ["logic.play.json: play scripts belong in tests/"]);
+    // Neither do these.
+    for args in [&[][..], &["--scene", "man"], &["--script", "nowhere.json"], &["--scene", "main", "--hold", "rigt"], &["--scene", "main", "--fast"], &["--all", "--steps", "3"], &["--scene", "main", "--steps", "0"]] {
+        let r = strobe(&[&["play", t.at()], args].concat());
+        assert!(r.status.code() == Some(2) && !r.stderr.is_empty() && r.stdout.is_empty(), "{args:?} {}", text(&r.stderr));
+    }
+    // Code that cannot be loaded.
+    t.put("library/Hero.ts", "import { Clip } from \"strobe\";\nexport default class Hero extends Clip {\n  a = ;\n}\n");
+    let (code, r) = t.play(json!([{ "wait": 1 }]));
+    assert_eq!((code, &r["ok"], &r["errors"][0]["path"], &r["errors"][0]["line"]), (2, &json!(false), &json!("library/Hero.ts"), &json!(3)));
+}
+
+#[test]
+fn an_error_in_the_code_ends_the_play() {
+    let t = hero();
+    t.put("library/Hero.ts", &class("Hero", "Clip", "  update() {\n    if (game.steps === 1) console.log(\"here\");\n    if (game.steps === 5) this.speeed.x = 1;\n  }"));
+    let (code, r) = t.play(json!([{ "wait": 100 }]));
+    assert_eq!((code, &r["steps"], &r["failed"]), (1, &json!(5), &json!([])));
+    let e = &r["errors"][0];
+    assert!(e["path"] == "library/Hero.ts" && e["line"] == 5 && e["column"].as_u64() > Some(1) && e["says"].as_str().unwrap().contains("undefined"), "{e}");
+    let r = strobe(&["play", t.at(), "--scene", "main", "--steps", "9"]);
+    let out = text(&r.stdout);
+    assert!(r.status.code() == Some(1) && out.contains("\n  library/Hero.ts:5:") && out.ends_with("Console:\n  step 1  library/Hero.ts:4  here\n"), "{out}");
+    // Another scene that is not there, asked for in the last step.
+    t.put("library/Hero.ts", &class("Hero", "Clip", "  update() { this.scene.goto(\"nowhere\"); }"));
+    let (code, r) = t.play(json!([{ "wait": 1 }]));
+    assert!(code == 1 && r["errors"][0]["says"].as_str().unwrap().contains("nowhere"), "{r}");
+}
+
+#[test]
+fn a_loop_without_end_is_stopped() {
+    let t = hero();
+    t.put("library/Hero.ts", &class("Hero", "Clip", "  update() {\n    while (true) {}\n  }"));
+    let began = Instant::now();
+    let (code, r) = t.play(json!([{ "wait": 100 }]));
+    let e = &r["errors"][0];
+    assert!(code == 1 && r["steps"] == 1 && e["path"] == "library/Hero.ts" && matches!(e["line"].as_u64(), Some(3 | 4)) && e["says"].as_str().unwrap().contains("longer than 2 seconds"), "{r}");
+    assert!((Duration::from_secs(2)..Duration::from_secs(8)).contains(&began.elapsed()));
+    // So is a play that takes too long.
+    let t = hero();
+    let r = strobe(&["play", t.at(), "--scene", "main", "--steps", "4000000000", "--seconds", "0.2", "--json"]);
+    let r: Value = serde_json::from_slice(&r.stdout).unwrap();
+    assert_eq!(r["failed"][0]["says"], "The play was stopped after 0.2 seconds of real time.");
+}
+
+#[test]
+fn the_same_script_gives_the_same_report() {
+    let t = hero();
+    t.put("scenes/main.ts", &class("Main", "Scene", "  update() {\n    if (game.steps % 7 === 0) this.add(\"Hero\", { x: Math.sin(game.steps) * 300, y: 200 }).to({ x: 700, turn: 90 }, 1.3, { ease: \"in-out-bounce\" });\n    if (game.steps % 50 === 0) console.log(this.all(\"Hero\").map((h) => h.x));\n  }"));
+    let script = json!({ "scene": "main", "steps": [{ "hold": ["right"], "for": 90 }, { "press": "hero" }, { "wait": 60 }, { "say": "hero.x" }, { "expect": "hero.x > 9999" }, { "say": "count(Hero)" }] }).to_string();
+    let first = t.script(&script);
+    assert!(first.0 == 1 && first.1["console"].as_array().unwrap().len() == 3, "{}", first.1);
+    for _ in 0..4 { assert_eq!(t.script(&script), first); }
+    std::thread::scope(|s| {
+        let all: Vec<_> = (0..8).map(|_| s.spawn(|| (0..2).map(|_| t.script(&script)).collect::<Vec<_>>())).collect();
+        for one in all { for r in one.join().unwrap() { assert_eq!(r, first); } }
+    });
+}
+
+#[test]
+fn all_scripts_at_once() {
+    let t = hero();
+    let none = strobe(&["play", t.at(), "--all"]);
+    assert!(none.status.success() && text(&none.stdout).starts_with("There are no play scripts"));
+    for i in 0..12 { t.put(&format!("tests/many/{i:02}.play.json"), "{ \"scene\": \"main\", \"steps\": [ { \"hold\": [\"right\"], \"for\": 30 }, { \"expect\": \"hero.x == 200\" } ] }"); }
+    let r = strobe(&["play", t.at(), "--all"]);
+    let out = text(&r.stdout);
+    assert!(r.status.success() && out.starts_with("tests/many/00.play.json  ok, 30 steps\ntests/many/01.play.json  ok") && out.contains("\n12 of 12 went well, in "), "{out}");
+    t.put("tests/a.play.json", "{ \"scene\": \"main\", \"steps\": [\n { \"expect\": \"1 == 2\" }, { \"expect\": \"1 == 3\" } ] }");
+    let r = strobe(&["play", t.at(), "--all"]);
+    let out = text(&r.stdout);
+    assert!(r.status.code() == Some(1) && out.starts_with("tests/a.play.json:2  step 1  expect 1 == 2   it is never true   and 1 more\n") && out.contains("\n12 of 13 went well"), "{out}");
+    let r = strobe(&["play", t.at(), "--all", "--json"]);
+    let r: Value = serde_json::from_slice(&r.stdout).unwrap();
+    assert_eq!((&r["ok"], &r["scripts"][0]["path"], &r["scripts"][0]["failed"][1]["line"], &r["scripts"][12]["ok"]), (&json!(false), &json!("tests/a.play.json"), &json!(2), &json!(true)));
+}
+
+#[test]
+fn the_answer_as_json() {
+    let t = hero();
+    t.put("library/Hero.ts", &class("Hero", "Clip", "  update() {\n    if (game.steps === 2) console.warn(\"taken\", 3);\n    if (game.steps === 4) throw new Error(\"broken\");\n  }"));
+    t.put("tests/a.play.json", "{ \"scene\": \"main\", \"steps\": [\n  { \"wait\": 2 },\n  { \"expect\": \"hero.x > 400\" },\n  { \"say\": \"hero.x\" },\n  { \"wait\": 9 }\n] }");
+    let r = strobe(&["play", t.at(), "--script", "tests/a.play.json", "--json"]);
+    let kept = concat!(
+        r#"{"ok":false,"steps":4,"seconds":0.06666666666666667,"failed":[{"step":2,"line":3,"says":"expect hero.x > 400   it is 50"}],"#,
+        r#""errors":[{"path":"library/Hero.ts","line":5,"column":37,"says":"broken"}],"#,
+        r#""console":[{"step":2,"kind":"warn","path":"library/Hero.ts","line":4,"column":35,"says":"taken 3"}],"#,
+        r#""said":[{"step":3,"line":4,"what":"hero.x","value":50}],"pictures":[]}"#, "\n");
+    assert_eq!((r.status.code(), text(&r.stdout).as_str()), (Some(1), kept));
+}
+
+#[test]
+fn pictures_show_the_game_as_it_is() {
+    let t = hero();
+    t.put("tests/a.play.json", r#"{ "scene": "main", "steps": [ { "picture": "one.png" }, { "hold": ["right"], "for": 60 }, { "picture": "two.png" } ] }"#);
+    let r = strobe(&["play", t.at(), "--script", "tests/a.play.json"]);
+    assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
+    // Beside the script. The hero has walked 300 to the right.
+    for (name, red) in [("one", 50), ("two", 350)] {
+        let (size, pixels) = picture(&t.0.join(format!("tests/{name}.png")));
+        let is_red = |x: usize| pixels[(50 * size[0] as usize + x) * 4..][..3] == [255, 0, 0];
+        assert_eq!((size, is_red(red), is_red(400 - red)), ([800, 600], true, false), "{name}");
+    }
+    if let Some(dir) = std::env::var_os("STROBE_KEEP") { for n in ["one", "two"] { fs::copy(t.0.join(format!("tests/{n}.png")), Path::new(&dir).join(format!("play-{n}.png"))).unwrap(); } }
+    assert!(t.fails(json!([{ "picture": "/no/such/folder/a.png" }])).contains("There is no folder /no/such/folder."));
+}
+
+#[test]
+fn a_hundred_clips_are_quick() {
+    let t = hero();
+    let many: Vec<String> = (0..100).map(|i| on("Hero", i * 7, i * 5, "").replace("\"id\":\"hero\"", &format!("\"id\":\"h{i}\"")).replace("\"name\":\"hero\"", &format!("\"name\":\"h{i}\""))).collect();
+    t.put("scenes/main.scene.json", &film([800, 600], "", &many));
+    let began = Instant::now();
+    let r = strobe(&["play", t.at(), "--scene", "main", "--hold", "right"]);
+    let took = began.elapsed();
+    assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
+    println!("600 steps of 100 clips: {took:?}, {}", text(&r.stdout).trim());
+    if !cfg!(debug_assertions) { assert!(took < Duration::from_millis(300), "{took:?}"); }
+}
+
+/// The blocks of code in the skill, each with the file that the line before it names.
+fn blocks() -> Vec<(&'static str, &'static str)> {
+    SKILL.split("\n```").collect::<Vec<_>>().chunks(2).filter_map(|two| {
+        let [before, block] = two else { return None };
+        let path = before.trim_end().rsplit('\n').next()?.strip_prefix('`')?.strip_suffix("`:")?;
+        Some((path, block.split_once('\n')?.1))
+    }).collect()
+}
+
+#[test]
+fn the_examples_of_the_skill_work() {
+    assert!(SKILL.lines().count() <= 150);
+    let button = square("#0000ff");
+    let main = film([800, 600], "", &[on("Hero", 150, 310, ""), on("Button", 0, 0, "").replace("\"name\":\"button\"", "\"name\":\"homeButton\"")]);
+    let labels = square("#ff0000").replace("\"layers\"", "\"labels\":[{\"at\":1,\"name\":\"idle\"}],\"layers\"");
+    let empty = film([800, 600], "", &[]);
+    let mut files = vec![("library/Hero.clip.json", labels.as_str()), ("library/Coin.clip.json", button.as_str()), ("library/Button.clip.json", button.as_str()), ("scenes/level-1.scene.json", main.as_str()), ("scenes/level-2.scene.json", empty.as_str()), ("scenes/home.scene.json", empty.as_str())];
+    let found = blocks();
+    assert_eq!(found.iter().map(|b| b.0).collect::<Vec<_>>(), ["library/Hero.ts", "logic/rules.ts", "scenes/level-1.ts", "tests/level-1.play.json"]);
+    files.extend(&found);
+    let t = Temp::new(&files);
+    assert_eq!(t.found(), [""; 0]);
+    let r = strobe(&["play", t.at(), "--all"]);
+    assert!(r.status.success(), "{}", text(&r.stdout));
+    let (code, r) = t.script(r#"{ "scene": "level-1", "steps": [ { "wait": 1 }, { "expect": "lives == 3" }, { "press": "homeButton" }, { "expect": "scene == home" } ] }"#);
+    assert_eq!(code, 0, "{r}");
+}

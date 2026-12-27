@@ -153,13 +153,20 @@ One step, always in this order:
 
 ## Playing without a screen
 
-`strobe play my-game --script tests/first-level.play.json` plays as fast as it can and answers with what happened. For agents, and as one of the three kinds of test that `strobe test` runs (`testing.md`):
+`strobe play my-game --script tests/first-level.play.json` (565) plays as fast as it can and answers with what happened. For agents, and as one of the three kinds of test that `strobe test` runs (`testing.md`):
 
 ```json
-{ "scene": "level-1", "seed": 7, "steps": [
+{ "scene": "level-1", "steps": [
   { "hold": ["right"], "for": 60 }, { "press": "playButton" }, { "until": "scene == level-2", "most": 600 },
   { "expect": "hero.x > 400" }, { "picture": "/tmp/end.png" } ] }
 ```
+
+- The steps are `wait`, `hold` with `for`, `press`, `drag` with `for`, `tap`, `type`, `until` with `most`, `expect`, `say`, `picture` and `goto`. The template's skill `game-code` has the table of them. A seed comes with 545.
+- `press` moves the mouse there, holds it down for 2 steps and lets go in the third. `tap` does the same with a key. `goto` takes 2 steps: the scene opens at the end of the first and starts in the second.
+- **Comparisons are read, never run.** Names are looked up from the scene on: instances, then their numbers, settings and fields. On the right side a single word is a word, so `hero.part == idle` needs no quotes; `scene.lives` is the scene's own `lives`. `step` and `time` count all steps of the play, paused ones too. An `until` goes on while a name is not there yet, and its failure says so.
+- A failed `expect` is noted and the play goes on. Any other failure, and the first error in the code, ends it.
+- `--all` plays every `tests/**/*.play.json`, several at once. `--json` gives everything as data. The exit code is 0, 1 for a failure or an error in the code, 2 when it could not start, which also means mistakes that keep the code from loading.
+- 60 seconds of real time are the most for one script, or what `--seconds` says.
 
 ## Maps
 

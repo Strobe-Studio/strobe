@@ -19,8 +19,10 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
 | `levels/` | Levels, as text or tables. |
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |
+| `tests/` | Play scripts, as `name.play.json`. |
 
 - Make a folder when its first file needs it. Do not add other folders at the top.
+- Game code: beside its clip or scene, or in `logic/`.
 - `art/` exists only in projects imported from Flash, and holds their drawings.
 - Only `strobe.json`, `README.md`, these guides and finished films belong in the top folder. Trial pictures and videos go outside the project.
 - Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.json`. Never two names that differ only in capital letters.
@@ -37,9 +39,10 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 ```sh
 strobe check                                                   # in the project's folder
 strobe render scenes/scene-1.scene.json /tmp/look.png --from 12   # one frame, to look at
+strobe play --all                                              # every play script in tests/, after changing code
 ```
 
-`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check.
+`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check.
 
 ## Skills
 
@@ -49,6 +52,7 @@ Read the file before you start that kind of work.
 |---|---|
 | Adding, moving or naming files | `.agents/skills/project-layout/SKILL.md` |
 | Making or changing a scene or a clip: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
+| Writing or changing code, or playing the game by a script | `.agents/skills/game-code/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |
 | Before you say that something is done | `.agents/skills/check-your-work/SKILL.md` |

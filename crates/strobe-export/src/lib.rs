@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use strobe_core::{Project, project::library};
-use strobe_player::{Library, Scene};
+use strobe_player::{Library, Painter, Scene};
 
 /// What to make. It owns its scene, so the original can change meanwhile.
 pub struct Job {
@@ -40,15 +40,30 @@ impl Job {
         if first > self.scene.length { return Err(format!("The scene has {} frames.", self.scene.length)) }
         let last = if video { self.to.unwrap_or(u32::MAX).min(self.scene.length) } else { first };
         if first > last { return Err("The last frame comes before the first.".into()) }
-        let w = self.width.unwrap_or(self.scene.size[0] as u32);
-        if !(1..=LARGEST).contains(&w) { return Err(format!("The width goes from 1 to {LARGEST}.")) }
-        let w = w.next_multiple_of(2);
-        let h = ((w as f32 * self.scene.size[1] / self.scene.size[0]).round() as u32).max(1).next_multiple_of(2);
-        if h > LARGEST { return Err(format!("That would be {h} high, and {LARGEST} is the most. Make it narrower.")) }
-        if self.out.exists() && !self.out.is_file() { return Err(format!("{} is not a file.", self.out.display())) }
-        if !folder(&self.out).is_dir() { return Err(format!("There is no folder {}.", folder(&self.out).display())) }
-        Ok(Plan { first, last, size: (w, h), video })
+        Ok(Plan { first, last, size: fit(self.scene.size, self.width, &self.out)?, video })
     }
+}
+
+/// The size of a picture in pixels, once it is clear that it can be made.
+fn fit(scene: [f32; 2], width: Option<u32>, out: &Path) -> Result<(u32, u32), String> {
+    let w = width.unwrap_or(scene[0] as u32);
+    if !(1..=LARGEST).contains(&w) { return Err(format!("The width goes from 1 to {LARGEST}.")) }
+    let w = w.next_multiple_of(2);
+    let h = ((w as f32 * scene[1] / scene[0]).round() as u32).max(1).next_multiple_of(2);
+    if h > LARGEST { return Err(format!("That would be {h} high, and {LARGEST} is the most. Make it narrower.")) }
+    if out.exists() && !out.is_file() { return Err(format!("{} is not a file.", out.display())) }
+    if !folder(out).is_dir() { return Err(format!("There is no folder {}.", folder(out).display())) }
+    Ok((w, h))
+}
+
+/// Makes a picture of something else than a scene's frame, such as a running game. "size" and "back" are those of its
+/// scene, and "paint" gets the size of the picture.
+pub fn still(size: [f32; 2], back: &str, out: &Path, paint: impl FnOnce(&mut Painter, f32, f32)) -> Result<(), String> {
+    let size = fit(size, None, out)?;
+    let pixels = Camera::new(size)?.take(back, |p| paint(p, size.0 as f32, size.1 as f32))?;
+    let draft = Draft::new(out);
+    picture(&draft.temp, size, &pixels).map_err(|e| format!("{} could not be saved: {e}", out.display()))?;
+    draft.finish()
 }
 
 const LARGEST: u32 = 8192;

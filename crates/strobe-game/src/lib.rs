@@ -13,5 +13,5 @@ mod world;
 pub use input::{Finger, Input, Key, Pad};
 pub use node::Prop;
 pub use serde_json::Value;
-pub use words::apart;
+pub use words::{apart, hint};
 pub use world::{Files, From, How, Id, News, World};

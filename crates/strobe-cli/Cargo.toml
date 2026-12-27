@@ -12,7 +12,10 @@ path = "src/main.rs"
 [dependencies]
 strobe-core = { path = "../strobe-core" }
 strobe-player = { path = "../strobe-player" }
+strobe-code = { path = "../strobe-code" }
+strobe-game = { path = "../strobe-game" }
 strobe-export = { path = "../strobe-export" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 swf = "0.5"
 cfb = "0.17"

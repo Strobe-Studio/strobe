@@ -56,7 +56,11 @@ target/release/strobe import-swf game.swf my-game --game   # every symbol as a c
 target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, with the scripts and keys of an older .fla
 target/release/strobe import-swf --again my-game                  # follow the names and choices you wrote into its lists
 target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
+target/release/strobe play my-game --script tests/level-1.play.json   # play a game by a script, without a screen
+target/release/strobe play my-game --all                              # every script in tests/
 ```
+
+A play script holds keys, presses things by name and checks what happened, as fast as the computer can. It gives the same result every time. `strobe play` says which line failed and what the value was, shows the console and errors in the code, and can take pictures. The guide in each project, `.agents/skills/game-code/SKILL.md`, has all of it.
 
 Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.srt` file beside the video. The import keeps drawings, movement, colours and the soundtrack, and turns subtitles into captions. Scripts and buttons do nothing yet.
 
@@ -86,7 +90,7 @@ Old games often keep dozens of things in the frames of one clip, such as what a 
 - `crates/strobe-player`: the file format, tweening and drawing. This is what will ship inside finished games.
 - `crates/strobe-gpu`, `crates/strobe-sound`: show that drawing with the graphics card, and play the sound. The sound file readers are built in.
 - `crates/strobe-game`: a running game, whose clips play, stop and move on their own.
-- `crates/strobe-code`: turns a game's TypeScript into JavaScript modules, without Node.
+- `crates/strobe-code`: turns a game's TypeScript into JavaScript modules, without Node, and plays a game by a script.
 - `crates/strobe-cli`: the command line.
 - `crates/strobe-core`: projects on disk and every editing command.
 - `ext/strobe-native`: connects them to the window.

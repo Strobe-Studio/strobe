@@ -5,9 +5,11 @@ pub mod editor;
 pub mod live;
 pub mod project;
 pub mod scenes;
+pub mod script;
 
 pub use check::{Checker, Finding, check};
 pub use editor::{Command, Editor, fit};
 pub use live::Live;
 pub use project::Project;
 pub use scenes::Scenes;
+pub use script::Script;

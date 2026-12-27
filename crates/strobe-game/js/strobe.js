@@ -47,7 +47,7 @@ const show = (value) => (typeof value === "string" ? JSON.stringify(value) : val
 const has = Object.hasOwn;
 
 /**
- * `host` has num(id, prop), setNum(id, prop, value), ask(json), step(), say(kind, text, where), classOf(file), and begin(),
+ * `host` has data, which the first scene is given, or nothing, num(id, prop), setNum(id, prop, value), ask(json), step(), say(kind, text, where), classOf(file), and begin(),
  * which is called before each piece of a step: an engine that stops endless loops counts from there. What the game's code
  * sets off in the middle of its own counts as part of that.
  */
@@ -547,7 +547,7 @@ export function strobe(host) {
   }
 
   /** What the scene that opens next is given, and what the one that is open was given. */
-  let pending = null, data;
+  let pending = null, data = host.data;
   /** Whether the game is paused, and whether it was when this step began. */
   let paused = false, still = false;
   let steps = 0;
@@ -847,10 +847,43 @@ export function strobe(host) {
     }
   }
 
+  /**
+   * Follows names from the scene on, for somebody outside who asks between two steps, such as a play script. Takes a list
+   * in JSON and gives JSON: { value }, or { error }, with { missing, names } when there is no such name but others.
+   */
+  function seek(path) {
+    stamp++;
+    const answer = (what) => JSON.stringify(what);
+    let at = objectOf(0), way = "";
+    const who = () => (at instanceof Clip ? whoIs(mine(at)) : way);
+    for (const name of JSON.parse(path)) {
+      if (at === null || at === undefined || typeof at !== "object") return answer({ error: `${way} is ${typeof at === "function" ? "a method" : show(at)}, so it has no ${name}.` });
+      const isClip = at instanceof Clip;
+      if (!(isClip ? name in at : has(at, name))) return answer({ error: `${who()} has no ${name}.`, missing: name, names: namesOf(at, isClip) });
+      const next = at[name];
+      if (next === undefined && isClip && Object.getOwnPropertyDescriptor(at, name)?.get === instances.get(name)?.get && instances.has(name)) return answer({ error: `There is no ${name} on the stage now.` });
+      at = next;
+      way = way ? `${way}.${name}` : name;
+    }
+    if (typeof at === "function") return answer({ error: `${way} is a method and has no value.` });
+    if (at instanceof Clip) return answer({ error: `${way} is a clip. Ask for something of it, such as ${way}.x.` });
+    if (typeof at === "object" && at !== null) return answer({ error: `${way} is ${Array.isArray(at) ? "a list" : "an object"}. Ask for something in it.` });
+    if (typeof at === "number" && !Number.isFinite(at)) return answer({ error: `${way} is ${at}, which is no number to compare.` });
+    return answer({ value: ["number", "string", "boolean"].includes(typeof at) ? at : null });
+  }
+  /** What can be asked of something, without its methods. */
+  function namesOf(o, isClip) {
+    const names = new Set(Object.getOwnPropertyNames(o));
+    if (isClip) for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+      for (const [name, how] of Object.entries(Object.getOwnPropertyDescriptors(p))) if (how.get) names.add(name);
+    }
+    return [...names];
+  }
+
   const gameMath = Object.freeze(Object.defineProperties({}, Object.getOwnPropertyDescriptors(Math)));
   for (const one of [Clip, Scene]) { Object.freeze(one.prototype); Object.freeze(one); }
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 
-  return { api: Object.freeze({ Clip, Scene, game, gameMath, keys, pointer }), step, reload, lost };
+  return { api: Object.freeze({ Clip, Scene, game, gameMath, keys, pointer }), step, reload, lost, look: seek };
 }

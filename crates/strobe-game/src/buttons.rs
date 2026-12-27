@@ -93,6 +93,37 @@ impl World {
         self.front(p, |stage, s| stage.0[&s.id].reacts() && menu.is_none_or(|m| stage.is_in(s.id, m)) && s.is_hit())
     }
 
+    /// Where the pointer reaches an instance and nothing else, in the instance's own coordinates: its middle, or else the
+    /// first place that is free. Err says why there is none.
+    pub fn aim(&mut self, id: Id) -> Result<[f32; 2], String> {
+        /// How many places are tried in each direction.
+        const TRIES: usize = 7;
+        let Some(n) = self.stage.0.get(&id) else { return Err("it is gone.".into()) };
+        let (off, [w, h]) = (n.off(), n.inner().map(|v| v as f32));
+        if self.front([0.0; 2], |_, s| s.id == id).is_none() { return Err("it is hidden.".into()) }
+        if off { return Err("it is off.".into()) }
+        let menu = self.menu();
+        if self.paused && menu.is_none() { return Err("the game is paused, and no menu is open.".into()) }
+        if let Some(m) = menu.filter(|m| !self.stage.is_in(id, *m)) { return Err(format!("the menu {} is open.", self.called(m))) }
+        let part = |i: usize| (i as f32 + 0.5) / TRIES as f32;
+        let places = [[0.5; 2]].into_iter().chain((0..TRIES * TRIES).map(|i| [part(i % TRIES), part(i / TRIES)]));
+        let (size, mut inside, mut before) = (self.scene().size, false, None);
+        for own in places.map(|[x, y]| [x * w, y * h]) {
+            let p = self.to_scene(id, own);
+            if !(0..2).all(|i| (0.0..=size[i]).contains(&p[i])) { continue }
+            inside = true;
+            match self.front(p, |stage, s| (s.id == id || stage.0[&s.id].reacts() && menu.is_none_or(|m| stage.is_in(s.id, m))) && s.is_hit()) {
+                Some(front) if front == id => return Ok(own),
+                other => before = before.or(other),
+            }
+        }
+        Err(match before {
+            Some(o) if !self.stage.is_in(id, o) => format!("{} is in front of it.", self.called(o)),
+            _ if !inside => "it is outside the picture.".into(),
+            _ => "nothing of it can be hit.".into(),
+        })
+    }
+
     /// The menu that is open: the front one that can be seen.
     pub(crate) fn menu(&mut self) -> Option<Id> {
         if !self.stage.0.values().any(|n| n.clip.scene.menu) { return None }

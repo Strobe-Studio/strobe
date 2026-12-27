@@ -1,5 +1,6 @@
 //! Takes the types out of TypeScript and puts spaces in their place, so that all that is left stays on its line and
 //! column. No source maps are needed: an error anywhere points into the user's own file.
+use serde::Serialize;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use swc_common::errors::{DiagnosticBuilder, Emitter, Handler};
@@ -12,7 +13,7 @@ use swc_ts_fast_strip::{Options, operate};
 
 /// A mistake in a file. Lines and columns count from 1. Columns count UTF-16 units, as editors do: an "ä" is one,
 /// most emoji are two.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Wrong { pub path: String, pub line: u32, pub column: u32, pub says: String }
 
 /// The line that makes chance repeatable. Imports count from the start wherever they are written, so it stands at the

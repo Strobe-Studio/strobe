@@ -29,6 +29,10 @@ strobe render scenes/a.scene.json /tmp/a.mp4 --from 25 --to 72          # a part
 
 Both need a graphics card, and a video needs FFmpeg. A video of a scene with captions also gets an `.srt` file beside it. A message about a drawing while rendering means that drawing was left out.
 
-## 3. Say what you did
+## 3. Play it, if it has code
+
+`strobe play --all` plays every script in `tests/` and says what failed, in which line. How to write one is in `.agents/skills/game-code/SKILL.md`.
+
+## 4. Say what you did
 
 Name the files you changed, what you looked at, and what you could not check. If `strobe` is not installed or could not draw, say so plainly; do not call the work checked.

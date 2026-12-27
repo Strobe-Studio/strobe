@@ -206,7 +206,7 @@ impl World {
     pub(crate) fn turn(&mut self) -> bool { self.wanted.take().is_some_and(|name| self.change(&name)) }
 
     /// Another scene is to open at the end of the step. The last one asked for counts.
-    pub(crate) fn want(&mut self, name: String) {
+    pub fn want(&mut self, name: String) {
         self.news.push(News::Scene(name.clone()));
         self.skipped.extend(self.wanted.replace(name));
     }
@@ -276,11 +276,20 @@ impl World {
         m
     }
 
+    /// The way back: where a point in an instance's own coordinates is in the scene.
+    pub fn to_scene(&self, id: Id, [x, y]: [f32; 2]) -> [f32; 2] { self.matrix(id).transform_point(point(x, y)).to_array() }
+
     /// Where a point of the scene is in an instance's own coordinates. In one that is squeezed to nothing: its middle.
     pub fn from_scene(&self, id: Id, [x, y]: [f32; 2]) -> [f32; 2] {
         let back = self.matrix(id).inverse().map(|m| m.transform_point(point(x, y)).to_array()).filter(|p| p.iter().all(|v| v.is_finite()));
         back.unwrap_or_else(|| self.recall(id).map_or([0.0; 2], |n| n.inner().map(|v| v as f32 / 2.0)))
     }
+
+    /// The name that an instance has in what holds it, if it has one.
+    pub fn instance(&self, id: Id) -> Option<&str> { self.stage.0.get(&id)?.shape.name.as_deref() }
+
+    /// What to call an instance in a sentence: its name, or else that of its clip.
+    pub fn called(&self, id: Id) -> String { self.recall(id).map_or("Something".into(), |n| n.shape.name.clone().unwrap_or_else(|| stem(&n.file).into())) }
 
     pub(crate) fn rate(&self) -> u32 { self.step }
 

@@ -1,4 +1,5 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
+use crate::script;
 use crate::project::{Entry, Project, read_art, read_picture, within};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -10,7 +11,7 @@ use strobe_player::{Kind, Scene, Setting, Shape, Type, format::every, settings::
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
-    /// The line in a document, from 1.
+    /// The line in a document or play script, from 1.
     pub line: Option<u32>,
     pub says: String }
 
@@ -58,6 +59,9 @@ pub fn check(project: &Project) -> Vec<Finding> {
     for f in files.iter().filter(|f| f.kind == "doc") {
         let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
         for (line, name) in links(&text) { if !leads(&files, &name) { say(&f.path, Some(line), format!("[[{name}]] leads nowhere")); } }
+    }
+    for f in files.iter().filter(|f| f.path.starts_with("tests/") && f.path.ends_with(script::END)) {
+        match project.read(&f.path) { Ok((text, _)) => for w in script::read(&text, &files).err().into_iter().flatten() { say(&f.path, Some(w.line), w.says); }, Err(e) => say(&f.path, None, e) }
     }
     for f in &files { if let Some(e) = misplaced(f, &there) { say(&f.path, None, e); } }
     // Folders count too: on Windows and Mac, Docs and docs are one.
@@ -253,6 +257,7 @@ fn misplaced(f: &Entry, there: &HashSet<&str>) -> Option<String> {
     if folder == "references" { return None }
     let stem = name.split('.').next().unwrap_or("");
     let (what, home): (_, &[&str]) = match f.kind {
+        _ if name.ends_with(script::END) => ("play scripts belong", &["tests"]),
         // README.md, AGENTS.md, LICENSE.md and such explain the folder they are in.
         "doc" if stem.chars().all(|c| !c.is_lowercase()) => return None,
         "doc" => ("documents belong", &["docs", "boards"]),

@@ -2195,9 +2195,12 @@ version = "0.1.0"
 dependencies = [
  "cfb",
  "png",
+ "serde",
  "serde_json",
+ "strobe-code",
  "strobe-core",
  "strobe-export",
+ "strobe-game",
  "strobe-player",
  "swf",
 ]
@@ -2206,6 +2209,8 @@ dependencies = [
 name = "strobe-code"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "strobe-core",
  "strobe-game",
  "swc_common",

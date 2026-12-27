@@ -14,6 +14,7 @@ The table of folders is in `AGENTS.md`. Folders inside those are yours to make: 
 | Something used twice, or that moves inside itself | `library/Ball.clip.json` |
 | A shot | `scenes/forest-chase.scene.json` |
 | Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.json`, `logic/score.ts` |
+| A script that plays a level and checks it | `tests/level-1.play.json` |
 | A jump sound | `audio/jump.wav` |
 | A song as notes, and as a recording | `music/theme.mid`, `music/theme.ogg` |
 | Enemy health and speed | `data/enemies.csv` |

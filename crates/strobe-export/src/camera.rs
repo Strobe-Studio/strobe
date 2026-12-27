@@ -17,10 +17,15 @@ impl Camera {
 
     /// A frame's pixels, four bytes each.
     pub fn shoot(&mut self, scene: &Scene, art: &Library, frame: u32) -> Result<Vec<u8>, String> {
+        let scale = self.size.0 as f32 / scene.size[0];
+        self.take(&scene.background, |p| { p.begin([0.0, 0.0], scale); p.scene(scene, frame, art); })
+    }
+
+    /// The same for whatever paints itself, in front of a colour.
+    pub fn take(&mut self, back: &str, paint: impl FnOnce(&mut Painter)) -> Result<Vec<u8>, String> {
         let w = self.size.0;
-        self.painter.begin([0.0, 0.0], w as f32 / scene.size[0]);
-        self.painter.scene(scene, frame, art);
-        let back = color(&scene.background).unwrap_or([1.0; 4]);
+        paint(&mut self.painter);
+        let back = color(back).unwrap_or([1.0; 4]);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.board.draw(&self.device, &self.queue, &mut encoder, &self.target.create_view(&Default::default()), self.size, [back[0], back[1], back[2]], &mut self.painter);
         let row = (w * 4).next_multiple_of(256);

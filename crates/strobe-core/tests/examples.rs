@@ -42,7 +42,8 @@ fn the_template_is_whole_and_its_examples_work() {
     assert_eq!(files, known, "every file in template/ is listed in project.rs");
     let (mut scenes, mut drawings) = (0, 0);
     for (path, text) in GUIDES {
-        for b in blocks(text, "json") { scenes += 1; if let Err(e) = Scene::parse(b) { panic!("{path}: {e}") } }
+        // Play scripts are played by a test of the command.
+        for b in blocks(text, "json").into_iter().filter(|b| !b.contains("\"steps\"")) { scenes += 1; if let Err(e) = Scene::parse(b) { panic!("{path}: {e}") } }
         for b in blocks(text, "svg") { drawings += 1; if let Err(e) = Art::parse(b) { panic!("{path}: {e}") } }
         if path.ends_with("SKILL.md") {
             let name = path.split('/').nth(2).unwrap();

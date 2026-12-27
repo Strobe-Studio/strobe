@@ -2,13 +2,16 @@
 //! movement as drawn frames and in-betweens, its soundtrack, and its subtitles as a document.
 //! Or, for a game, every symbol as a clip of its own: that is in clips.rs and library.rs.
 //! An older .fla gives the scripts to it, in older.rs and scripts.rs, and the maker's own keys, in keys.rs and agree.rs.
+//! names.rs and choices.rs keep the lists that people fill in: names, and clips whose frames are a choice.
 mod agree;
+mod choices;
 mod clips;
 mod keys;
 mod library;
+mod names;
 mod older;
 mod scripts;
-pub use library::game;
+pub use library::{again, game};
 pub use scripts::import_fla;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

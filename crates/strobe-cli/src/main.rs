@@ -10,6 +10,8 @@ strobe check [folder]                                  find broken scenes, missi
 strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe import-swf <game.swf> <new folder> --game [--components]   every symbol as a clip, to remake a game from
 strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts and keys of a .fla from before Flash CS5, and the clips of its .swf
+strobe import-swf --again <project>                     follow what you wrote into references/flash/names.csv and choices.csv
+    --as <folder> goes with --game, import-fla and --again: old scripts in .as files that say which clips are a choice
 strobe render <scene.json> <out.mp4> [--from N] [--to N] [--width N]
 strobe render <scene.json> <out.png> --from N          one frame";
 
@@ -18,20 +20,24 @@ fn main() {
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {
-    let (mut plain, mut from, mut to, mut width, mut game, mut components, mut swf) = (vec![], None, None, None, false, false, None);
+    let (mut plain, mut from, mut to, mut width, mut game, mut components, mut swf, mut again, mut scripts) = (vec![], None, None, None, false, false, None, None, vec![]);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
-        let slot = match a.as_str() { "--game" => { game = true; continue } "--components" => { components = true; continue } "--swf" => { swf = Some(it.next().ok_or("--swf needs a file.")?); continue } "--from" => &mut from, "--to" => &mut to, "--width" => &mut width, _ => { plain.push(a); continue } };
+        let slot = match a.as_str() { "--game" => { game = true; continue } "--components" => { components = true; continue } "--swf" => { swf = Some(it.next().ok_or("--swf needs a file.")?); continue } "--again" => { again = Some(it.next().ok_or("--again needs the folder of a project.")?); continue } "--as" => { scripts.push(it.next().ok_or("--as needs a folder with .as files.")?); continue } "--from" => &mut from, "--to" => &mut to, "--width" => &mut width, _ => { plain.push(a); continue } };
         *slot = Some(it.next().and_then(|n| n.parse::<u32>().ok()).ok_or(format!("{a} needs a number."))?);
     }
     match plain.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        // The files were read the first time. What is in the project now is what counts.
+        ["import-fla" | "import-swf"] | ["import-fla" | "import-swf", _] if let Some(project) = &again => flash::again(project, &scripts),
+        _ if again.is_some() => Err("--again needs only the project: strobe import-swf --again <project>".into()),
         ["import-fla", ..] if game || from.is_some() || to.is_some() || width.is_some() => Err("import-fla brings in the whole game. Leave out --game, --from, --to and --width.".into()),
         ["import-fla", ..] if components && swf.is_none() => Err("--components goes with --swf.".into()),
-        ["import-fla", file, folder] => flash::import_fla(file, folder, swf.as_deref(), components),
+        ["import-fla", file, folder] => flash::import_fla(file, folder, swf.as_deref(), components, &scripts),
         _ if swf.is_some() => Err("--swf goes with import-fla.".into()),
         _ if components && !game => Err("--components goes with --game.".into()),
         ["import-swf", _, _] if game && (from.is_some() || to.is_some()) => Err("--game brings in the whole file. Leave out --from and --to.".into()),
-        ["import-swf", file, folder] if game => flash::game(file, folder, components, None),
+        ["import-swf", file, folder] if game => flash::game(file, folder, components, None, &scripts),
+        _ if !scripts.is_empty() => Err("--as goes with --game, import-fla and --again.".into()),
         ["import-swf", file, folder] => flash::import(file, folder, from, to),
         ["render", scene, out] => render::render(scene, out, from.unwrap_or(1), to, width),
         ["new", folder] => {

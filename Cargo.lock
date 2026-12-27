@@ -1532,6 +1532,7 @@ name = "strobe-cli"
 version = "0.1.0"
 dependencies = [
  "cfb",
+ "serde_json",
  "strobe-core",
  "strobe-export",
  "strobe-player",

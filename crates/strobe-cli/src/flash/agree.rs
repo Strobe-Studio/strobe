@@ -43,7 +43,9 @@ pub fn timelines(fla: &Fla, rows: &[Vec<Row>]) -> BTreeMap<Symbol, Timeline> {
 
 /// A clip and its symbol, and how that was found.
 #[derive(Clone, Debug)]
-pub struct Pair { pub symbol: Symbol, pub how: String }
+pub struct Pair { pub symbol: Symbol, pub how: String,
+    /// The same in a few words, for a list.
+    pub place: String }
 
 #[derive(Default)]
 pub struct Pairs { pub of: BTreeMap<u16, Pair>,
@@ -114,10 +116,11 @@ impl<'a> Boxes<'a> {
         for row in t.rows.iter().filter(|r| !r.broken) {
             for (i, k) in row.keys.iter().enumerate().filter(|(_, k)| k.moves != Move::Other) {
                 for (n, p) in k.parts.iter().enumerate() {
-                    let s = out.entry((p.symbol as u32, p.graphic)).or_insert_with(|| Seen { symbol: p.symbol as u32, can: None, found: 0, frames: 0 });
+                    let s = out.entry((p.symbol as u32, p.graphic)).or_insert_with(|| Seen { symbol: p.symbol as u32, can: None, found: 0, frames: 0, first: u32::MAX, last: 0 });
                     s.frames += k.long;
                     let Ok(at) = self.find(line, row, i, n) else { continue };
                     s.found += k.long;
+                    (s.first, s.last) = (s.first.min(k.at), s.last.max(k.at + k.long - 1));
                     let can: BTreeSet<u16> = at.into_iter().map(|a| a.1).collect();
                     s.can = Some(s.can.take().map_or(can.clone(), |c| &c & &can));
                 }
@@ -134,8 +137,8 @@ impl<'a> Boxes<'a> {
         // What hangs on a clip with two symbols goes with it, so everything is begun again without that clip.
         'again: loop {
             let mut of: BTreeMap<u16, Pair> = BTreeMap::new();
-            let mut new: Vec<(u16, Pair)> = roots.iter().map(|(id, s, name)| (*id, Pair { symbol: Some(*s), how: format!("exported as {name}") })).collect();
-            if lines.contains_key(&None) { new.push((0, Pair { symbol: None, how: "the main timeline".into() })); }
+            let mut new: Vec<(u16, Pair)> = roots.iter().map(|(id, s, name)| (*id, Pair { symbol: Some(*s), how: format!("exported as {name}"), place: format!("exported as {name}") })).collect();
+            if lines.contains_key(&None) { new.push((0, Pair { symbol: None, how: "the main timeline".into(), place: "the main timeline".into() })); }
             loop {
                 let (mut clash, before) = (false, of.len());
                 for (id, pair) in new.drain(..).filter(|(id, _)| !twice.contains_key(id)).collect::<Vec<_>>() {
@@ -153,7 +156,7 @@ impl<'a> Boxes<'a> {
                         let mut can: Vec<u16> = s.can.iter().flatten().copied().collect();
                         // One that is known to be another symbol is not this one.
                         if can.len() > 1 { can.retain(|c| of.get(c).is_none_or(|p| p.symbol == Some(s.symbol))); }
-                        if let [one] = can[..] && self.book.sorts.contains_key(&one) { new.push((one, Pair { symbol: Some(s.symbol), how: format!("placed in {} at {} of {} frames", called(pair.symbol), s.found, s.frames) })); }
+                        if let [one] = can[..] && self.book.sorts.contains_key(&one) { new.push((one, Pair { symbol: Some(s.symbol), how: format!("placed in {} at {} of {} frames", called(pair.symbol), s.found, s.frames), place: format!("in {}, frame {}", called(pair.symbol), if s.first == s.last { s.first.to_string() } else { format!("{} to {}", s.first, s.last) }) })); }
                     }
                 }
             }
@@ -161,7 +164,9 @@ impl<'a> Boxes<'a> {
     }
 }
 
-struct Seen { symbol: u32, can: Option<BTreeSet<u16>>, found: u32, frames: u32 }
+struct Seen { symbol: u32, can: Option<BTreeSet<u16>>, found: u32, frames: u32,
+    /// The first and the last frame it was found on.
+    first: u32, last: u32 }
 
 /// Where a layer's things are: for each key, the depth of each part.
 type Depths = Vec<Vec<u16>>;

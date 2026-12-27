@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{Kind, Scene, Setting, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
+use strobe_player::{Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -104,6 +104,19 @@ fn fillings<'a>(scene: &'a Scene, clip: impl Fn(&str) -> Option<&'a Scene>) -> (
     (wrong, words)
 }
 
+/// The options that something shows for: a setting and one of what it can be.
+type Shows = Vec<(String, String)>;
+
+/// The instances with a name, at every depth: id, name and what they show for.
+fn instances(shapes: &[Shape], around: &Shows, out: &mut Vec<(String, String, Shows)>) {
+    for s in shapes {
+        let mut shows = around.clone();
+        if let Some((a, b)) = s.tie.get("show").and_then(|t| t.split_once('=')) { shows.push((a.into(), b.into())); }
+        instances(&s.inside, &shows, out);
+        if s.kind == Kind::Clip && let Some(n) = &s.name { out.push((s.id.clone(), n.clone(), shows)); }
+    }
+}
+
 /// What code could not reach by name in a scene or clip, or would take for something else.
 fn names(path: &str, scene: &Scene) -> BTreeSet<String> {
     let file = path.rsplit('/').next().unwrap_or(path).split('.').next().unwrap_or(path);
@@ -115,13 +128,17 @@ fn names(path: &str, scene: &Scene) -> BTreeSet<String> {
     let frames: BTreeSet<u32> = named.iter().flat_map(|l| &l.keys).flat_map(|k| [Some(k.at), k.tween.map(|_| k.at + 1)]).flatten().filter(|f| *f <= scene.length).collect();
     let mut twice = BTreeSet::new();
     for frame in frames {
-        let mut met: HashMap<String, (&str, String)> = HashMap::new();
+        let mut met: HashMap<String, Vec<(&str, String, Shows)>> = HashMap::new();
         for l in &named {
-            for s in every(&shapes_at(l, frame)).filter(|s| s.kind == Kind::Clip) {
-                let Some(name) = s.name.as_ref().filter(|n| reachable(n)) else { continue };
-                // The same id on the same layer is one thing that moves into a group or out of one.
-                let me = (l.id.as_str(), s.id.clone());
-                if met.insert(name.clone(), me.clone()).is_some_and(|other| other != me) && twice.insert(name.clone()) {
+            let mut all = vec![];
+            instances(&shapes_at(l, frame), &vec![], &mut all);
+            for (id, name, shows) in all.into_iter().filter(|a| reachable(&a.1)) {
+                let others = met.entry(name.clone()).or_default();
+                // The same id on the same layer is one thing that moves into a group or out of one. Two that show for
+                // different options of one choice are never there together.
+                let clash = others.iter().any(|o| (o.0, &o.1) != (l.id.as_str(), &id) && !o.2.iter().any(|(s, a)| shows.iter().any(|(t, b)| s == t && a != b)));
+                others.push((l.id.as_str(), id, shows));
+                if clash && twice.insert(name.clone()) {
                     wrong.insert(format!("Two instances are called {name} on frame {frame}. Code reaches only the one in front. Give one another name."));
                 }
             }

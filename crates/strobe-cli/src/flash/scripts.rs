@@ -11,7 +11,7 @@ const NO_SWF: &str = "Drawings and sounds of a .fla from before Flash CS5 cannot
 /// A .fla that is brought in: what the project is called, and the layers of each of its streams.
 pub struct Old { pub title: String, pub fla: Fla, pub rows: Vec<Vec<Row>> }
 
-/// A clip that has an exported name: its number in the .swf and its place, such as `library/units/Soldier`.
+/// A clip that a symbol surely is: its number in the .swf and its place, such as `library/units/Soldier`.
 pub struct Link { pub id: u16, pub clip: String }
 
 #[derive(Default)]
@@ -88,13 +88,14 @@ fn sheet(head: &str, scripts: &[Script]) -> String {
     o
 }
 
-/// Makes the files. `links` are the exported names of the .swf that became clips.
-pub fn sheets(old: &Old, links: &HashMap<String, Link>, notes: &mut Notes) -> Sheets {
+/// Makes the files. `links` are the exported names of the .swf that became clips, and `known` the symbols, by their
+/// numbers, that were found to be one.
+pub fn sheets(old: &Old, links: &HashMap<String, Link>, known: &HashMap<u32, Link>, notes: &mut Notes) -> Sheets {
     let (fla, mut out) = (&old.fla, Sheets::default());
     for (says, place) in &fla.notes { notes.add(SCRIPTS, says.clone(), place.clone()); }
     if fla.too_old { notes.add(SCRIPTS, older::TOO_OLD, "the whole file"); }
     // What an earlier save left behind is mostly an old copy of what is there.
-    let known: HashSet<String> = fla.streams.iter().filter(|s| s.listed.is_some()).flat_map(|s| s.scripts.iter().map(|(i, _)| lines(&s.texts[*i].text))).collect();
+    let saved: HashSet<String> = fla.streams.iter().filter(|s| s.listed.is_some()).flat_map(|s| s.scripts.iter().map(|(i, _)| lines(&s.texts[*i].text))).collect();
     let mut taken = HashSet::new();
     let mut place = |folder: &str, name: &str, number: u32| {
         let mut path = format!("{folder}/{name}");
@@ -105,7 +106,7 @@ pub fn sheets(old: &Old, links: &HashMap<String, Link>, notes: &mut Notes) -> Sh
     let (mut count, mut long, mut symbols, mut scenes, mut left) = (0, 0, 0, 0, 0);
     for (s, rows) in fla.streams.iter().zip(&old.rows) {
         let mut scripts = own(s, rows);
-        if s.listed.is_none() { scripts.retain(|t| !known.contains(&t.text)); }
+        if s.listed.is_none() { scripts.retain(|t| !saved.contains(&t.text)); }
         if scripts.is_empty() { continue }
         let Some(listed) = &s.listed else {
             left += scripts.len();
@@ -118,7 +119,7 @@ pub fn sheets(old: &Old, links: &HashMap<String, Link>, notes: &mut Notes) -> Sh
         let name = called(s);
         let file = file_name(&name).unwrap_or_else(|_| format!("{} {}", kind(s), s.number));
         let path = place(if s.scene { "scenes" } else { "library" }, &file, s.number);
-        let link = listed.near.iter().find_map(|n| links.get(n)).filter(|_| !s.scene);
+        let link = listed.near.iter().find_map(|n| links.get(n)).or_else(|| known.get(&s.number)).filter(|_| !s.scene);
         let clip = link.map_or(String::new(), |l| format!(", clip {}", l.clip));
         if let Some(l) = link { out.of.entry(l.id).or_default().push(format!("{FOLDER}/{path}")); }
         out.files.push((path, sheet(&format!("// {} \"{name}\"{clip}.", kind(s)), &scripts)));
@@ -148,18 +149,18 @@ pub fn sheets(old: &Old, links: &HashMap<String, Link>, notes: &mut Notes) -> Sh
 }
 
 /// Makes a project from a .fla of before Flash CS5: its scripts, and the rest from the .swf when there is one.
-pub fn import_fla(file: &str, folder: &str, swf: Option<&str>, components: bool) -> Result<(), String> {
+pub fn import_fla(file: &str, folder: &str, swf: Option<&str>, components: bool, more: &[String]) -> Result<(), String> {
     let fla = older::open(file)?;
     let old = Old { title: title(file), rows: fla.streams.iter().map(|s| keys::read(&s.bytes)).collect(), fla };
     let (title, fla) = (&old.title, &old.fla);
     if let Some(swf) = swf {
-        game(swf, folder, components, Some(&old))?;
+        game(swf, folder, components, Some(&old), more)?;
         if fla.too_old { println!("{}", older::TOO_OLD); }
         return Ok(())
     }
     if fla.too_old { return Err(older::TOO_OLD.into()) }
     let mut notes = Notes::default();
-    let sheets = sheets(&old, &HashMap::new(), &mut notes);
+    let sheets = sheets(&old, &HashMap::new(), &HashMap::new(), &mut notes);
     let project = fresh(folder)?;
     let name = begin(&project, title)?;
     for (path, text) in &sheets.files { project.add(&format!("{FOLDER}/{path}"), text)?; }

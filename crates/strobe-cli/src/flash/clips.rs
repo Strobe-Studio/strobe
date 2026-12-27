@@ -1,6 +1,7 @@
 //! Every symbol of a .swf as a clip of its own, for a game that is made again. Nothing is opened up: a clip names
 //! the clips in it, so a part that is drawn anew is new in every movement.
 use super::*;
+use super::names::{Said, newer, said};
 use std::collections::HashSet;
 use strobe_player::{Blend, Kind, Play, format::Label, settings::reserved};
 use swf::avm1::{read::Reader, types::{Action, Value}};
@@ -44,6 +45,8 @@ fn act(data: &[u8]) -> Option<Act> {
 /// A timeline: what stands on each frame, the names of frames, and what frames do.
 #[derive(Default)]
 pub struct Line { pub(super) frames: Vec<Stage>, pub labels: Vec<Label>, pub acts: BTreeMap<u32, Act>,
+    /// The words of its frame scripts, and of those on what stands on it.
+    pub tells: Vec<(u32, Said)>, pub handlers: Vec<Said>,
     /// What it has that is not brought in, with the frame.
     pub odd: Vec<(u32, &'static str)> }
 
@@ -61,7 +64,8 @@ fn timeline(tags: &[Tag]) -> Line {
                 if name.trim().is_empty() { continue }
                 if l.labels.iter().any(|o| o.name == name) { l.odd.push((at, "A second frame with the same label: only the first has it.")); } else { l.labels.push(Label { at, name }); }
             }
-            Tag::DoAction(data) => if let Some(a) = act(data) { l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); },
+            Tag::DoAction(data) => if let Some(a) = act(data) { l.tells.push((at, said(data))); l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); },
+            Tag::PlaceObject(p) if p.clip_actions.is_some() => l.handlers.extend(p.clip_actions.iter().flat_map(|c| &c.records).map(|r| said(r.action_data))),
             Tag::StartSound(_) | Tag::StartSound2 { .. } | Tag::SoundStreamHead(_) | Tag::SoundStreamHead2(_) => l.odd.push((at, "A sound begins here. Sounds are left out for now.")),
             Tag::PlaceObject(p) if p.class_name.is_some() && matches!(p.action, PlaceObjectAction::None | PlaceObjectAction::Modify) => l.odd.push((at, "Something that is placed by the name of its class was left out.")),
             _ => {}
@@ -80,6 +84,7 @@ fn button(b: &swf::Button) -> Line {
         l.labels.push(Label { at: i as u32 + 1, name: name.into() });
     }
     if b.records.iter().any(|r| r.states.contains(S::HIT_TEST)) { l.odd.push((1, "The area that can be pressed is left out for now: the drawing itself is pressed.")); }
+    l.handlers = b.actions.iter().map(|a| said(a.action_data)).collect();
     if !b.actions.is_empty() { l.odd.push((1, "A button has a script.")); }
     l
 }
@@ -97,13 +102,15 @@ pub struct Book { pub lines: BTreeMap<u16, Line>, pub sorts: BTreeMap<u16, Sort>
     /// Drawings filled with a picture.
     pub pictured: BTreeSet<u16>,
     /// What stands only in the area of a button that can be pressed.
-    pub hit: BTreeSet<u16>, pub sounds: usize }
+    pub hit: BTreeSet<u16>, pub sounds: usize,
+    /// The words of scripts that stand on no timeline: classes.
+    pub classes: Vec<Said> }
 
 impl Book {
     pub fn read(tags: &[Tag]) -> Book {
         let mut art = HashMap::new();
         drawings(tags, &mut art, false);
-        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: 0 };
+        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: 0, classes: vec![] };
         for t in tags {
             let (id, sort) = match t {
                 Tag::DefineSprite(s) => { b.lines.insert(s.id, timeline(&s.tags)); (s.id, Sort::Sprite) }
@@ -125,12 +132,19 @@ impl Book {
                 Tag::DefineBitsLossless(l) => { b.others.insert(l.id, "A picture is left out for now."); continue }
                 Tag::DefineVideoStream(v) => { b.others.insert(v.id, "A video is left out."); continue }
                 Tag::DefineSound(_) => { b.sounds += 1; continue }
+                Tag::DoInitAction { action_data, .. } => { b.classes.push(said(action_data)); continue }
                 _ => continue,
             };
             b.sorts.insert(id, sort);
         }
         b.sorts.remove(&0);
         b.lines.insert(0, timeline(tags));
+        // Scripts of ActionScript 3 are in classes, and frames are methods of the class of their sprite.
+        let mut code: HashMap<String, Vec<(u32, Said)>> = HashMap::new();
+        for data in tags.iter().filter_map(|t| match t { Tag::DoAbc(d) => Some(*d), Tag::DoAbc2(d) => Some(d.data), _ => None }) { code.extend(newer(data, &mut b.classes)); }
+        for c in tags.iter().flat_map(|t| match t { Tag::SymbolClass(all) => all.as_slice(), _ => &[] }) {
+            if let (Some(l), Some(t)) = (b.lines.get_mut(&c.id), code.remove(&words(c.class_name))) { l.tells = t; }
+        }
         b
     }
 

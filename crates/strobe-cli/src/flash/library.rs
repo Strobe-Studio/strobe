@@ -3,7 +3,11 @@ use super::*;
 use super::agree::{self, Boxes, Pairs};
 use super::clips::{Book, Fit, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
 use super::scripts::{FOLDER, Link, Old, sheets};
-use strobe_core::project::file_name;
+use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
+use strobe_core::project::{Together, file_name};
+
+pub const LIST: &str = "references/flash/library.csv";
+const MAIN: &str = "scenes/main.scene.json";
 
 /// How the names of Flash's own components begin.
 const COMPONENTS: &[&str] = &["UI", "Scroll", "Brdr", "__Packages.mx"];
@@ -13,7 +17,10 @@ const COMPONENTS: &[&str] = &["UI", "Scroll", "Brdr", "__Packages.mx"];
 struct Shelf { taken: BTreeSet<String>, folders: HashMap<String, String> }
 impl Shelf {
     /// The place of a clip in the library, without its ending. With folders, each dot in the name begins one.
-    fn place(&mut self, name: &str, folders: bool) -> Option<String> {
+    fn place(&mut self, name: &str, folders: bool) -> Option<String> { self.put(name, folders, None) }
+
+    /// With a number, which tells two of one name apart.
+    fn put(&mut self, name: &str, folders: bool, number: Option<u32>) -> Option<String> {
         let parts: Vec<String> = if folders { name.split('.').filter_map(|p| file_name(p).ok()).collect() } else { vec![file_name(name).ok()?] };
         let (last, before) = parts.split_last()?;
         let mut at = "library".to_owned();
@@ -23,7 +30,7 @@ impl Shelf {
             at = self.folders.entry(next.to_lowercase()).or_insert(next).clone();
         }
         (1..).map(|n| {
-            let end = if n == 1 { String::new() } else { format!(" {n}") };
+            let end = match (n, number) { (1, _) => String::new(), (2, Some(o)) => format!("-{o}"), (_, Some(o)) => format!("-{o} {n}"), _ => format!(" {n}") };
             format!("{at}/{}{end}", last.chars().take(80 - end.len()).collect::<String>())
         }).find(|p| self.taken.insert(p.to_lowercase()))
     }
@@ -33,10 +40,13 @@ struct Name { name: String, from: &'static str, place: String }
 
 /// Brings in everything a game is made of: each symbol as a clip, also those that only code uses.
 /// `older` is the .fla it was made from: it has the scripts and the maker's keys, and the project is called after it.
-pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> Result<(), String> {
+/// `more` are folders with old scripts, which only say what is chosen.
+pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, more: &[String]) -> Result<(), String> {
     let buf = unpack(file)?;
     let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
     let mut notes = Notes::default();
+    let mut scripts = Scripts::default();
+    for f in more { scripts.folder(f)?; }
     let book = Book::read(&movie.tags);
 
     let mut exported: BTreeMap<u16, String> = BTreeMap::new();
@@ -100,7 +110,16 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
     for (id, name) in &links { first.entry(name).or_insert(*id); }
     let roots: Vec<(u16, u32, String)> = older.iter().flat_map(|o| &o.fla.streams).filter(|s| !s.scene).filter_map(|s| s.listed.as_ref()?.near.iter().find_map(|n| Some((*first.get(n.as_str())?, s.number, n.clone())))).collect();
     let pairs = if older.is_some() { boxes.pairs(&lines, &roots) } else { Pairs::default() };
-    let symbol = |id: &u16| pairs.of.get(id).and_then(|p| lines.get(&p.symbol)).filter(|_| *id != 0).map(|l| l.name.as_str()).filter(|n| !n.trim().is_empty());
+    // What has no pair is looked up by its words, among the symbols that have none either.
+    let paired: BTreeSet<u32> = pairs.of.values().filter_map(|p| p.symbol).collect();
+    let left: Vec<u16> = here.iter().filter(|(id, s)| *s == Sort::Sprite && !pairs.of.contains_key(id)).map(|c| c.0).collect();
+    let symbols: Vec<_> = older.iter().flat_map(|o| &o.fla.streams).filter(|s| !s.scene && s.listed.is_some() && !paired.contains(&s.number)).collect();
+    let mut heard = names::told(&book, &left, &symbols);
+    for (id, all) in &pairs.twice { heard.insert(*id, names::Told { maybe: all.iter().cloned().collect(), why: "stands where both do".into(), symbol: None }); }
+    let symbol = |id: &u16| -> Option<(u32, String)> {
+        let pair = pairs.of.get(id).filter(|_| *id != 0).and_then(|p| Some((p.symbol?, lines.get(&p.symbol)?.name.clone())));
+        pair.or_else(|| heard.get(id)?.symbol.clone()).filter(|n| !n.1.trim().is_empty())
+    };
 
     // --- Names. The surest ones choose first.
     let (mut shelf, mut names) = (Shelf::default(), BTreeMap::<u16, Name>::new());
@@ -108,7 +127,7 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
         if let Some(n) = exported.get(id) && let Some(place) = shelf.place(n, true) { names.insert(*id, Name { name: n.clone(), from: "export", place }); }
     }
     for (id, _) in &clips {
-        if !names.contains_key(id) && let Some(n) = symbol(id) && let Some(place) = shelf.place(n, false) { names.insert(*id, Name { name: n.into(), from: "fla", place }); }
+        if !names.contains_key(id) && let Some((number, n)) = symbol(id) && let Some(place) = shelf.put(&n, false, Some(number)) { names.insert(*id, Name { name: n, from: "fla", place }); }
     }
     for (id, _) in &clips {
         let one = own.get(id).filter(|n| n.len() == 1).and_then(|n| n.first().copied().flatten());
@@ -125,7 +144,13 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
         exported.get(&id).cloned().unwrap_or_else(|| format!("{} {id}", book.sorts.get(&id).map_or("Symbol", |s| s.word())))
     };
 
-    for (id, n) in names.iter().filter(|n| n.1.from == "fla") { notes.add(NAMES, "Named after its symbol in the .fla, which was found by where it stands.", format!("{}: {}", n.place.trim_start_matches("library/"), pairs.of[id].how)); }
+    for (id, n) in names.iter().filter(|n| n.1.from == "fla") {
+        let place = n.place.trim_start_matches("library/");
+        match pairs.of.get(id) {
+            Some(p) => notes.add(NAMES, "Named after its symbol in the .fla, which was found by where it stands.", format!("{place}: {}", p.how)),
+            None => notes.add(NAMES, "Named after its symbol in the .fla, which was found by its words.", format!("{place}: {}", heard.get(id).map_or("", |t| &t.why))),
+        }
+    }
     for (id, all) in &pairs.twice { notes.add(NAMES, "A clip fits two symbols of the .fla, so it is taken for neither, and neither is what was found through it.", format!("{}: {}", called(*id), all.iter().cloned().collect::<Vec<_>>().join(", "))); }
 
     // --- The files
@@ -161,8 +186,31 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
 
     let mut scene = maker.scene(0, &title, own.remove(&0), &mut notes);
     scene.background = movie.header.background_color().map_or("#ffffff".into(), css);
-    let mut made = vec![("scenes/main.scene.json".to_owned(), scene)];
+    let mut made = vec![(MAIN.to_owned(), scene)];
     for (id, path) in &files { made.push((path.clone(), maker.scene(*id, names[id].place.rsplit('/').next().unwrap_or(""), own.remove(id), &mut notes))); }
+
+    let sheets = older.map(|o| {
+        let link = |id: &u16| names.get(id).map(|n| Link { id: *id, clip: n.place.clone() });
+        let mut to: HashMap<String, Link> = HashMap::new();
+        for (id, name) in &links { if let Some(l) = link(id) { to.entry(name.clone()).or_insert(l); } }
+        let known: HashMap<u32, Link> = names.keys().filter_map(|id| Some((pairs.of.get(id).and_then(|p| p.symbol).or_else(|| Some(heard.get(id)?.symbol.as_ref()?.0))?, link(id)?))).collect();
+        sheets(o, &to, &known, &mut notes)
+    });
+
+    // --- Frames that are a choice
+    if let Some(s) = &sheets {
+        let of: HashMap<&str, &str> = s.of.iter().flat_map(|(id, all)| all.iter().filter_map(|f| Some((f.strip_prefix(FOLDER)?.trim_start_matches('/'), files.get(id)?.as_str())))).collect();
+        for (path, text) in s.files.iter().filter(|f| is_sheet(&f.0)) { scripts.sheet(text, of.get(path.as_str()).copied()); }
+    }
+    let sure: HashMap<&str, String> = names.iter().filter(|n| n.1.from != "number").map(|(id, n)| (files[id].as_str(), last(&n.place).to_owned())).collect();
+    let named = |f: &str| sure.get(f).cloned();
+    let mut scenes: choices::Files = made.into_iter().collect();
+    let found = choices::find(&book, &files, &scenes, &scripts, &named);
+    let wants: Vec<Want> = found.iter().filter(|f| f.sure).map(|f| Want { clip: f.clip.clone(), options: vec![], word: String::new() }).collect();
+    let open = files.iter().filter(|(id, _)| exported.contains_key(id)).map(|f| f.1.clone()).collect();
+    let looks = Work::new(&mut scenes, &scripts, &named, open).make(&wants)?;
+    let made = scenes;
+
     let mut used: BTreeMap<String, usize> = BTreeMap::new();
     for (path, s) in &made {
         s.check().map_err(|e| format!("{path} could not be made: {e}"))?;
@@ -170,11 +218,6 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
     }
 
     let quote = |s: &str| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_owned() };
-    let sheets = older.map(|o| {
-        let mut to: HashMap<String, Link> = HashMap::new();
-        for (id, name) in &links { if let Some(n) = names.get(id) { to.entry(name.clone()).or_insert(Link { id: *id, clip: n.place.clone() }); } }
-        sheets(o, &to, &mut notes)
-    });
     let (mut list, mut plain) = (format!("symbol,name,from,kind,file,frames,labels,used{}\n", if sheets.is_some() { ",script,keys" } else { "" }), BTreeMap::<Sort, usize>::new());
     for (id, sort) in &here {
         let line = book.lines.get(id);
@@ -193,7 +236,7 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
         if book.pictured.contains(id) { notes.add(LEFT, "A drawing is filled with a picture. For now it is grey.", called(*id)); }
         let labels = line.map_or(String::new(), |l| l.labels.iter().map(|l| format!("{} {}", l.at, l.name)).collect::<Vec<_>>().join(", "));
         let script = sheets.as_ref().map_or(String::new(), |s| format!(",{},{}", quote(&s.of.get(id).map_or(String::new(), |f| f.join("; "))), keyed.get(id).unwrap_or(&"")));
-        let _ = writeln!(list, "{id},{},{from},{},{},{},{},{}{script}", quote(&name), sort.word().to_lowercase(), quote(&path), line.map_or(1, |l| l.frames.len()), quote(&labels), used.get(&path).unwrap_or(&0));
+        let _ = writeln!(list, "{id},{},{from},{},{},{},{},{}{script}", quote(&name), sort.word().to_lowercase(), quote(&path), quote(&looks.get(&path).cloned().unwrap_or_else(|| line.map_or(1, |l| l.frames.len()).to_string())), quote(&labels), used.get(&path).unwrap_or(&0));
     }
 
     let as3 = movie.header.is_action_script_3();
@@ -214,20 +257,163 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>) -> 
     if !book.others.is_empty() { kinds.push(format!("Changing texts, pictures and videos: {} left out", book.others.len())); }
 
     let mut about = String::from("This is material for making the game anew, not a copy that runs. `library.csv` lists every symbol with its number in the `.swf`, its file, and how many clips and scenes use it. One that nothing uses is placed by the old game's code.");
+    about += "\n\n`names.csv` lists what each clip is called and how that is known. Write a name into the column `name`, with `/` for folders, and `strobe import-swf --again <this project>` gives the clip that name everywhere. `pictures/names.png` shows the clips that have only a number.";
+    if !found.is_empty() { about += "\n\n`choices.csv` lists clips whose frames are looks to choose from. The ones with `yes` have one frame and a setting. Change `choice` to `yes` or `no`, give the `options` other names, or write one word under `setting` for clips that are chosen together, such as clothes for body and arms. `--again` follows this list too."; }
     if let Some(s) = &sheets { let _ = write!(about, "\n\n{}", s.about()); }
     let project = fresh(folder)?;
     let name = begin(&project, &title)?;
     for a in book.movie.art.values() { for (file, text) in a.files.iter().zip(&a.text).filter(|(f, _)| used.contains_key(*f)) { project.add(file, text)?; } }
     for (path, s) in &made { project.add(path, &s.to_text())?; }
-    project.add("references/flash/library.csv", &list)?;
+    project.add(LIST, &list)?;
+    let mut table = Table::new("symbol,file,name,from,maybe,why");
+    for (id, n) in &names {
+        let t = heard.get(id);
+        let why = match (n.from, pairs.of.get(id)) { ("export", _) => format!("exported as {}", n.name), ("fla", Some(p)) => p.place.clone(), ("instance", _) => "all its instances have this name".into(), _ => t.map_or(String::new(), |t| t.why.clone()) };
+        let maybe = t.filter(|_| matches!(n.from, "number" | "instance")).map_or(String::new(), |t| names::either(&t.maybe));
+        table.add([id.to_string(), files[id].clone(), if n.from == "number" { String::new() } else { n.place.trim_start_matches("library/").into() }, n.from.into(), maybe, why]);
+    }
+    project.add(names::LIST, &table.to_text())?;
+    if !found.is_empty() { project.add(choices::LIST, &choices::list(&found).to_text())?; }
     project.add("references/flash/README.md", &report(&name, &first, &kinds, &notes, &about))?;
     for (path, text) in sheets.iter().flat_map(|s| &s.files) { project.add(&format!("{FOLDER}/{path}"), text)?; }
+
+    let waits: Vec<Waits> = names.iter().filter(|n| n.1.from == "number").map(|(id, _)| { let s = &made[&files[id]]; Waits { number: *id, maybe: heard.get(id).map_or(vec![], |t| t.maybe.clone()), file: files[id].clone(), size: s.size, frames: s.length } }).collect();
+    let picture = names::picture(&project, &waits);
 
     println!("{first}");
     for k in &kinds { println!("  {k}"); }
     println!("  Notes: {} kinds, in {folder}/references/flash/README.md", notes.0.len());
+    // A computer without a graphics card can bring in a game all the same.
+    if let Err(e) = picture { println!("  The picture of the clips without a name could not be made. {e}"); }
+    if let Some(s) = choices::says(&found) { println!("{s}"); }
     if let Some(s) = &sheets { println!("{}", s.says); }
     Ok(())
+}
+
+/// Whether a file of scripts says what the game does. What an earlier save left does not.
+fn is_sheet(sheet: &str) -> bool { sheet.ends_with(".as") && !sheet.starts_with("left-over/") }
+fn last(place: &str) -> &str { place.rsplit('/').next().unwrap_or(place) }
+
+/// Follows the lists of names and choices in a project that was imported before, and touches nothing else.
+pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
+    let project = Project::around(Path::new(folder))?;
+    let mut all = Together::read(&project)?;
+    let list = all.text(names::LIST)?.ok_or(format!("{folder} has no {}. Import the game with this version of Strobe first, into a new folder.", names::LIST))?;
+    let mut list = Table::read(names::LIST, &list, &["symbol", "file", "name", "from", "why"])?;
+    let mut table = all.text(LIST)?.map(|t| Table::read(LIST, &t, &["symbol", "name", "from", "file", "frames"])).transpose()?;
+
+    // --- Names
+    let moves = names::asked(&list, |f| all.scenes.contains_key(f))?;
+    all.rename(&moves)?;
+    for i in 0..list.rows.len() {
+        let Some(to) = moves.get(list.get(i, "file")).cloned() else { continue };
+        let (symbol, name) = (list.get(i, "symbol").to_owned(), list.get(i, "name").to_owned());
+        list.set(i, "file", to.as_str());
+        list.set(i, "from", "maker");
+        if let Some(t) = &mut table && let Some(r) = (0..t.rows.len()).find(|r| t.get(*r, "symbol") == symbol) { t.set(r, "name", name); t.set(r, "from", "maker"); t.set(r, "file", to); }
+    }
+
+    // --- The scripts, and whose they are
+    let mut sheets: BTreeMap<String, String> = BTreeMap::new();
+    for f in project.files() { if f.path.strip_prefix(FOLDER).is_some_and(|p| is_sheet(p.trim_start_matches('/'))) { sheets.insert(f.path.clone(), project.read(&f.path)?.0); } }
+    let mut of: HashMap<String, String> = HashMap::new();
+    if let Some(t) = table.as_mut().filter(|t| t.head.iter().any(|h| h == "script")) {
+        for r in 0..t.rows.len() { for s in t.get(r, "script").split("; ").filter(|s| !s.is_empty()) { of.insert(s.into(), t.get(r, "file").into()); } }
+        for r in 0..t.rows.len() {
+            if t.get(r, "from") != "maker" || !t.get(r, "script").is_empty() { continue }
+            // The maker says which symbol it is by giving the clip its name.
+            let start = format!("// Symbol \"{}\"", last(t.get(r, "name")));
+            let mut fit = sheets.iter().filter(|(p, text)| !of.contains_key(*p) && text.strip_prefix(&start).is_some_and(|t| t.starts_with(['.', ','])));
+            if let (Some((p, _)), None) = (fit.next(), fit.next()) { of.insert(p.clone(), t.get(r, "file").into()); let p = p.clone(); t.set(r, "script", p); }
+        }
+        for (path, clip) in &of {
+            let Some(text) = sheets.get(path) else { continue };
+            let new = headed(text, clip.trim_end_matches(".clip.json"));
+            if new != *text && all.text(path)?.is_some() { all.texts.insert(path.clone(), new); }
+        }
+    }
+
+    // --- Choices
+    let mut scripts = Scripts::default();
+    for (path, text) in &sheets { scripts.sheet(text, of.get(path).map(String::as_str)); }
+    for f in more { scripts.folder(f)?; }
+    let (mut new, mut back) = (0, 0);
+    if let Some(text) = all.text(choices::LIST)? {
+        let mut rows = Table::read(choices::LIST, &text, &["clip", "choice", "setting", "options"])?;
+        let sure: HashMap<String, String> = (0..list.rows.len()).filter(|i| list.get(*i, "from") != "number").map(|i| (list.get(i, "file").to_owned(), last(list.get(i, "file")).trim_end_matches(".clip.json").to_owned())).collect();
+        let named = |f: &str| sure.get(f).cloned();
+        let open = (0..list.rows.len()).filter(|i| list.get(*i, "why").starts_with("exported as ")).map(|i| list.get(i, "file").to_owned()).collect();
+        let mut work = Work::new(&mut all.scenes, &scripts, &named, open);
+        let bad = |line: usize, e: String| format!("{}, line {line}: {e}.", choices::LIST);
+        let (mut make, mut call, mut undo) = (vec![], vec![], vec![]);
+        for i in 0..rows.rows.len() {
+            let line = rows.rows[i].0;
+            if let Some(to) = moves.get(rows.get(i, "clip")).cloned() { rows.set(i, "clip", to); }
+            let want = Want { clip: rows.get(i, "clip").into(), options: choices::split(rows.get(i, "options")), word: rows.get(i, "setting").into() };
+            if !want.word.is_empty() && !choices::fits(&want.word) { return Err(bad(line, format!("\"{}\" cannot be the name of a setting. Use letters, digits and _, and no word that every clip has", want.word))) }
+            match (rows.get(i, "choice").to_lowercase().as_str(), work.is_choice(&want.clip)) {
+                ("yes", _) if !work.files.contains_key(&want.clip) => return Err(bad(line, format!("there is no {}", want.clip))),
+                ("yes", false) => if make.iter().any(|(_, w): &(usize, Want)| w.clip == want.clip) { return Err(bad(line, format!("{} is in the list twice", want.clip))) } else { make.push((i, want)) },
+                ("yes", true) => call.push((i, want)),
+                ("no", true) => undo.push(want.clip),
+                ("no" | "unsure" | "", _) => {}
+                (other, _) => return Err(bad(line, format!("the choice is \"{other}\", and it has to be yes, no or unsure"))),
+            }
+        }
+        let row = |t: &Table, clip: &str| (0..t.rows.len()).find(|r| t.get(*r, "file") == clip);
+        let say = |e: String| format!("{}: {e}.", choices::LIST);
+        back = undo.len();
+        for clip in undo {
+            let cell = table.as_ref().and_then(|t| Some(t.get(row(t, &clip)?, "frames").to_owned())).unwrap_or_default();
+            let long = work.undo(&clip, &cell).map_err(say)?;
+            if let Some(t) = &mut table && let Some(r) = row(t, &clip) { t.set(r, "frames", long.to_string()); }
+        }
+        let (at, call): (Vec<usize>, Vec<Want>) = call.into_iter().unzip();
+        let before: Vec<_> = call.iter().map(|w| work.options(&w.clip).unwrap_or_default()).collect();
+        work.call(&call).map_err(say)?;
+        for ((i, w), before) in at.into_iter().zip(&call).zip(before) {
+            if !w.word.is_empty() { work.join(&w.clip, &w.word).map_err(|e| bad(rows.rows[i].0, e))?; }
+            if work.options(&w.clip).is_some_and(|o| o != before) && let Some(t) = &mut table && let Some(r) = row(t, &w.clip) && let Some(cell) = work.again(&w.clip, t.get(r, "frames"), &before) { t.set(r, "frames", cell); }
+        }
+        let (at, make): (Vec<usize>, Vec<Want>) = make.into_iter().unzip();
+        new = make.len();
+        let frames = work.make(&make).map_err(say)?;
+        for (i, w) in at.into_iter().zip(&make) {
+            if w.options.is_empty() && let Some(o) = work.options(&w.clip) { rows.set(i, "options", o.join(" / ")); }
+            if let Some(t) = &mut table && let Some(r) = row(t, &w.clip) && let Some(cell) = frames.get(&w.clip) { t.set(r, "frames", cell.clone()); }
+        }
+        keep(&mut all, choices::LIST, &rows)?;
+    }
+    keep(&mut all, names::LIST, &list)?;
+    if let Some(t) = &table { keep(&mut all, LIST, t)?; }
+    let changed = all.write()?;
+    let many = |n: usize, one: &str, more: &str| format!("{n} {}", if n == 1 { one } else { more });
+    let mut says = vec![];
+    if !moves.is_empty() { says.push(many(moves.len(), "clip has a new name.", "clips have new names.")); }
+    if new > 0 { says.push(many(new, "clip became a choice.", "clips became choices.")); }
+    if back > 0 { says.push(many(back, "clip got its frames back.", "clips got their frames back.")); }
+    if changed.is_empty() { says = vec!["The project is as the lists say. Nothing was changed.".into()]; } else { says.push(format!("{} written.", many(changed.len(), "file was", "files were"))); }
+    println!("{}", says.join(" "));
+    Ok(())
+}
+
+/// Puts a list back, when something in it is new. Otherwise it stays letter by letter as somebody wrote it.
+fn keep(all: &mut Together, path: &str, table: &Table) -> Result<(), String> {
+    let Some(old) = all.texts.get(path) else { return Ok(()) };
+    let was = Table::read(path, old, &[])?;
+    let cells = |t: &Table| t.rows.iter().map(|r| r.1.clone()).collect::<Vec<_>>();
+    if cells(&was) != cells(table) { all.texts.insert(path.into(), table.to_text()); }
+    Ok(())
+}
+
+/// The scripts of a symbol, with the clip in the first line that it belongs to.
+fn headed(text: &str, clip: &str) -> String {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    // `// Symbol "walk", clip library/walk. 3 scripts, in the order of the frames.`
+    let Some((name, after)) = first.rsplit_once(". ") else { return text.into() };
+    let name = name.rfind("\", clip ").map_or(name, |i| &name[..=i]);
+    if !name.ends_with('"') { return text.into() }
+    format!("{name}, clip {clip}. {after}\n{rest}")
 }
 
 /// Writes the file that makes a folder a project. Gives the name it has in there.

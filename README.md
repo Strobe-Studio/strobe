@@ -39,6 +39,7 @@ cargo build --release -p strobe-cli
 target/release/strobe import-swf film.swf my-film          # a new project folder
 target/release/strobe import-swf game.swf my-game --game   # every symbol as a clip
 target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, with the scripts and keys of an older .fla
+target/release/strobe import-swf --again my-game                  # follow the names and choices you wrote into its lists
 target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
 ```
 
@@ -49,6 +50,10 @@ With `--game`, an old game comes in as material for a new version, not as a copy
 `import-fla` adds the scripts that stood on frames and buttons, from a `.fla` made with Flash 8 to CS4. They are in `references/flash/scripts/`, one file for each symbol, whole and with their comments. They are there to be read and are never run. `library.csv` names the script of a clip where the `.fla` says which clip it is. What an earlier save left in the file is in `left-over/`, and texts that only may be scripts are in `unsure.txt`. Without `--swf` you get the scripts alone.
 
 With both files the movements come in as their maker made them: layers with their names, keys, tweens, eases and turning points. The drawings come from the `.swf`, and it also decides: each frame worked out from the keys is held against it, and a layer that differs gets keys worked out from the frames, as without a `.fla`. The column `keys` in `library.csv` says which it was: `maker`, `some` or `baked`. Clips are called after their symbols where the placing shows which symbol they are. The notes in `references/flash/README.md` say why a movement is not the maker's own. The motion of Flash CS4 cannot be read and always comes from the frames.
+
+Clips without a sure name are called after their number. `references/flash/names.csv` lists every clip with where its name comes from, and `references/flash/pictures/names.png` shows the unnamed ones with their numbers. Write a name into the column `name`, folders with `/` too, and run `import-swf --again my-game`: the file moves and everything that shows it follows, also what you changed since. A name you gave stays.
+
+Old games often keep dozens of things in the frames of one clip, such as what a hand holds, and let code pick one. Where the scripts show this, the clip gets one frame and a setting with named choices, and so do the movements it is in: set `gun` on the walking soldier and you see it in the hand. `references/flash/choices.csv` lists these clips and the ones that only may be such. Change `choice` to `yes` or `no`, name the `options`, or give several parts the same word under `setting` so that they change together, then run `--again`. Scripts in `.as` files beside the game help to find them: add `--as <folder>`.
 
 ## Keys
 

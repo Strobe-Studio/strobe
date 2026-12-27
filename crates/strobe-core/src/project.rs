@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
-use strobe_player::{Art, Kind, Library, Picture, Scene, Type};
+use strobe_player::{Art, Kind, Library, Picture, Scene, Shape, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
@@ -98,6 +98,13 @@ impl Project {
 
     /// The file of a clip with this name: "Play button" is library/Play button.clip.json.
     pub fn clip_path(name: &str) -> Result<String, String> { Ok(format!("library/{}.clip.json", file_name(name)?)) }
+
+    /// The file of a clip whose name may have folders in it: "soldier/back/shoot" is library/soldier/back/shoot.clip.json.
+    pub fn clip_place(name: &str) -> Result<String, String> {
+        let parts = name.split('/').map(file_name).collect::<Result<Vec<_>, _>>()?;
+        if let Some(f) = parts[..parts.len() - 1].iter().find(|f| matches!(f.as_str(), "target" | "node_modules")) { return Err(format!("A folder cannot be called {f}: Strobe does not look into it. Choose another name.")) }
+        Ok(format!("library/{}.clip.json", parts.join("/")))
+    }
 
     pub fn name(&self) -> String { self.root.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned()) }
     pub fn root(&self) -> &Path { &self.root }
@@ -193,6 +200,121 @@ impl Project {
         if self.resolve(path)?.exists() { return Err(format!("{path} already exists.")) }
         self.write(path, text, Some("")).map(|_| ())
     }
+}
+
+/// A file as it was read: its text and its stamp.
+struct Was { text: String, stamp: String }
+
+/// All scenes and clips of a project, and other texts as they are asked for, to be changed together: every change is
+/// written, or none.
+pub struct Together { project: Project, was: BTreeMap<String, Was>, before: BTreeMap<String, Scene>,
+    pub scenes: BTreeMap<String, Scene>,
+    /// Other files, such as a list. Only those that were read with `text`.
+    pub texts: BTreeMap<String, String> }
+
+impl Together {
+    /// Reads them all. One that cannot be read may name what is about to change, so it stops everything.
+    pub fn read(project: &Project) -> Result<Together, String> {
+        let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new() };
+        for f in project.list(usize::MAX).into_iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
+            let (text, stamp) = project.read(&f.path)?;
+            t.scenes.insert(f.path.clone(), Scene::parse(&text).map_err(|e| format!("{}: {}. Nothing was changed.", f.path, e.trim_end_matches('.')))?);
+            t.was.insert(f.path, Was { text, stamp });
+        }
+        t.before = t.scenes.clone();
+        Ok(t)
+    }
+
+    /// Reads another file, to be changed with the rest. None when there is none.
+    pub fn text(&mut self, path: &str) -> Result<Option<String>, String> {
+        if self.project.stamp(path)?.is_empty() { return Ok(None) }
+        let (text, stamp) = self.project.read(path)?;
+        self.texts.insert(path.into(), text.clone());
+        self.was.insert(path.into(), Was { text: text.clone(), stamp });
+        Ok(Some(text))
+    }
+
+    /// Gives clips other files, all at once, so two can change places. Everything that names them follows.
+    pub fn rename(&mut self, moves: &BTreeMap<String, String>) -> Result<(), String> {
+        let there: BTreeMap<String, String> = self.project.list(usize::MAX).into_iter().map(|f| (f.path.to_lowercase(), f.path)).collect();
+        let mut taken = BTreeSet::new();
+        for (from, to) in moves {
+            if kind(from) != "clip" || !self.scenes.contains_key(from) { return Err(format!("There is no clip {from}.")) }
+            if kind(to) != "clip" { return Err(format!("{to} is not the name of a clip: it has to end in .clip.json.")) }
+            self.project.resolve(to)?;
+            if !taken.insert(to.to_lowercase()) { return Err(format!("Two clips would be {to}. Give each a name of its own.")) }
+            if let Some(o) = there.get(&to.to_lowercase()).filter(|o| !moves.contains_key(*o)) { return Err(format!("{o} is there already. Choose another name than {to}.")) }
+        }
+        let follow = |f: &mut String| if let Some(to) = moves.get(f) { f.clone_from(to); };
+        fn each(shapes: &mut [Shape], follow: &dyn Fn(&mut String)) {
+            for s in shapes {
+                if s.kind == Kind::Clip && let Some(f) = &mut s.src { follow(f); }
+                for v in s.set.values_mut() { if let serde_json::Value::String(f) = v { follow(f); } }
+                each(&mut s.inside, follow);
+            }
+        }
+        for s in self.scenes.values_mut() {
+            for o in s.settings.iter_mut().filter(|o| o.kind == Type::Clip) { if let serde_json::Value::String(f) = &mut o.value { follow(f); } }
+            for k in s.layers.iter_mut().flat_map(|l| &mut l.keys) { each(&mut k.shapes, &follow); }
+        }
+        let gone: Vec<(&String, Scene)> = moves.iter().filter_map(|(from, to)| Some((to, (from, self.scenes.remove(from)?)))).map(|(to, (from, mut s))| {
+            let stem = |p: &str| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".clip.json").to_owned();
+            // One that was given another name inside keeps it.
+            if s.name == stem(from) { s.name = stem(to); }
+            (to, s)
+        }).collect();
+        for (to, s) in gone { self.scenes.insert(to.clone(), s); }
+        Ok(())
+    }
+
+    /// Writes what is different. A file that somebody changed meanwhile stops it, and what was written is put back.
+    /// Gives the files that were written or taken away.
+    pub fn write(self) -> Result<Vec<String>, String> {
+        let mut new: Vec<(String, String)> = vec![];
+        for (path, s) in self.scenes.iter().filter(|(p, s)| self.before.get(*p) != Some(*s)) {
+            let text = s.to_text();
+            Scene::parse(&text).map_err(|e| format!("{path}: {}. Nothing was changed.", e.trim_end_matches('.')))?;
+            new.push((path.clone(), text));
+        }
+        new.extend(self.texts.iter().filter(|(p, t)| self.was.get(*p).is_none_or(|w| w.text != **t)).map(|(p, t)| (p.clone(), t.clone())));
+        let gone: Vec<&String> = self.before.keys().filter(|p| !self.scenes.contains_key(*p)).collect();
+        let stamp = |p: &str| self.was.get(p).map_or("", |w| w.stamp.as_str());
+        let changed = |p: &str| format!("{p} was changed by someone else just now. Nothing was changed here. Try again.");
+        for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()) { if self.project.stamp(p)? != stamp(p) { return Err(changed(p)) } }
+        let mut done: Vec<&str> = vec![];
+        let result = (|| {
+            for (path, text) in &new {
+                self.project.write(path, text, Some(stamp(path))).map_err(|e| if e == CHANGED { changed(path) } else { e })?;
+                done.push(path);
+            }
+            for path in &gone {
+                if self.project.stamp(path)? != stamp(path) { return Err(changed(path)) }
+                let full = self.project.resolve(path)?;
+                // Where capital letters do not count, the new file is this one.
+                let twin = new.iter().find(|(p, _)| p.to_lowercase() == path.to_lowercase()).and_then(|(p, _)| self.project.resolve(p).ok());
+                if twin.is_some_and(|t| fs::canonicalize(&t).ok() == fs::canonicalize(&full).ok()) { continue }
+                fs::remove_file(full).map_err(|e| format!("{path} could not be taken away: {e}"))?;
+                done.push(path);
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            for path in done.into_iter().rev() {
+                match self.was.get(path) { Some(w) => { let _ = self.project.write(path, &w.text, None); } None => { let _ = self.project.resolve(path).map(fs::remove_file); } }
+            }
+            return Err(e)
+        }
+        Ok(new.into_iter().map(|n| n.0).chain(gone.into_iter().cloned()).collect())
+    }
+}
+
+/// Gives a clip another file, such as library/soldier/walk.clip.json, and changes every scene and clip that names it.
+/// Gives the files that were changed.
+pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String>, String> {
+    if from == to { return Ok(vec![]) }
+    let mut all = Together::read(project)?;
+    all.rename(&BTreeMap::from([(from.to_owned(), to.to_owned())]))?;
+    all.write()
 }
 
 macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
@@ -338,5 +460,68 @@ mod tests {
         assert_eq!(at("..Ünit 7").as_deref(), Ok("library/Ünit 7.clip.json"));
         assert_eq!(at(&"é".repeat(99)).unwrap(), format!("library/{}.clip.json", "é".repeat(80)));
         for none in ["", " ", "??", "../."] { assert!(at(none).is_err(), "{none}"); }
+    }
+
+    fn made(name: &str) -> Project {
+        let dir = std::env::temp_dir().join(format!("strobe-rename-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = Project::open(dir.to_str().unwrap()).unwrap();
+        let shape = |src: &str| Shape { src: Some(src.into()), ..Shape::new("s", Kind::Clip, 0.0, 0.0, 9.0, 9.0) };
+        let clip = |name: &str, inside: Vec<Shape>| { let mut s = Scene::new(name); s.layers[0].keys[0].shapes = inside; s };
+        let mut slot = clip("Slot", vec![]);
+        slot.settings = serde_json::from_str(r#"[{"name":"icon","type":"clip","value":"library/A.clip.json"}]"#).unwrap();
+        let mut filled = shape("library/Slot.clip.json");
+        filled.set.insert("icon".into(), "library/A.clip.json".into());
+        let group = Shape { inside: vec![Shape { id: "in".into(), ..shape("library/A.clip.json") }], ..Shape::new("g", Kind::Group, 0.0, 0.0, 9.0, 9.0) };
+        for (path, s) in [("library/A.clip.json", clip("A", vec![])), ("library/B.clip.json", clip("my own", vec![])), ("library/Slot.clip.json", slot), ("scenes/one.scene.json", clip("One", vec![filled, group])), ("scenes/two.scene.json", clip("Two", vec![shape("library/B.clip.json")]))] { p.add(path, &s.to_text()).unwrap(); }
+        p
+    }
+    fn text(p: &Project, path: &str) -> String { p.read(path).unwrap().0 }
+
+    #[test]
+    fn everything_follows_a_clip_with_a_new_name() {
+        let p = made("follow");
+        let two = p.stamp("scenes/two.scene.json").unwrap();
+        let mut changed = rename_clip(&p, "library/A.clip.json", "library/hero/arm.clip.json").unwrap();
+        changed.sort();
+        assert_eq!(changed, ["library/A.clip.json", "library/Slot.clip.json", "library/hero/arm.clip.json", "scenes/one.scene.json"]);
+        assert!(!text(&p, "scenes/one.scene.json").contains("library/A.") && text(&p, "scenes/one.scene.json").matches("library/hero/arm.clip.json").count() == 2);
+        assert!(text(&p, "library/Slot.clip.json").contains("library/hero/arm.clip.json"));
+        assert_eq!((Scene::parse(&text(&p, "library/hero/arm.clip.json")).unwrap().name.as_str(), p.stamp("library/A.clip.json").unwrap(), p.stamp("scenes/two.scene.json").unwrap()), ("arm", String::new(), two));
+        assert!(crate::check(&p).is_empty());
+        // Two change places, and the one with a name of its own keeps that.
+        let mut all = Together::read(&p).unwrap();
+        let (a, b) = ("library/hero/arm.clip.json".to_owned(), "library/B.clip.json".to_owned());
+        all.rename(&[(a.clone(), b.clone()), (b.clone(), a.clone())].into()).unwrap();
+        all.write().unwrap();
+        assert_eq!([a, b].map(|f| Scene::parse(&text(&p, &f)).unwrap().name), ["my own", "B"]);
+        assert!(text(&p, "scenes/two.scene.json").contains("library/hero/arm.clip.json"));
+        fs::remove_dir_all(p.root()).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_renamed_when_something_is_wrong() {
+        let p = made("wrong");
+        let all = || p.files().iter().map(|f| fs::read(p.root().join(&f.path)).unwrap()).collect::<Vec<_>>();
+        let was = all();
+        for (from, to, says) in [("library/A.clip.json", "library/b.clip.json", "is there already"), ("library/No.clip.json", "library/C.clip.json", "no clip"), ("library/A.clip.json", "../C.clip.json", "outside"), ("library/A.clip.json", "library/C.json", "end in")] {
+            let e = rename_clip(&p, from, to).unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
+        assert_eq!(all(), was);
+        // Somebody else writes between reading and writing.
+        let mut t = Together::read(&p).unwrap();
+        t.rename(&[("library/A.clip.json".into(), "library/C.clip.json".into())].into()).unwrap();
+        let theirs = text(&p, "scenes/one.scene.json").replace("One", "Theirs");
+        fs::write(p.root().join("scenes/one.scene.json"), &theirs).unwrap();
+        assert!(t.write().unwrap_err().contains("scenes/one.scene.json was changed"));
+        assert_eq!((text(&p, "scenes/one.scene.json"), p.stamp("library/C.clip.json").unwrap()), (theirs, String::new()));
+        // One that cannot be read may name it too.
+        fs::write(p.root().join("scenes/two.scene.json"), "{").unwrap();
+        assert!(rename_clip(&p, "library/A.clip.json", "library/C.clip.json").unwrap_err().contains("scenes/two.scene.json"));
+        fs::remove_dir_all(p.root()).unwrap();
+        for bad in ["", "a//b", "a/..", "target/b"] { assert!(Project::clip_place(bad).is_err(), "{bad}"); }
+        assert_eq!(Project::clip_place("soldier/back/shoot").as_deref(), Ok("library/soldier/back/shoot.clip.json"));
     }
 }

@@ -58,7 +58,7 @@ One player for each instance of the module; a page with two games makes two inst
 
 Memory may move when it grows, so the page asks for pointers after the call and copies at once. Write that at the top of the file.
 
-**The steps list** is an array of `u32`, so the page need not know Rust's enum: for each `Step` its number, then its values. `0 draw start end`, `1 clip start end`, `2 unclip start end`, `3 push opacity-as-f32-bits blend`, `4 pop`, `5 picture start end number crisp opacity mul×3 add×3` (floats as bits). If `Step` in `paint.rs` has more kinds by now, add them in the same way. Write the `match` without `_ =>`, so a new kind of step does not compile until it is added here. Put the function that writes the list in the crate as plain Rust (`pub fn steps(p: &Painter, …) -> Vec<u32>`) so that a normal test can reach it.
+**The steps list** is an array of `u32`, so the page need not know Rust's enum: for each `Step` its number, then its values. `0 draw start end`, `1 clip start end`, `2 unclip start end`, `3 push opacity-as-f32-bits blend`, `4 pop`, `5 picture start end number crisp opacity mul×3 add×3` (floats as bits). If `Step` in `paint.rs` has more kinds by now, add them in the same way; `Cut` (166, outlines outside the edge) is one: `6 cut start end`. Write the `match` without `_ =>`, so a new kind of step does not compile until it is added here. Put the function that writes the list in the crate as plain Rust (`pub fn steps(p: &Painter, …) -> Vec<u32>`) so that a normal test can reach it.
 
 Positions: turn pixels into the clip space the shaders want, as `Board::draw` does. Move that line into a small function on `Painter` in `strobe-player` if you can do so without changing `Board`'s behaviour; else repeat it here.
 

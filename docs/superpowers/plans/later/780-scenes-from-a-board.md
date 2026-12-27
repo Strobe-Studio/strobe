@@ -39,7 +39,7 @@ pub fn refresh(p: &Project, job: &mut Job);          // shots added, removed or 
 
 ## The brief
 
-What `next` gives with `Make`, as text of under 80 lines plus pictures: the shot's picture at 1280 wide; its note, length in seconds and frames, sounds, what is around it (the last frame of the one before, the first of the one after); the clips in the library that carry a name found in the shot or its note; the art style document's path; the references that apply (785 adds them); the kept first shot as the example; what the person said about earlier takes of this shot; and the rules of the stage:
+What `next` gives with `Make`, as text of under 80 lines plus pictures: the shot's picture at 1280 wide; its note, its passage of the script when it has one (292), length in seconds and frames, sounds, what is around it (the last frame of the one before, the first of the one after); the clips in the library that carry a name found in the shot or its note; the art style document's path; the references that apply (785 adds them); the kept first shot as the example; what the person said about earlier takes of this shot; and the rules of the stage:
 
 **Timing:** grey shapes only, right lengths, right places and camera, sounds in place, no details. Length equals the shot's seconds to the frame.
 **Final:** keep the timing's keys unless told otherwise; use clips from the library before drawing new ones; a new figure becomes a clip; colors from the art style.
@@ -67,6 +67,6 @@ Kept scenes play one after another by the project's own means (`goto` of the 500
 
 ## Left out
 
-Screens as game screens, characters from character sheets (880), several agents sharing one job.
+Making the board itself from a script (782), screens as game screens, characters from character sheets (880), several agents sharing one job.
 
 Done when: `scripts/test.sh`

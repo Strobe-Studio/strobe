@@ -23,7 +23,7 @@ Files: `crates/strobe-player/src/format.rs`, `paint.rs`; `crates/strobe-core/src
 | `rough` | Redraw it, and keep the idea, the size, the timing and the ids. | shown |
 | `final` | Leave it alone. | shown |
 
-It stands on a scene or clip file, and on a layer, where it goes before the file's own. Both times it is written after `name`. A layer in a folder without a mark takes the folder's. `pub fn mark_of(scene: &Scene, layer: &Layer) -> Option<Mark>` says it in one place. `VERSION` stays 1. Other values are an error that lists the three.
+It stands on a scene or clip file, and on a layer, where it goes before the file's own. Both times it is written after `name`. A layer in a folder without a mark takes the folder's. `pub fn mark_of(scene: &Scene, layer: &Layer) -> Option<Mark>` says it in one place. The mark `rough` has nothing to do with a pencil line's roughness (156). `VERSION` stays 1. Other values are an error that lists the three.
 
 ## Reference is left out of finished work
 

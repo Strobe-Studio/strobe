@@ -70,7 +70,7 @@ Grids and snapping (132, 134) work here; a frame's edges and middles count as pa
 
 ## Left out
 
-Arrows (280), playing (290), agents and comments on a board, pages or sections, a small map of the whole board.
+The list of layers (294), links to the script (292), arrows (280), playing (290), agents and comments on a board, pages or sections, a small map of the whole board.
 
 ## When you are done
 

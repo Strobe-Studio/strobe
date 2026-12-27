@@ -105,6 +105,8 @@ A take is a result that waits. It lives in `.strobe/takes/<id>/`: `take.json`, a
 
 The job is `.strobe/jobs/<board>.json`, so it goes on after a restart and any agent can take it over. Only frames that are shots become scenes. Drawings marked Final are used as they are.
 
+The board itself can come from a script. That job shows a list first and is described in `script-to-boards.md`.
+
 ## References and video guides
 
 - `references/` holds the files, and `references/references.json` says for each what to take from it and what it is for: the project, or some files. Links to websites are allowed.

@@ -69,6 +69,7 @@ About 60 lines, in the tone of the other skills in the template:
 - First `strobe board`, then the pictures, then `docs/`.
 - What each kind means and what comes out of it: a shot becomes a scene; a screen becomes a scene with buttons and code; a character sheet is what clips are drawn after; a sketch is only thinking, never made into something without being asked.
 - The rules: frames at real size; things in one place in all shots share an id and a name; never change what a person drew, put your own beside it or in a copy of the frame; notes and arrows are direction and win over the drawing where they differ.
+- Draw on the layers Notes, Characters, Things and Background, and give each thing a name. The commands for drawing come with 294, which extends this skill.
 - A small board as JSON to copy, with a shot, a screen with a Button clip, and an arrow.
 - Drawing does not start by itself: nothing is made into scenes unless someone asked.
 

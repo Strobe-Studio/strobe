@@ -32,7 +32,7 @@ The list of layers stays flat, back to front. A folder is a layer without drawin
 - A hidden folder hides all that is in it, a locked one locks it. A hidden mask does not mask.
 - On a frame where a mask layer shows nothing, nothing in its folder is seen, as in Flash.
 - Several masks in one folder: a thing must be within all of them.
-- What masks is the shapes' fills and outlines. How see-through they are does not matter. Pictures mask with their box, clips with the shapes on their current frame.
+- What masks is the shapes' fills and outlines, lines with their styles and changing width as well (`line`, 156). An outline inside the edge (166) adds nothing; one outside adds the line with twice its width. How see-through they are does not matter. Pictures mask with their box, clips with the shapes on their current frame.
 
 Checks: `in` names a folder that exists; no folder in itself; the layers of a folder come right before it with nothing else between; a folder has no keys and is not a mask. The messages say how to fix it: "Layer \"Water\" is in the folder \"Bottle\", so it must stand right before it." At most 16 folders deep. All fields are left out when unused; `VERSION` stays 1. `to_text` builds a layer's line by hand, so add them there, after `name`, in the order above.
 

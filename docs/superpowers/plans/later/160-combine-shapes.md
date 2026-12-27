@@ -1,11 +1,11 @@
 # Add, subtract, intersect, and the shape builder
-<!-- dangle: depends=155 -->
+<!-- dangle: depends=157 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/nsh-window/SKILL.md` (window work only) and `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
-Make one shape out of several. It carries out "Shape builder" of the mockup, and gives 165, 170 and 175 the geometry they need.
+Make one shape out of several. It carries out "Shape builder" of the mockup, and gives 165, 170, 172 and 175 the geometry they need.
 
 Files: `crates/strobe-core/Cargo.toml`, new `crates/strobe-core/src/combine.rs`, `editor.rs`, `lib.rs`, new `tests/combine.rs`; `src/studio.ts`, `src/tools.tsx`, `src/commands.ts`, `docs/design/window.md`, new `Combine.test.tsx`.
 
@@ -63,7 +63,7 @@ Icon `shape`, no key, name "Shape builder". `TOOLS` in `src/tools.tsx` wants a k
 
 ## Left out
 
-Knife and corners (165), brush and eraser (170), keeping the parts to change later, over several keys at once.
+Knife and corners (165), turning lines into shapes (170), the eraser (172), keeping the parts to change later, over several keys at once.
 
 ## When you are done
 

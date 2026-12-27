@@ -12,7 +12,7 @@ What steps 200 to 290 build. The pictures are `ui-mockup.html#font` and `#board`
 - `style` names one of the project's text styles. `letters` on the shape changes parts of it for this shape only: `"letters":{"size":32,"align":"center"}`.
 - `fit`: left out, words wrap at the box's width. `line` never wraps, and the box follows the words from the side they are aligned to. `shrink` never wraps, and makes the letters smaller until they fit.
 - `align` is `left`, `center` or `right`; `valign` is `top`, `middle` or `bottom`. Left out: `left` and `top`.
-- Colour, outline, turn, opacity, blend, `tie`, `pin` and tweens work as on every shape. It can hold shapes inside, so letters can be filled with a picture.
+- Colour, outline with its line styles (`lines.md`), turn, opacity, blend, `tie`, `pin` and tweens work as on every shape. It can hold shapes inside, so letters can be filled with a picture.
 - Text keeps being text in the file. It turns into outlines only when it is drawn.
 
 **Flash's kinds of text:** static text has no `{ }` in it. Dynamic text has. Text the player types into is a clip that comes with game logic, not a kind of text.
@@ -93,6 +93,8 @@ One kind of file, `boards/story.board.json`, for storyboards, screens, character
 - **Notes:** `note` belongs to a frame and shows under it. Free notes are text shapes.
 - **Arrows** go from a frame, or from something in it by its `name` (`at`), to another frame, with words on them. They follow when things move.
 - **Play the shots:** a rough film in the same view: one shot after the other, cut at its frame, with its sounds. Clips in it play.
+- **Layers:** a new board has Notes, Characters, Things and Background.
+- **From a script:** a frame can hold the passage it came from (`script`), and what an agent drew on it (`made`). See `script-to-boards.md`.
 - Nothing starts an agent. **Make scenes** belongs to step 780.
 
 Ids of frames are stable: takes and comments point at `boards/story.board.json#shot-2`.

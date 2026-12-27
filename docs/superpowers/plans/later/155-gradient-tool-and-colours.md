@@ -23,7 +23,7 @@ Commands: `{"do":"style","fill":{...}}` from 150 is enough for the panel and age
 The mockup's Colour section, used for shapes, text later, and settings. Top to bottom:
 
 1. Two swatches, Fill and Outline. The chosen one has a ring; X swaps which is chosen, Shift+X swaps the colours (both with `inText: false`, 075). A swatch with none shows the red line. A checkered ground shows alpha.
-2. **Type** for Fill: None, Solid, Linear gradient, Radial gradient. Changing it keeps the colours: solid takes the first stop's, linear and radial keep all. For Outline: None, Solid.
+2. **Type** for Fill: None, Solid, Linear gradient, Radial gradient. Changing it keeps the colours: solid takes the first stop's, linear and radial keep all. For Outline: None, Solid. Its width and style come in 157.
 3. For a gradient, a bar with its stops, to drag, add (click below the bar) and remove (drag off, or Delete). It and the stage show the same picked stop.
 4. The square (more colour to the right, darker below) and the strip of hues. nsh has them: `ColorPicker`, `ColorArea` and `ColorSlider` from `nsh/base`, as `Colour` in `src/properties.tsx` uses them today.
 5. Hex (also takes 3, 6 or 8 digits, with or without #), and Alpha as a `Scrub`.

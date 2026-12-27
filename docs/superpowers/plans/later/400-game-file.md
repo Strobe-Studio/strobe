@@ -1,5 +1,5 @@
 # The game file: reading and writing game.strobe
-<!-- dangle: depends=390 -->
+<!-- dangle: depends=392 -->
 
 Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 

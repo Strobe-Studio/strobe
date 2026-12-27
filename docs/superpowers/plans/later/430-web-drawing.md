@@ -31,7 +31,7 @@ export class Board {
 }
 ```
 
-Context: `getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" })`. Follow `Board::draw` in `crates/strobe-gpu/src/lib.rs` step by step: the same levels, the same stencil counting, the same order. Read it first, and the design in `docs/superpowers/plans/020-draw-clips-and-blends.md` (or `done/`).
+Context: `getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" })`. Follow `Board::draw` in `crates/strobe-gpu/src/lib.rs` step by step: the same levels, the same stencil counting, the same order. `cut` (166) lowers the stencil as `unclip` does, but the depth that is compared stays as it was. Read it first, and the design in `docs/superpowers/plans/020-draw-clips-and-blends.md` (or `done/`).
 
 What is different in WebGL 2:
 
@@ -63,7 +63,7 @@ Below 1 pixel in width or height: draw nothing.
 
 On failure write both and the difference to `.nsh/shots/web-*.png` and name them.
 
-The scenes, in `tests/scenes/` as a small project: gradients both ways, clipping two deep, a half see-through group, every blend mode, a picture with `crisp` and one without, a clip inside a clip, text if there is text by now. Plus `examples/first-bounce` at frames 1, 13 and 30.
+The scenes, in `tests/scenes/` as a small project: gradients both ways, clipping two deep, every line style, an outline outside the edge, a see-through line that crosses itself, a half see-through group, every blend mode, a picture with `crisp` and one without, a clip inside a clip, text if there is text by now. Plus `examples/first-bounce` at frames 1, 13 and 30.
 
 Other tests: `resize` ten times does not leak (`gl.getError()` is 0, and the number of live textures as counted by `Board` stays the same); `WEBGL_lose_context` lose and restore, and the picture is right again.
 

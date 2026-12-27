@@ -86,7 +86,7 @@ pub fn extent(scene: &Scene) -> [f32; 4]
 ## Elsewhere
 
 - `kind()` gives `"board"` for `.board.json`. `misplaced`: "boards belong in boards/". Everything that walks over scenes and clips (checks, uses, reading files, renames of styles) also walks over boards.
-- `Studio.add_board(name)` makes one with three shots in a row, empty.
+- `Studio.add_board(name)` makes one with three shots in a row, empty, and four layers, front to back: Notes, Characters, Things, Background (`docs/design/script-to-boards.md`). The chosen one is Things. In the file they stand back to front, as in a scene.
 - `strobe render boards/story.board.json#shot-2 --out shot.png` makes a picture of one frame; without `#…`, of the whole board, at most 4,096 wide.
 - `strobe check`: ends of arrows, sounds that are not there, two shots with one name.
 

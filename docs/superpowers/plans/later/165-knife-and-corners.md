@@ -32,7 +32,7 @@ Files: `crates/strobe-player/src/format.rs`, `tween.rs`; `crates/strobe-core/src
 
 - Drag a straight line. Every selected shape that the line crosses **all the way** is cut; with nothing selected, every shape of the current layer (or open holder) it crosses. Shift: steps of 45 degrees, on a plane the plane's directions. Snapping (134) works.
 - Closed shapes: `combine` (160) with a half plane on each side of the line, large enough to cover the shape. Two shapes with holes and curves right. The piece with the larger area keeps the id, so its tween goes on; the other gets a new one and stands right in front. Both keep the colours; a gradient looks unbroken over the cut (move `from` and `to` as in 160). What is inside goes into both, each with new ids in the second.
-- Open lines are cut where the knife crosses them, into two or more lines, without `combine`: split the cubic at the crossing.
+- Open lines are cut where the knife crosses them, into two or more lines, without `combine`: split the cubic at the crossing. Each part keeps color, width and style, and its own part of `line.widths` (156): read the graph at both ends of the part, keep the points between, stretch the places to 0 to 100. Arrowheads stay at the old ends only. Together the parts look like the line before, apart from dashes and wobble.
 - Groups: each shape inside is cut, and the group stays one. Pictures, SVG drawings and clips are not cut; if the line crosses only such things: "The knife cuts shapes. Break the clip apart first."
 - The cut shapes are selected afterwards. One undo step. Icon `knife`, no key.
 - `{"do":"cut","from":[x,y],"to":[x,y]}` for agents, in the scene's units.

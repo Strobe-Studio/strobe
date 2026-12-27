@@ -31,7 +31,7 @@ pub fn stale(p: &Project, take: &Take) -> Vec<String>;         // sources that c
 pub fn made_from(p: &Project, path: &str) -> Option<Take>;     // the kept take a file came from
 ```
 
-**The hash of a source.** For a path: the file's hash. For `#shot-2`: the hash of a tidy text of that frame alone: its own fields but for its place on the board and `guess`, plus every shape whose middle is on it (in places counted from the frame's corner), plus the files its sounds and clips name. So moving a shot on the board, or changing another shot, does not make it old. Use the board plans' own function for "what is on a frame".
+**The hash of a source.** For a path: the file's hash. For `#shot-2`: the hash of a tidy text of that frame alone: its own fields but for its place on the board, `guess`, `script` and `made` (292, 294), plus every shape whose middle is on it (in places counted from the frame's corner), plus the files its sounds and clips name. So moving a shot on the board, or changing another shot, does not make it old. Use the board plans' own function for "what is on a frame".
 
 **keep:**
 

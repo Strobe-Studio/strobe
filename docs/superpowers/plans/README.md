@@ -74,8 +74,10 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 |---|---|
 | 592 | The first piece of a real game, by hand |
 | 070 to 190 | Groups, clips, Library, settings, grids, drawing tools, layers in the window; old films become clips |
+| of these, 156, 157, 166, 167, 170, 172, 174 | Lines: styles and changing width; Properties; outlines and the Ink bottle; the Width tool and graph; brush strokes; the eraser; own brushes (`docs/design/lines.md`) |
 | 700 to 790 | Agents |
-| 220 to 390 | Text, boards, sound and tables in the window; formulas |
+| 220 to 392 | Text, boards, sound and tables in the window; formulas |
+| of these, 292, 294, 296, 392 | From a script to boards, screens and tables, with any agent; 782 adds the buttons once 780 is there (`docs/design/script-to-boards.md`) |
 | 400 to 490 | Games for browsers and programs |
 | 507 to 569 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page, kept pictures and tests in the window |
 | 574, 915 to 950 | More maps in code; the map editor |

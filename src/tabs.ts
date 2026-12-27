@@ -1,8 +1,9 @@
 // The tabs: what is open, where, and what is in front. Remembered for each project.
-import { batch, computed, linkedSignal, signal, Storage } from "nsh";
+import { batch, computed, effect, linkedSignal, signal, Storage } from "nsh";
 import { Application, FileDialog } from "nsh/desktop";
+import { endGame, game, inView, restartGame, startGame } from "./game";
 import {
-  cancelExport, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
+  cancelExport, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
 } from "./studio";
 
 /** One side of the window: its tabs, and the one in front. */
@@ -30,10 +31,14 @@ export const keysOn = signal(false);
 /** What is being given a name. */
 export const naming = signal<"doc" | "scene" | null>(null);
 
+/** The tab of the running game. No file has such a path. */
+export const PLAY = "//Play";
+export const isFile = (path: string) => path !== PLAY;
+
 const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind])));
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
-export const kindOf = (path: string): Kind => (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? (path.endsWith(".scene.json") ? "scene" : path.endsWith(".clip.json") ? "clip" : path.endsWith(".md") ? "doc" : "other");
+export const kindOf = (path: string): Kind => (path === PLAY ? "play" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? (path.endsWith(".scene.json") ? "scene" : path.endsWith(".clip.json") ? "clip" : path.endsWith(".md") ? "doc" : "other");
 export const isText = (path: string) => ["doc", "text", "code", "table"].includes(kindOf(path));
 /** A file's name as it is shown: with its extension, except for scenes and clips. */
 export const nameOf = (path: string) => path.split("/").pop()!.replace(/\.(scene|clip)\.json$/, "");
@@ -48,6 +53,16 @@ export const stageOn = computed(() => {
 });
 /** The scene Play plays: the one in view, else the one used last, else the first there is. */
 export const playable = computed(() => scene()?.path ?? panes().flatMap((p) => p.tabs).find((t) => kindOf(t) === "scene") ?? project()?.files.find((f) => f.kind === "scene")?.path);
+
+/** The scene the game starts from: the one that is open, else the one used last, else the first. */
+export const gameScene = computed(() => (lastScene() && kinds().has(lastScene()!) ? lastScene()! : (panes().flatMap((p) => p.tabs).find((t) => kindOf(t) === "scene") ?? project()?.files.find((f) => f.kind === "scene")?.path)));
+/** Whether the Play tab can be seen. In focus mode only the pane in use shows. */
+const playOn = computed(() => panes().some((p, i) => p.on === PLAY && (!focusMode() || focused() === i)));
+effect(() => {
+  const on = playOn();
+  // Later, because it changes a signal itself.
+  setTimeout(() => inView(on));
+});
 
 let closed: { path: string; pane: number; at: number }[] = [];
 export const canReopen = signal(false);
@@ -142,6 +157,11 @@ export function toggleSplit() {
 export function close(path: string): boolean {
   const pane = panes().findIndex((p) => p.tabs.includes(path));
   if (pane < 0) return true;
+  if (path === PLAY) {
+    endGame();
+    settle(panes().map((p) => without(p, path)), focused());
+    return true;
+  }
   if (!(isDrawing(kindOf(path)) ? dropScene(path) : dropText(path))) {
     open(path);
     tell(`${nameOf(path)} is not saved yet. Choose which version to keep, then close it.`);
@@ -190,6 +210,35 @@ export function togglePlay() {
   if (stageOn()) play();
 }
 
+// ---- the game ----
+
+/** Saves everything, since the game reads the files. */
+function savedToPlay(): boolean {
+  stop();
+  if (settled()) return true;
+  tell(`${nameOf(unsaved()[0])} is not saved yet. Choose which version to keep, then play.`);
+  return false;
+}
+
+/** Starts the game anew and brings its tab to the front. A new tab goes beside the scene when there are two sides. */
+export function playGame() {
+  const path = gameScene();
+  if (!path || !savedToPlay()) return;
+  startGame(path);
+  const beside = panes().findIndex((p) => p.on === path);
+  open(PLAY, split() && beside >= 0 ? 1 - beside : focused());
+}
+export function playAgain() {
+  if (savedToPlay()) restartGame();
+}
+/** Ctrl+Enter: plays the game, or ends it and goes back to the scene. */
+export function toggleGame() {
+  if (inFront() !== PLAY) return playGame();
+  const from = game().scene;
+  close(PLAY);
+  if (kinds().has(from)) open(from);
+}
+
 /** Makes a document or a scene and opens it. True when it worked. */
 export function add(kind: "doc" | "scene", name: string): boolean {
   const path = make(kind, name);
@@ -206,7 +255,8 @@ export function remember() {
   const p = project();
   if (!p || !remembering) return;
   void Storage.setItem(`tabs:${p.root}`, JSON.stringify({
-    panes: panes(), focused: focused(), ratio: ratio(), both: panelBoth(), share: panelShare(), folders: folders(), loop: looping(), exportDir: exportDir(),
+    // A game does not come back by itself.
+    panes: panes().map((p) => without(p, PLAY)), focused: focused(), ratio: ratio(), both: panelBoth(), share: panelShare(), folders: folders(), loop: looping(), exportDir: exportDir(),
   } satisfies Saved)).catch(() => {});
 }
 
@@ -217,6 +267,7 @@ async function openProject(root: string, create = false) {
     remembering = !!project();
     return;
   }
+  endGame();
   closed = [];
   batch(() => {
     canReopen.set(false);
@@ -314,7 +365,7 @@ function look() {
   lookOutside();
   // The count is in the footer, which focus mode hides.
   if (!focusMode()) lookForProblems();
-  const gone = panes().flatMap((p) => p.tabs).filter((t) => !kinds().has(t) && isGone(t));
+  const gone = panes().flatMap((p) => p.tabs).filter((t) => isFile(t) && !kinds().has(t) && isGone(t));
   // Some programs replace a file by removing it first, so look twice.
   for (const path of gone.filter((t) => missing.has(t) && !isUnsaved(t))) {
     if (!(isDrawing(kindOf(path)) ? dropScene(path) : dropText(path, true))) continue;

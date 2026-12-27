@@ -7,7 +7,7 @@ import { copyPath } from "./files";
 import { Icon } from "./icons";
 import { PANEL } from "./panel";
 import { playing, project } from "./studio";
-import { close, closeOthers, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panes, playable, ratio, togglePlay } from "./tabs";
+import { close, closeOthers, gameScene, isFile, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panes, playable, ratio, togglePlay } from "./tabs";
 import { IconButton, Item, POPUP, RING } from "./ui";
 
 export const TOP = 40;
@@ -92,7 +92,7 @@ function TabView(props: { path: string; pane: number; max: number }) {
       <Item label="Close" keys="mod+w" onSelect={() => close(props.path)} />
       <Item label="Close others" off={tabs().length < 2} onSelect={() => closeOthers(props.path)} />
       <Item label="Open to the side" onSelect={() => openToSide(props.path)} />
-      <Item label="Copy path" onSelect={() => copyPath(props.path)} />
+      {isFile(props.path) ? <Item label="Copy path" onSelect={() => copyPath(props.path)} /> : null}
     </ContextMenu>
   );
 }
@@ -234,6 +234,14 @@ export function TopRow() {
           <Icon name={playing() ? "stop" : "play"} size={14} class="tint-foreground" />
           <Text class="w-8 text-sm text-foreground">{playing() ? "Stop" : "Play"}</Text>
         </View>
+        <Menu
+          popupClass={POPUP}
+          align="end"
+          offset={4}
+          trigger={<View role="button" accessibilityLabel="More ways to play" class={`h-8 w-5 -ml-1 items-center justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`} classList={{ "opacity-40": !gameScene() }}><Icon name="down" size={12} /></View>}
+        >
+          <Item label={labelOf(command("game"))} keys={command("game").keys} off={command("game").off?.()} onSelect={command("game").run} />
+        </Menu>
         <Menu
           popupClass={POPUP}
           align="end"

@@ -1,0 +1,209 @@
+// The Play tab: a scene that runs as a game. src/try-play.tsx adds the scene to the copy of the example.
+import { type App, expect, open, test } from "nsh/test";
+import { inflateSync } from "zlib";
+
+const large = { width: 1500, height: 920 };
+const small = { width: 1000, height: 640 };
+
+/** Small, unless it is only to be looked at: reading a picture takes long. */
+async function start(size = small) {
+  const app = await open("./src/try-play.tsx", size);
+  await app.waitFor("role:tab[game-design.md]");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("label:Find");
+  await app.type("label:Find", "play-me");
+  await app.wait(150);
+  await app.keyboard.press("enter");
+  await app.waitFor("role:tab[play-me]");
+  return app;
+}
+const step = (app: App) => Number(/Step (\d+)/.exec(app.accessibility("id:game")?.value ?? "")?.[1] ?? -1);
+/** Asks the engine itself how the game is. */
+async function state(app: App) {
+  await app.keyboard.press("mod+shift+2");
+  const said = () => app.texts().find((t) => t.startsWith("The game: "));
+  await app.waitUntil(() => !!said());
+  const s = JSON.parse(said()!.slice(10)) as { on: boolean; paused: boolean; step: number; trouble: string | null };
+  await app.press("role:button[Dismiss]");
+  return s;
+}
+
+type Picture = { width: number; height: number; at: (x: number, y: number) => number[] };
+/** Reads a PNG with 8 bits a channel, as screenshots are, from the top left to this point of a window that is so wide. */
+async function read(app: App, png: Uint8Array, to: { x: number; y: number }, window: number): Promise<Picture> {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let [width, height, channels] = [0, 0, 4];
+  const parts: Uint8Array[] = [];
+  for (let at = 8; at < png.length; ) {
+    const size = view.getUint32(at);
+    const kind = String.fromCharCode(...png.subarray(at + 4, at + 8));
+    if (kind === "IHDR") [width, height, channels] = [view.getUint32(at + 8), view.getUint32(at + 12), png[at + 17] === 2 ? 3 : 4];
+    if (kind === "IDAT") parts.push(png.subarray(at + 8, at + 8 + size));
+    at += size + 12;
+  }
+  const packed = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let end = 0;
+  for (const p of parts) (packed.set(p, end), (end += p.length));
+  const raw = inflateSync(packed) as Uint8Array;
+  const line = width * channels;
+  const out = new Uint8Array(line * height);
+  const wide = Math.min(width, Math.ceil((to.x * width) / window)) * channels;
+  const high = Math.min(height, Math.ceil((to.y * width) / window));
+  for (let y = 0; y < high; y++) {
+    // One call may not take longer than 2 seconds.
+    if (y % 40 === 39) await app.wait(0);
+    const from = y * (line + 1) + 1;
+    const filter = raw[from - 1];
+    const row = y * line;
+    out.set(raw.subarray(from, from + wide), row);
+    if (filter === 0 || (filter === 2 && !y)) continue;
+    for (let i = row, up = row - line; i < row + wide; i++, up++) {
+      const a = i - row >= channels ? out[i - channels] : 0;
+      const b = y ? out[up] : 0;
+      if (filter === 1) out[i] += a;
+      else if (filter === 2) out[i] += b;
+      else if (filter === 3) out[i] += (a + b) >> 1;
+      else {
+        const c = y && i - row >= channels ? out[up - channels] : 0;
+        const pa = Math.abs(b - c);
+        const pb = Math.abs(a - c);
+        const pc = Math.abs(a + b - c - c);
+        out[i] += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+    }
+  }
+  return { width, height, at: (x, y) => [...out.subarray((y * width + x) * channels, (y * width + x) * channels + 3)] };
+}
+const isRed = ([r, g, b]: number[]) => Math.abs(r - 0xef) < 12 && Math.abs(g - 0x44) < 12 && Math.abs(b - 0x44) < 12;
+
+/** Looks at the game: the colour at a place of the scene, and where the red of a row begins and ends. */
+async function look(app: App, png: Uint8Array) {
+  const view = app.layout("id:game")!;
+  const window = app.layoutTree()[0].frame.width;
+  const picture = await read(app, png, { x: view.x + view.width, y: view.y + view.height }, window);
+  const sharp = picture.width / window;
+  const scale = Math.min(view.width / 1280, view.height / 720);
+  const left = view.x + (view.width - 1280 * scale) / 2;
+  const top = view.y + (view.height - 720 * scale) / 2;
+  const at = (x: number, y: number) => picture.at(Math.round((left + x * scale) * sharp), Math.round((top + y * scale) * sharp));
+  const red = (y: number) => {
+    const xs = Array.from({ length: 640 }, (_, i) => i * 2).filter((x) => isRed(at(x, y)));
+    return [xs[0] ?? -1, xs.at(-1) ?? -1];
+  };
+  return { at, moving: red(200), held: red(500) };
+}
+
+test("the game runs in a tab: clips move by their own clocks", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("role:tab[Play]");
+  await app.waitUntil(() => step(app) > 5);
+  const early = step(app);
+  await app.waitUntil(() => step(app) > early + 5);
+  const one = await look(app, await app.screenshot(".nsh/shots/play-small.png"));
+  expect(one.moving[0]).toBeGreaterThan(400);
+  // The clip takes a second and a picture up to two, so a picture can show it in the same place again, whole rounds
+  // later. The waits differ, so that this does not happen every time.
+  let moved = 0;
+  for (let i = 0; i < 5 && moved <= 8; i++) {
+    await app.wait(150 + i * 170);
+    const other = await look(app, await app.screenshot());
+    expect(other.moving[0]).toBeGreaterThan(400);
+    expect(other.held).toEqual(one.held);
+    moved = Math.abs(one.moving[0] - other.moving[0]);
+  }
+  expect(moved).toBeGreaterThan(8);
+  // It stands on its first frame.
+  expect(Math.abs(one.held[0] - 440)).toBeLessThan(6);
+  expect(app.count("text:Ctrl+Enter goes back.")).toBe(1);
+  expect(app.count("role:button[Dismiss]")).toBe(0);
+
+  // Pause, one step, go on, start again.
+  await app.press("role:button[Pause]");
+  await app.waitFor("role:button[Go on]");
+  const still = step(app);
+  const held = await app.screenshot(".nsh/shots/play-paused.png");
+  await app.wait(400);
+  expect(step(app)).toBe(still);
+  const later = await app.screenshot();
+  expect(later.length === held.length && later.every((b, i) => b === held[i])).toBe(true);
+  await app.press("role:button[One step]");
+  await app.wait(200);
+  expect(step(app)).toBe(still + 1);
+  expect((await state(app)).step).toBe(still + 1);
+  await app.press("role:button[Go on]");
+  await app.waitUntil(() => step(app) > still + 60);
+  const late = step(app);
+  await app.press("role:button[Start again]");
+  await app.waitUntil(() => step(app) < late && step(app) > 0);
+
+  // Another tab in front: it stands. Back again, it goes on.
+  await app.press("role:tab[game-design.md]");
+  await app.wait(200);
+  const away = await state(app);
+  expect([away.on, away.paused]).toEqual([true, true]);
+  await app.wait(400);
+  expect((await state(app)).step).toBe(away.step);
+  await app.press("role:tab[Play]");
+  await app.waitUntil(() => step(app) > away.step + 5);
+
+  // Back in the scene, the game has ended.
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  expect(app.accessibility("role:tab[play-me]")?.selected).toBe(true);
+  expect((await state(app)).on).toBe(false);
+
+  // Space is still the timeline on the stage.
+  await app.waitFor("text:Frame 1 of 48");
+  await app.keyboard.press("space");
+  await app.waitFor("role:button[Stop (Space)]");
+  await app.wait(300);
+  expect(app.count("text:Frame 1 of 48")).toBe(0);
+  await app.keyboard.press("space");
+  await app.waitFor("role:button[Play (Space)]");
+  expect(app.count("role:tab[Play]")).toBe(0);
+  expect((await state(app)).on).toBe(false);
+}, 90000);
+
+test("it starts beside the scene, from the menu, with what is not saved yet", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+\\");
+  await app.waitFor("role:tablist[Tabs at the right]");
+  await app.press("role:button[More ways to play]");
+  await app.press("text:Play the game");
+  await app.waitFor("role:tab[Play]");
+  // Both can be seen.
+  expect(app.count("id:stage")).toBe(1);
+  await app.waitUntil(() => step(app) > 60);
+  expect(isRed((await look(app, await app.screenshot(".nsh/shots/play-beside.png"))).at(460, 500))).toBe(true);
+  // From the scene, with a new background: the same tab starts anew.
+  await app.press("role:tab[play-me]");
+  const before = step(app);
+  await app.keyboard.press("mod+shift+1");
+  await app.waitUntil(() => step(app) >= 0 && step(app) < before);
+  await app.wait(300);
+  expect(app.count("role:tab[Play]")).toBe(1);
+  const [r, g, b] = (await look(app, await app.screenshot())).at(100, 650);
+  expect(Math.abs(r - 0x22) + Math.abs(g - 0xc5) + Math.abs(b - 0x5e)).toBeLessThan(20);
+  // A broken clip is told with its path. Mended, it is there after Start again.
+  await app.press("role:tab[play-me]");
+  await app.keyboard.press("mod+shift+3");
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("library/Dot.clip.json")));
+  await app.screenshot(".nsh/shots/play-trouble.png");
+  await app.press("role:alert >> role:button[Start again]");
+  await app.waitFor("role:alert", { state: "gone" });
+  expect((await state(app)).trouble).toBe(null);
+  // Closing the tab ends it.
+  await app.press("role:button[Close Play]");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  expect((await state(app)).on).toBe(false);
+}, 90000);
+
+test("it fits a large window, and closing the window ends it", async () => {
+  const app = await start(large);
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => step(app) > 20);
+  await app.screenshot(".nsh/shots/play.png");
+  // The program ends. Its exit code cannot be read here: scripts/try-play.sh reads that of the built one.
+  await expect(app.window("main").pressClose()).rejects.toThrow("the host left");
+}, 60000);

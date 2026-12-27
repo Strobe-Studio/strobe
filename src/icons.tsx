@@ -6,6 +6,9 @@ const PATHS = {
   panel: "M3 5h18v14H3zM15 5v14",
   play: "M7 4l13 8-13 8z",
   stop: "M6 6h12v12H6z",
+  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+  step: "M6 5v14M10 5l9 7-9 7z",
+  again: "M19 12a7 7 0 11-2.5-5.4M17 2.5v4.3h-4.3",
   close: "M7 7l10 10M17 7L7 17",
   plus: "M12 5v14M5 12h14",
   down: "M7 10l5 5 5-5",
@@ -57,7 +60,7 @@ const PATHS = {
   dot: "M12 8a4 4 0 100 8 4 4 0 000-8z",
 };
 export type IconName = keyof typeof PATHS;
-const SOLID = new Set<IconName>(["dot", "play", "stop", "first", "back1", "on1", "last"]);
+const SOLID = new Set<IconName>(["dot", "play", "stop", "pause", "step", "first", "back1", "on1", "last"]);
 
 const url = (name: IconName) =>
   `data:image/svg+xml,${encodeURIComponent(

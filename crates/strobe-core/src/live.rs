@@ -1,0 +1,59 @@
+//! A project's files for a running game. It only reads.
+use crate::Project;
+use crate::project::{Shelf, gather};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use strobe_game::Files;
+use strobe_player::{Library, Scene};
+
+/// What was read, with the stamps of the files. Only what went well is kept, so what is wrong is said each time.
+#[derive(Default)]
+struct Kept { scenes: HashMap<String, (String, Arc<Scene>)>, libraries: HashMap<String, (Shelf, Library)>, problems: Vec<String> }
+
+/// Gives a game the files of a project as they are when it first asks for them. They stay so until the game starts again.
+pub struct Live { project: Project, kept: Arc<Mutex<Kept>>, libraries: HashMap<String, Library> }
+
+impl Live {
+    pub fn new(project: Project) -> Self { Live { project, kept: Default::default(), libraries: HashMap::new() } }
+
+    /// For the next start: what others changed meanwhile is read again, and the rest is there already.
+    pub fn again(&self) -> Self {
+        self.kept().problems.clear();
+        Live { project: self.project.clone(), kept: self.kept.clone(), libraries: HashMap::new() }
+    }
+
+    /// What could not be drawn since the last start, each with its path.
+    pub fn problems(&self) -> Vec<String> { self.kept().problems.clone() }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> { self.kept.lock().unwrap_or_else(|e| e.into_inner()) }
+
+    fn read(&self, path: &str) -> Result<Arc<Scene>, String> {
+        let stamp = self.project.stamp(path)?;
+        if let Some((was, scene)) = self.kept().scenes.get(path) && *was == stamp { return Ok(scene.clone()) }
+        // These errors name the file already.
+        let (text, stamp) = self.project.read(path)?;
+        let scene = Arc::new(Scene::parse(&text).map_err(|e| format!("{path}: {e}"))?);
+        self.kept().scenes.insert(path.into(), (stamp, scene.clone()));
+        Ok(scene)
+    }
+
+    fn collect(&self, path: &str) -> Library {
+        // Why it cannot be read was said when the scene was asked for.
+        let Ok(scene) = self.read(path) else { return Library::default() };
+        let (mut shelf, mut library) = self.kept().libraries.remove(path).unwrap_or_default();
+        let news = gather(&self.project, &scene, &mut shelf, &mut library);
+        let mut kept = self.kept();
+        if news.problems.is_empty() { kept.libraries.insert(path.into(), (shelf, library.clone())); }
+        kept.problems.extend(news.problems);
+        library
+    }
+}
+
+impl Files for Live {
+    fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.read(path) }
+
+    fn library(&mut self, path: &str) -> &Library {
+        if !self.libraries.contains_key(path) { let l = self.collect(path); self.libraries.insert(path.into(), l); }
+        &self.libraries[path]
+    }
+}

@@ -12,10 +12,27 @@ use std::time::Instant;
 use strobe_gpu::Board;
 use strobe_player::{Now, Painter, clock::Clock};
 
-pub struct Stage { painter: Painter, board: Option<Board>, ratio: f32, playing: bool, looped: bool, start: Option<(Instant, Clock)>, told: (u32, u32), ended: bool }
+/// The dark around a scene, the same as the window's.
+pub const AROUND: [f32; 3] = [23.0 / 255.0, 24.0 / 255.0, 28.0 / 255.0];
+
+/// Puts a painter's picture on a view. The stage and the game both draw through this.
+#[derive(Default)]
+pub struct Sheet(Option<Board>);
+
+impl Sheet {
+    /// "back" is the colour behind everything. Afterwards the painter's points are not in pixels any more.
+    pub fn draw(&mut self, frame: &mut GpuFrame<'_>, back: [f32; 3], painter: &mut Painter) {
+        let size = (frame.width().max(1), frame.height().max(1));
+        let (device, queue, target, format) = (frame.device().clone(), frame.queue().clone(), frame.target().clone(), frame.format());
+        if self.0.as_ref().is_none_or(|b| b.format != format) { self.0 = Some(Board::new(&device, format)); }
+        if let Some(b) = &mut self.0 { b.draw(&device, &queue, frame.encoder(), &target, size, back, painter); }
+    }
+}
+
+pub struct Stage { painter: Painter, sheet: Sheet, ratio: f32, playing: bool, looped: bool, start: Option<(Instant, Clock)>, told: (u32, u32), ended: bool }
 
 impl Stage {
-    pub fn new() -> Self { Stage { painter: Painter::new(), board: None, ratio: 1.0, playing: false, looped: true, start: None, told: (0, 0), ended: false } }
+    pub fn new() -> Self { Stage { painter: Painter::new(), sheet: Sheet::default(), ratio: 1.0, playing: false, looped: true, start: None, told: (0, 0), ended: false } }
 }
 
 impl GpuRenderer for Stage {
@@ -45,9 +62,7 @@ impl GpuRenderer for Stage {
             e.paint(&mut self.painter, size.0 as f32, size.1 as f32, self.ratio, playing);
         } else { self.painter.begin([0.0, 0.0], 1.0); }
 
-        let (device, queue, target, format) = (frame.device().clone(), frame.queue().clone(), frame.target().clone(), frame.format());
-        if self.board.as_ref().is_none_or(|b| b.format != format) { self.board = Some(Board::new(&device, format)); }
-        if let Some(b) = &mut self.board { b.draw(&device, &queue, frame.encoder(), &target, size, [23.0, 24.0, 28.0].map(|c| c / 255.0), &mut self.painter); }
+        self.sheet.draw(frame, AROUND, &mut self.painter);
         let Some((now, round, ended)) = showing else { return };
         if (now, round) != self.told { self.told = (now, round); frame.emit("frame", json!({ "frame": now, "round": round })); }
         if ended && !self.ended { self.ended = true; frame.emit("ended", json!({ "frame": now })); }

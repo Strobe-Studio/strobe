@@ -4,7 +4,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 
 ## Layout
 
-- **Top row:** menu button, tabs using all the room, Play, Export, panel button. No project name. The menu (File, Edit, View, Insert, Help) is hidden until the button or Alt is pressed, and takes the place of the tabs while it is open.
+- **Top row:** menu button, tabs using all the room, Play with a small arrow beside it, Export, panel button. No project name. The menu (File, Edit, View, Insert, Help) is hidden until the button or Alt is pressed, and takes the place of the tabs while it is open.
 - **Tabs look like tabs:** they stand on the page below. The open one has the page's own background and rounded top corners; the others sit back on a darker strip with a thin line between them. Each has an icon for its kind, its name, and a close button that shows on hover and on the open tab. A dot replaces the close button while something is not saved. Middle click closes. Dragging reorders. Right click: Close, Close others, Open to the side, Copy path. Tabs that do not fit shrink to a readable width, then scroll, and a small button lists all open tabs. Where the system draws no title bar, the row can move the window and holds the window's own buttons.
 - **Middle:** one page, or two side by side, each with its own tabs. Dragging a tab to the left or right edge splits.
 - **Left:** nothing, except the tools while a drawing is open.
@@ -26,6 +26,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table | .csv .tsv | code editor for now |
 | image | .png .jpg .webp .gif .svg | the picture, fitted, on a middle grey, for now |
+| the running game | not a file | the tab **Play**, see below |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
 
 Folders and files starting with a dot are not listed. Names show their extension, except scenes and library items.
@@ -41,6 +42,18 @@ Folders and files starting with a dot are not listed. Names show their extension
 One Markdown editor, no Read and Write switch. Headings, bold, italic, code, lists, checkboxes, quotes, links, `[[links]]` and the callouts `[!must]` and `[!avoid]` look formatted as they are typed. The marks show only on the line with the cursor. The file's text is never rewritten by the display. The column is about 64 characters wide and centred. Ctrl+click follows a link.
 
 Saving happens by itself. An edit from outside appears at once; when both sides changed, the page asks which to keep.
+
+## Playing the game
+
+Two kinds of playing. **Space** and the Play button run the timeline on the stage, for looking at an animation. **Ctrl+Enter**, **Play the game** in the View menu and under the small arrow beside Play run the scene as a game: every clip by its own clock.
+
+- It starts from the scene that is open, else the one used last, else the first. Everything is saved first, since the game reads the project's files; when something cannot be saved, the usual question comes and the game does not start.
+- There is one tab for it, **Play**. With two sides it opens beside the scene, else in front. Playing again starts the game anew in the same tab.
+- The tab: a thin row (Start again, Pause or Go on, One step, the scene's name), the game fitted into the room with the scene's background around it, and one quiet line, "Ctrl+Enter goes back."
+- Ctrl+Enter in the Play tab ends the game and goes back to the scene. Closing the tab or opening another project ends it too.
+- Out of view it pauses, and goes on when it is back, unless it was paused by hand.
+- What goes wrong stands over its lower edge, with Start again.
+- The tab is not remembered with the others: a game does not start by itself.
 
 ## Exporting
 
@@ -66,7 +79,8 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+S | save now |
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
-| Space | play and stop |
+| Ctrl+Enter | play the game, and back to the scene |
+| Space | play and stop the timeline |
 | K, Shift+K | keyframe, empty keyframe |
 | . and , | more and fewer frames for the drawing |
 | Left, Right | one frame back or on |

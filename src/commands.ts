@@ -3,7 +3,7 @@ import { keymap } from "nsh";
 import { exporting } from "./export";
 import { captionsOn, looping, run, saveAll, scene } from "./studio";
 import {
-  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleSplit, togglePlay,
+  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
 } from "./tabs";
 import { TOOLS } from "./tools";
 
@@ -42,6 +42,7 @@ export const COMMANDS: Command[] = [
   { id: "next", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
   { id: "previous", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
   { id: "play", label: "Play or stop", menu: "View", keys: "space", line: true, off: () => !playable(), run: togglePlay },
+  { id: "game", label: () => (inFront() === PLAY ? "Back to the scene" : "Play the game"), menu: "View", keys: "mod+enter", off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
   { id: "captions", label: () => (captionsOn() ? "Hide captions" : "Show captions"), menu: "View", off: () => noScene() || !scene()?.captions.length, run: () => captionsOn.update((on) => !on) },
   { id: "left", label: "One frame back", menu: "View", keys: "left", repeat: true, off: noScene, run: () => go(-1) },
   { id: "right", label: "One frame on", menu: "View", keys: "right", repeat: true, off: noScene, run: () => go(1) },

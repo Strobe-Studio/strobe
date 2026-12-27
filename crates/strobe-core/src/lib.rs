@@ -2,10 +2,12 @@
 //! The app sends it commands, and the command line and MCP server will send the same ones.
 pub mod check;
 pub mod editor;
+pub mod live;
 pub mod project;
 pub mod scenes;
 
 pub use check::{Checker, Finding, check};
 pub use editor::{Command, Editor, fit};
+pub use live::Live;
 pub use project::Project;
 pub use scenes::Scenes;

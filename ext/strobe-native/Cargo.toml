@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 strobe-core = { path = "../../crates/strobe-core" }
 strobe-export = { path = "../../crates/strobe-export" }
+strobe-game = { path = "../../crates/strobe-game" }
 strobe-gpu = { path = "../../crates/strobe-gpu" }
 strobe-player = { path = "../../crates/strobe-player" }
 strobe-sound = { path = "../../crates/strobe-sound" }

@@ -1527,6 +1527,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "strobe-game",
  "strobe-player",
 ]
 

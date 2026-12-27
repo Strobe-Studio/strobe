@@ -1,5 +1,6 @@
 //! Connects the window (App.tsx) to strobe-core.
 mod engine;
+mod game;
 mod stage;
 
 use nsh_core::prelude::*;
@@ -31,6 +32,7 @@ static EXPORT: Mutex<Option<Export>> = Mutex::new(None);
 fn native(registry: &mut Registry) {
     registry.module::<Studio>();
     registry.gpu_renderer("strobe/stage", stage::Stage::new);
+    registry.gpu_renderer("strobe/game", game::Surface::new);
 }
 
 /// The open project and scene. Answers that are objects are JSON text.
@@ -41,6 +43,7 @@ const CLOSED: &str = "No project is open.";
 fn project() -> Result<Project, String> { open().as_ref().map(|s| s.project().clone()).ok_or(CLOSED.into()) }
 fn shown(p: &Project) -> String { json!({ "root": p.root(), "name": p.name(), "files": p.files() }).to_string() }
 fn enter(p: Project) -> String {
+    game::stop();
     let text = shown(&p);
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
     *open() = Some(Scenes::new(p));
@@ -162,6 +165,17 @@ impl Studio {
     /// Stops the sound.
     pub fn silence() { speaker().stop(); }
 
+    /// Starts a scene of the project as a game, from its files, in place of the one that runs. Fails when the scene cannot be read.
+    pub fn game_start(scene: String) -> Result<(), String> { game::start(project()?, scene) }
+
+    /// Tells the game something, as JSON: {"do":"stop"|"pause"|"go"|"step"|"restart"}. "step" pauses, too. "stop" ends the
+    /// game, and when it returns nothing of it goes on. Without a game nothing happens.
+    pub fn game_do(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::act).map_err(|e| e.to_string()) }
+
+    /// The game now, as { on, paused, scene, step, used, trouble }: steps since the start, the part of a step's time that
+    /// stepping and painting take, and what went wrong last or null.
+    pub fn game_state() -> String { game::state().to_string() }
+
     /// A trial, taken out by plan 550: runs a script in an engine of its own, beside the window's.
     /// Stops it after half a second, or after ms.
     pub async fn try_engine(code: String, ms: Option<u32>) -> Result<String, String> {
@@ -209,6 +223,7 @@ mod tests {
     /// The calls as the window makes them, in one test because they share what is open.
     #[test]
     fn exports_and_checks_while_editing_goes_on() {
+        let _alone = game::alone();
         assert_eq!(json(Studio::export_state()), json!({ "busy": false, "done": 0, "total": 0, "out": null, "error": null }));
         assert!(Studio::check().is_err());
         let dir = std::env::temp_dir().join(format!("strobe-native-{}", std::process::id()));

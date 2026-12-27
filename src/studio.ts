@@ -3,7 +3,8 @@
 import { batch, type Signal, signal } from "nsh";
 import { Studio } from "strobe-native";
 
-export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other";
+/** What a tab shows. "play" is the running game, which is not a file. */
+export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play";
 /** Whether a file is a drawing with a stage and a timeline: a scene or a clip. The engine holds both the same way. */
 export const isDrawing = (kind?: Kind) => kind === "scene" || kind === "clip";
 export type FileEntry = { path: string; kind: Kind };
@@ -23,6 +24,8 @@ export type SceneState = {
 export const project = signal<Project | null>(null);
 /** The engine's current scene: the one on the stage. */
 export const scene = signal<SceneState | null>(null);
+/** The scene that was on the stage last, also when its tab is closed or a clip is there now. */
+export const lastScene = signal<string | null>(null);
 /** Goes up with every change, so the stage draws again. */
 export const revision = signal(0);
 export const playing = signal(false);
@@ -100,6 +103,7 @@ export function useScene(path: string): boolean {
   return !!attempt(() => {
     show(Studio.openScene(path));
     held.add(path);
+    if (!path.endsWith(".clip.json")) lastScene.set(path);
     // Someone may have changed the file while another scene was on the stage.
     const changed = Studio.refresh();
     if (changed) show(changed);
@@ -282,6 +286,7 @@ export function enter(root: string, create: boolean): Project | undefined {
     batch(() => {
       playing.set(false);
       scene.set(null);
+      lastScene.set(null);
       unsavedScenes.set({});
       message.set(null);
       problems.set([]);

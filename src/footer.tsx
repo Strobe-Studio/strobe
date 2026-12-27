@@ -6,8 +6,11 @@ import { copyPath, openOutside, reveal } from "./files";
 import { Icon } from "./icons";
 import { caret, pictureSize, sized } from "./pages";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, problems, project, scene, sizeOf, tell, textOf } from "./studio";
-import { inFront, isUnsaved, kindOf, nameOf, open } from "./tabs";
+import { inFront as front, isFile, isUnsaved, kindOf, nameOf, open } from "./tabs";
 import { IconButton, RING } from "./ui";
+
+/** The file in front. The game is none. */
+const inFront = () => (front() && isFile(front()!) ? front() : null);
 
 const Quiet = (props: { children: string }) => <Text class="shrink-0 text-xs text-muted-foreground">{props.children}</Text>;
 

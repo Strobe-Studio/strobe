@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Edit gradients on the stage by dragging, and choose colours in a proper panel. It carries out "Gradient (Shift+G)" and the Colour section of the mockup (`#clip`).
 
-Files: `crates/strobe-core/src/editor.rs`, new `gradient.rs`, new `tests/gradient.rs`; `src/studio.ts`, new `src/colour.tsx`, `src/properties.tsx`, `src/tools.tsx`, `src/stage.tsx`, `docs/design/window.md`, new `Gradient.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `gradient.rs`, new `tests/gradient.rs`; `src/studio.ts`, new `src/colour.tsx`, `src/properties.tsx`, `src/tools.tsx`, `src/stage.tsx`, `src/commands.ts`, `docs/design/window.md`; `ext/strobe-native/src/lib.rs` (`usedColours`); new `Gradient.test.tsx`.
 
 ## The tool (`Tool::Gradient`)
 
@@ -22,10 +22,10 @@ Commands: `{"do":"style","fill":{...}}` from 150 is enough for the panel and age
 
 The mockup's Colour section, used for shapes, text later, and settings. Top to bottom:
 
-1. Two swatches, Fill and Outline. The chosen one has a ring; X swaps which is chosen, Shift+X swaps the colours. A swatch with none shows the red line. A checkered ground shows alpha.
+1. Two swatches, Fill and Outline. The chosen one has a ring; X swaps which is chosen, Shift+X swaps the colours (both with `inText: false`, 075). A swatch with none shows the red line. A checkered ground shows alpha.
 2. **Type** for Fill: None, Solid, Linear gradient, Radial gradient. Changing it keeps the colours: solid takes the first stop's, linear and radial keep all. For Outline: None, Solid.
 3. For a gradient, a bar with its stops, to drag, add (click below the bar) and remove (drag off, or Delete). It and the stage show the same picked stop.
-4. The square (more colour to the right, darker below) and the strip of hues. nsh draws no canvas in TSX; look for gradients on views in `.nsh/types/nsh`. When a view cannot have two gradients over each other, lay two views over each other: white to the hue, and clear to black.
+4. The square (more colour to the right, darker below) and the strip of hues. nsh has them: `ColorPicker`, `ColorArea` and `ColorSlider` from `nsh/base`, as `Colour` in `src/properties.tsx` uses them today.
 5. Hex (also takes 3, 6 or 8 digits, with or without #), and Alpha as a `Scrub`.
 6. **Colours in this project:** up to 16 swatches, the most used in the open file, newest first when equal. `{"do":"state"}` must not work this out each time: `Studio.usedColours()`, asked when the panel opens and when a drag ends.
 
@@ -33,7 +33,7 @@ The hue must not jump to red while dragging through grey or black: keep hue and 
 
 While dragging in the square, colours change on the stage at once and the whole drag is one undo step. Today each `style` command is a step of its own. Add `"part": true` to `style`: steps with it that follow each other are one, until a command without it. `Scrub` for opacity uses the same.
 
-Replace the fixed row of swatches in Properties with this panel. Existing tests press `role:button[Fill #ec4899]`; keep that label on the project's swatches or change the tests with a reason.
+Today `Colour` in Properties is a button that opens these pieces with 12 fixed swatches. Replace it with this panel, also where 120 uses it. Existing tests press `role:button[Fill colour]` and then `role:button[Fill #ec4899]`; keep those labels or change the tests with a reason.
 
 ## Tests
 

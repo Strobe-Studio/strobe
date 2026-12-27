@@ -41,7 +41,7 @@ What goes in: rectangles, ellipses, paths (open ones closed by a straight line),
 - Nothing left: "These shapes do not overlap, so nothing would be left."
 - A turned shape comes out unturned with its points turned. A gradient fill (150) is moved so it looks the same: put `from` and `to` through the old and back through the new box.
 
-Edit > Combine > Add (Ctrl+Alt+A), Subtract (Ctrl+Alt+S), Intersect (Ctrl+Alt+I), Exclude (Ctrl+Alt+X), Split into pieces. With two or more shapes selected Properties shows the four as buttons.
+Edit menu, one line each, since it has no submenus: Add shapes (Ctrl+Alt+A), Subtract shapes (Ctrl+Alt+S), Intersect shapes (Ctrl+Alt+I), Exclude shapes (Ctrl+Alt+X), Split into pieces. The menu is long by now: at 1000 by 640 its last line must still be reachable. With two or more shapes selected Properties shows the four as buttons.
 
 ## The shape builder (`Tool::Builder`)
 
@@ -51,7 +51,7 @@ Works on the selected shapes; with fewer than two selected, a press selects as u
 - Moving over a cell shades it with fine dots (`hover` from 145). Dragging across cells collects them. On release they become one shape, with the colours of the cell where the drag began. The rest of each shape stays as it was, less the cells that were taken. **With Alt** the cells are removed instead, and the pointer shows a minus.
 - Each release is one undo step, and the cells are worked out again.
 
-Icon `shape`, no key, name "Shape builder".
+Icon `shape`, no key, name "Shape builder". `TOOLS` in `src/tools.tsx` wants a key for each tool: make `key` optional there, in the tool's label and in the commands made from it.
 
 ## Tests
 

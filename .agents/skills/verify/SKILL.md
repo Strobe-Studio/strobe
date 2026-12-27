@@ -30,6 +30,11 @@ STROBE_MUTE=1 STROBE_PROJECT=/some/temporary/folder scripts/hidden.sh nsh test -
 
 - The third argument of `test` is its time limit in milliseconds. The default is 30 seconds.
 - A test file cannot import `strobe-native` or see the app's variables. Test through the window.
+- `scripts/test.sh` runs every `*.test.tsx` in the root on the same copy of the example. Make a scene of your own with a name of its own, and leave no problems behind: `App.test.tsx` expects exactly one.
+- `role:button[New file]` is there only while the panel shows Files. `role:tab` counts the panel's tabs too.
+- A menu line with a shortcut is found by `text:Its label`. Menus and other popups are windows of their own, so `app.screenshot` may miss them.
+- `app.keyboard.down("alt")` holds a key for the presses and drags that follow, until `up`.
+- Never open the system's own file dialog in a test.
 - Take one picture at a small size (1000 by 640) as well.
 - Always go through `scripts/hidden.sh`, so no window opens on the user's screen.
 - Only stop programs you started yourself.

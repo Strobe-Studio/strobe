@@ -107,6 +107,8 @@ Status: the first version works. You can write documents, draw shapes, set start
 - **Licence:** AGPL-3.0 for the editor. Apache-2.0 for the player, because it ships inside people's games. Games made with Strobe belong to their makers.
 
 ## Build order
+**First goal: a playable first game inside Strobe,** an old isometric Flash game with its missions, modes, soldier setup and experience. After the clips, only what that game needs is built, in the shortest order: code, maps, the Flash import, Play in the window. The steps below then fill in the rest.
+
 0. **Tests:** paper test and nsh test, done.
 1. **First version:** open a project folder, edit Markdown, draw vector shapes, set start and end frames, tween, play, save. Done.
 2. **Ultimate Showdown:** import the SWF as an editable project, with its music, then improve it. It tests gradients, morphs, sound, long timelines and speed. It stays in its own folder, outside the public repo. Imported, cleaned up and rendered.

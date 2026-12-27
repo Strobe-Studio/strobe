@@ -24,4 +24,4 @@ The format is `crates/strobe-player/src/format.rs`. Files are small JSON that a 
 4. `strobe-core/src/editor.rs`: the command, with undo. One drag is one undo step.
 5. The state sent to the window, and its type in `src/studio.ts`.
 6. Tests: a round trip through JSON, a tween halfway, and the command followed by undo.
-7. The format's description for agents, in the project template's skills.
+7. The format's description for agents, in the project template's skills. `examples/first-bounce` holds copies of them: run `STROBE_TIDY=1 cargo test -q -p strobe-core` once.

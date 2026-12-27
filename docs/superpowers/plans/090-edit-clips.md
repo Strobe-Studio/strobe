@@ -45,7 +45,7 @@ The clip file is written at once, before the scene changes. Undo takes the insta
 
 `shape` gets, for an instance: `src, clip: { name, length, labels, frame }, play, first, once`. The state gets `clipFile: true` when the open file is a clip, `labels`, `note`, `canBreakApart`, `canMakeClip`.
 
-Native: nothing new but `Studio.addClipFile(name)`, which makes an empty clip of 200 by 200 with 24 frames a second and answers with its path, beside `addScene`.
+Native: nothing new but `Studio.addClipFile(name)`, which makes an empty clip of 200 by 200 with 24 frames a second and answers with its path, beside `addScene`; `make()` in `src/studio.ts` gets the kind "clip" for it.
 
 ## Tests (`tests/clips.rs`)
 

@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Strobe has no way to select by dragging a box, and no copy and paste. Both are needed before clips and groups are worth using. Small and complete: engine and window.
 
-Files: `crates/strobe-core/src/editor.rs`, new `clipboard.rs`, `lib.rs`, new `tests/clipboard.rs`; `src/studio.ts`, `src/commands.ts` (menus and shortcuts), `docs/design/window.md` (the shortcut table), new `Select.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `clipboard.rs`, `lib.rs`, new `tests/clipboard.rs`; `ext/strobe-native/src/lib.rs`; `src/studio.ts`, `src/stage.tsx`, `src/commands.ts` (menus and shortcuts), `docs/design/window.md` (the shortcut table), new `Select.test.tsx`.
 
 ## Selecting with a box
 
@@ -29,12 +29,12 @@ The clipboard is text, so it works between windows, projects and agents:
 - Pasting a clip instance whose file this project does not have: "This project has no library/Ball.clip.json. Copy the file first."
 - Same ids on purpose: `{"do":"paste", "keep_ids":true}` keeps an id when no shape in this key has it. The window uses it when pasting on another frame of the same layer, so the pasted shape and the first one tween.
 
-In the window use nsh's clipboard (look for `Clipboard` in `.nsh/types/nsh`). Menu Edit: Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Paste in place Ctrl+Shift+V, Duplicate Ctrl+D, Select all Ctrl+A. These act on shapes only when a drawing is in front and no text field has the focus; in a text field and in documents they stay the system's own. Add them to the table in `docs/design/window.md`.
+In the window use nsh's `Clipboard`, as `src/files.tsx` does. Menu Edit: Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Paste in place Ctrl+Shift+V, Duplicate Ctrl+D, Select all Ctrl+A. These act on shapes only when a drawing is in front and no text field has the focus; in a text field and in documents they stay the system's own. `bindKeys` in `src/commands.ts` binds every shortcut with a `+` also while someone writes, except three ids it names. Replace that list by a field on `Command`, `inText?: false` ("left to the text while one has the cursor"), and give it to those three and to the six here. Later plans use it. Add them to the table in `docs/design/window.md`.
 
 ## Tests
 
 - Engine: a box selects two of three shapes; Shift adds; copy, paste, undo; pasting inside a turned group lands where the shape was seen; ids are new at every depth; pasting on frame 20 with `keep_ids` and then a tween moves the shape halfway on frame 10; broken text changes nothing.
-- Window (`Select.test.tsx`): in a scene of its own (`New scene`, the way `App.test.tsx` does it) draw two shapes, drag a box around both, see "2 shapes" in Properties, Ctrl+D, see that Undo is possible, take a picture.
+- Window (`Select.test.tsx`): in a scene of its own (`New scene`, the way `App.test.tsx` does it) draw two shapes, drag a box around both, see "2 shapes" (Properties and the footer both count them), Ctrl+D, see that Undo is possible, take a picture.
 
 ## Left out
 

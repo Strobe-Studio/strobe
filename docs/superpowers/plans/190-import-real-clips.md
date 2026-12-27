@@ -5,7 +5,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 ## Goal
 
-`strobe import` keeps what a SWF is made of: its sprites become clips in the library, buttons become clips with `up`, `over` and `down`, masks become mask layers. Today `crates/strobe-cli/src/flash.rs` flattens everything into the scene. It carries out the import part of "Library" in `docs/plan.md` and is the proof of this whole step with a real, large file.
+`strobe import-swf` keeps what a SWF is made of: its sprites become clips in the library, buttons become clips with `up`, `over` and `down`, masks become mask layers. Today `crates/strobe-cli/src/flash.rs` flattens everything into the scene. It carries out the import part of "Library" in `docs/plan.md` and is the proof of this whole step with a real, large file.
 
 Files: `crates/strobe-cli/src/flash.rs` (split it: `flash.rs` for reading, new `flash/clips.rs` for what is new here), `crates/strobe-cli/src/main.rs`, `crates/strobe-cli/tests/`, `README.md` if it describes the import. Nothing in the player, the editor or the window: when something is missing there, write it in your report instead of adding it.
 
@@ -39,7 +39,7 @@ Frame labels in sprites and in the main timeline become `labels` in clips.
 Use the owner's old game, if it is there: the project in `~/Projects/ultimate-showdown`. **Never write in that folder.** Find the SWF it was made from (its notes or its `README` say), and import to a folder in the system's temporary directory. When it is not on this machine, use only the small files of the tests, and say so.
 
 1. Render frames 1, 100, 200 and so on with the old way (`--flat`) and the new way at 640 wide. Compare each pair with a small script (mean difference for each channel). Pairs that differ by more than 1 in 255 must be looked at. The new one may be better, for masks and blends. List what you find in your report.
-2. The size of all files together, before and after; the time to open the scene; the time for each frame with `strobe play`'s own numbers or `render`'s. The new way must not be slower by more than a quarter. If it is, find out where with `perf` and report it; likely places are walking all keys for `since` in each instance, and a layer (`push`) for each instance that is a little see-through.
+2. The size of all files together, before and after; the time to open the scene; the time for each frame from the time `strobe render` takes for a few hundred frames (there is no `strobe play`). The new way must not be slower by more than a quarter. If it is, find out where with `perf` and report it; likely places are walking all keys for `since` in each instance, and a layer (`push`) for each instance that is a little see-through.
 3. `strobe check` says nothing about the new project.
 
 ## Tests

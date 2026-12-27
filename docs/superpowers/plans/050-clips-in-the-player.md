@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A clip is a drawing with its own size, layers and timeline, saved in `library/`. A scene places instances of it. This plan does the file, the instance and playing it, in the player and in `strobe render`. Making and editing clips comes in 090. It carries out "One thing: the clip" in `docs/design/library.md`.
 
-Files: `crates/strobe-player/src/format.rs`, new `play.rs`, `tween.rs`, `paint.rs`, `art.rs` (`Library`), `lib.rs`; `crates/strobe-core/src/project.rs`, `editor.rs` (reading files, hits), `check.rs`; the template's `scenes` and `project-layout` skills.
+Files: `crates/strobe-player/src/format.rs`, new `play.rs`, `tween.rs`, `paint.rs`, `art.rs` (`Library`), `lib.rs`; `crates/strobe-core/src/project.rs`, `editor.rs` (reading files, hits), `check.rs`; `ext/strobe-native/src/stage.rs`; `src/studio.ts`, `src/tabs.ts`, `src/icons.tsx` and the few places in `src/` that ask for `"scene"`; `docs/design/window.md`; the template's `AGENTS.md` (file names) and its `scenes` and `project-layout` skills.
 
 ## The clip file
 
@@ -26,7 +26,7 @@ Files: `crates/strobe-player/src/format.rs`, new `play.rs`, `tween.rs`, `paint.r
 ]}
 ```
 
-- `background` may now be left out (`#[serde(default, skip_serializing_if = "String::is_empty")]`): the file is see-through. Clips leave it out; new scenes still get `#ffffff`. A scene without one is drawn on white by `strobe render`.
+- `background` may now be left out (`#[serde(default, skip_serializing_if = "String::is_empty")]`): the file is see-through. Clips leave it out; new scenes still get `#ffffff`. A scene without one is drawn on white by `strobe render` (`Camera` in `strobe-export` does this already).
 - `labels` is new on `Scene`: `[{ "at": frame, "name": text }]`, sorted by frame on reading, names unique, frames from 1 to `length`. Works in scenes too.
 - Shapes may stick out of `size`. A clip does not cut off what is outside it.
 
@@ -54,11 +54,13 @@ The box shows the clip's whole `size`, stretched like `art`: `placing(clip.size)
 ```rust
 /// Where a timeline is. `passed` counts frames since it began and does not start again when it repeats.
 #[derive(Clone, Copy)]
-pub struct Clock { pub frame: u32, pub passed: u32, pub fps: f32 }
+pub struct Now { pub frame: u32, pub passed: u32, pub fps: f32 }
 
 /// The clock inside an instance. `key` is the index of the key the holder's layer shows.
-pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Clock) -> Clock
+pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now) -> Now
 ```
+
+`Now` is not the `Clock` in `clock.rs`, which measures the time while a scene plays; leave that one as it is.
 
 1. Age in the holder's frames: `follow`: `now.frame - key.at`. `own`: `now.frame - since`, where `since` is the frame of the first key in the unbroken row of keys, going back from `key`, that hold a shape with this id and `src` (use `format::find`, it may be in a group). When `since` is 1 and the last key also has it, the instance outlives the holder's repeat, so its age is `now.passed`. `hold`, or no layer: 0.
 2. Frames in the clip: `floor(age * clip.fps / now.fps + 0.001)` in `f64`. So a clip of 12 frames a second in a scene of 24 shows each frame twice, and nothing has to match.
@@ -69,7 +71,7 @@ Everything is worked out from the frame number, so scrubbing, playing and render
 
 ## Drawing
 
-`Library` gets `pub clips: HashMap<String, Arc<Scene>>`. `Painter::scene(scene, frame, library)` keeps its signature and starts with `Clock { frame, passed: frame - 1, fps: scene.fps }`. The clock, the layer and the key travel down through groups. For `Kind::Clip`:
+`Library` gets `pub clips: HashMap<String, Arc<Scene>>`. `Painter::scene(scene, frame, library)` keeps its signature and starts with `Now { frame, passed: frame - 1, fps: scene.fps }`. The window plays in rounds, so it needs a second way in that takes `passed`: `round * length + frame - 1`, with the `round` that `clock.rs` counts and `stage.rs` has. `Now`, the layer and the key travel down through groups. For `Kind::Clip`:
 
 - Not found, or 32 levels deep: draw nothing.
 - Partly see-through or with a blend mode: `push` / `pop` around it. When it holds a single shape with only a fill, multiply the opacity through instead, which looks the same and is much cheaper.
@@ -79,7 +81,7 @@ Everything is worked out from the frame number, so scrubbing, playing and render
 
 `Scene::clips()` gives the `src` of every instance at every depth and key. Reading a scene's library now goes on into clips: their art, their pictures, their clips. Do it in one function in `project.rs`, used by the editor and the command line, with a list of the clips being read. A clip that is in that list is a loop: leave it out and say "library/Ball.clip.json is inside itself". `read_art` in `editor.rs` keeps its stamps, for clip files too, and forgets files that are no longer used.
 
-- `kind()` in `project.rs`: `.clip.json` is `"clip"`. Add `"clip"` to `Kind` in `src/studio.ts` and to the table in `docs/design/window.md` ("clip | library/*.clip.json | tools, stage, timeline"). For now the window opens one the same way as a scene.
+- `kind()` in `project.rs`: `.clip.json` is `"clip"`. Add `"clip"` to `Kind` in `src/studio.ts` and to the table in `docs/design/window.md` ("clip | library/*.clip.json | tools, stage, timeline"). For now the window opens one the same way as a scene: give `src/studio.ts` (`tabs.ts` imports it, never the other way) one function that says whether a kind is a drawing (scene or clip) and use it where `src/` asks for `"scene"` (`tabs.ts`, `studio.ts`, `panes.tsx`, `files.tsx`, `footer.tsx`, `finder.tsx`). `nameOf` takes `.clip.json` off too. The first scene a new project opens, and the one Play falls back to, stay scenes.
 - `strobe check`: clips are checked like scenes; an instance's missing file and a loop are reported; `misplaced` says clips belong in `library/`.
 - `Scene::parse`'s messages say "scene file"; make them fit both.
 
@@ -97,7 +99,7 @@ Hitting an instance with the pointer: take the point back through `placing(clip.
 
 ## The guide for agents
 
-In the `scenes` skill, a part "Clips" with the file and the instances above, and when to use one: anything used twice, or that moves inside itself. Remove "nested clips" from what does not exist. In `project-layout`: clips go in `library/<Name>.clip.json`, named as people say it, with a capital.
+In the `scenes` skill, a part "Clips" with the file and the instances above, and when to use one: anything used twice, or that moves inside itself. Remove "nested clips" from what does not exist. In `project-layout`: clips go in `library/<Name>.clip.json`, named as people say it, with a capital. The template's `AGENTS.md` wants file names in small letters with dashes; name clips there as the exception. `examples/first-bounce` holds the same guides: run the tests once with `STROBE_TIDY=1`.
 
 ## Left out
 

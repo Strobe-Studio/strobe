@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Colour with a click. It carries out "Paint bucket (G)", "Ink bottle (S)" and "Eyedropper (I)" of the mockup.
 
-Files: `crates/strobe-core/src/editor.rs`, new `bucket.rs`, new `tests/bucket.rs`; `src/studio.ts`, `src/tools.tsx`, `src/commands.ts`, `docs/design/window.md`, new `Bucket.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `bucket.rs`, new `tests/bucket.rs`; `src/studio.ts`, `src/tools.tsx`, `src/stage.tsx`, `src/properties.tsx`, `src/commands.ts`, `src/tabs.ts`, `docs/design/window.md`, new `Bucket.test.tsx`.
 
 ## Paint bucket (`Tool::Bucket`, G)
 
@@ -41,11 +41,11 @@ A click on a shape gives it the current outline colour and width; on one without
 
 ## Commands for agents
 
-`{"do":"fill_at","x":..,"y":..,"gap":4}` and `{"do":"pick_at","x":..,"y":..,"exact":true}`, in the scene's units; `pick_at` answers in the state's `picked: string | null`. `{"do":"bucket","gap":4}` sets the gap; it is kept in `Storage`.
+`{"do":"fill_at","x":..,"y":..,"gap":4}` and `{"do":"pick_at","x":..,"y":..,"exact":true}`, in the scene's units; `pick_at` answers in the state's `picked: string | null`. `{"do":"bucket","gap":4}` sets the gap; the window remembers it as it does `show` (132).
 
 ## The window
 
-Three tools with the mockup's icons `bucket`, `ink` and `dropper`, and the keys G, S and I. With the bucket, Properties shows "Close gaps": None, Small, Medium, Large. Check that plain S and G do nothing else yet, and that they do not fire while a text field has the focus.
+Three tools with the mockup's icons `bucket`, `ink` and `dropper`, and the keys G, S and I. That makes 18 tools of 36 points, and one column holds about 15 in a window 640 high: use a second column when there is no room for one, and take a picture at 1000 by 640. With the bucket, Properties shows "Close gaps": None, Small, Medium, Large. Check that plain S and G do nothing else yet, and that they do not fire while a text field has the focus.
 
 ## Tests
 

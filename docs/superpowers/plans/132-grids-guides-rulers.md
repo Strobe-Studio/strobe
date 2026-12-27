@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A scene, clip or board can have a grid (square, isometric or free) and guides, saved with the file and never exported. This plan does the format, drawing them, and the window. Snapping to them is 134 and drawing on planes 136. It carries out "Grids and snapping, while drawing" in `docs/design/maps.md`.
 
-Files: `crates/strobe-player/src/format.rs`; `crates/strobe-core/src/editor.rs`, new `grid.rs`, `lib.rs`, new `tests/grid.rs`; `src/studio.ts`, `src/stage.tsx`, new `src/rulers.tsx`, `src/properties.tsx`, `src/commands.ts`, new `Grid.test.tsx`; the template's `scenes` skill.
+Files: `crates/strobe-player/src/format.rs`; `crates/strobe-core/src/editor.rs`, new `grid.rs`, `lib.rs`, new `tests/grid.rs`; `src/studio.ts`, `src/stage.tsx`, new `src/rulers.tsx`, `src/properties.tsx`, `src/commands.ts`, `src/tabs.ts`, `docs/design/window.md`, new `Grid.test.tsx`; the template's `scenes` skill.
 
 ## The format
 
@@ -45,13 +45,13 @@ Use thin rectangles with `fill`, not `stroke`: they are cheaper.
 ## Commands
 
 - `{"do":"grid","grid":{...}}` sets it, `null` removes it. `{"do":"guides","x":[...],"y":[...]}` replaces them. Both are undo steps.
-- `{"do":"show","grid":true,"guides":true,"rulers":false}`: what is shown. Not in the file and not undoable; the window remembers it with `Storage` and sends it for each scene that opens. A scene that gets a grid shows it.
+- `{"do":"show","grid":true,"guides":true,"rulers":false}`: what is shown. Not in the file and not undoable; the window remembers it for each project the way it does the loop switch (a signal in `src/studio.ts`, saved through `Saved` and `remember()` in `src/tabs.ts`) and sends it for each scene that opens. A scene that gets a grid shows it.
 
 ## The window
 
 - **Properties** with nothing selected: a section "Grid": None, Square, Isometric, Free; then the fields for that kind as `Scrub`s; for Isometric a menu of presets: 64 × 32, 128 × 64, 32 × 16, True 30°. A colour swatch. An eye button shows and hides it.
-- **View menu:** Grid (Ctrl+'), Guides (Ctrl+;), Rulers (Ctrl+R). Add them to `docs/design/window.md`.
-- **Rulers** (`src/rulers.tsx`): 18 points wide, along the top and left of the stage, numbers in scene units, at steps of 1, 2 or 5 times a power of ten so that labels are at least 50 points apart. A line follows the pointer. They read `zoom` and the view's corner; add `corner` (in view points) to the state for them. Hidden at first.
+- **View menu:** Grid (Ctrl+'), Guides (Ctrl+;), Rulers (Ctrl+R), each "Show ..." or "Hide ..." (a label may be a function; the menu has no checks and no submenus). Add them to `docs/design/window.md`.
+- **Rulers** (`src/rulers.tsx`): 18 points wide, along the top and left of the stage, numbers in scene units, at steps of 1, 2 or 5 times a power of ten so that labels are at least 50 points apart. A line follows the pointer. They read `zoom` and the view's corner; add `corner` (in view points) to the state for them. The trail (080) stands below the top ruler. Hidden at first.
 - **Guides:** drag from a ruler onto the stage to make one; with the Select tool drag it to move it (within 4 points of it, when no shape is under the pointer); drag it back onto the ruler to remove it. A small label shows its place meanwhile. View > Lock guides, View > Clear guides.
 
 The stage grows and shrinks when rulers show, and the size sent with `pointer` must be the stage's own, without them.

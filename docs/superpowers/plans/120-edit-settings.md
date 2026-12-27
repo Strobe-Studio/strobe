@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 People can give a clip settings, tie shapes to them, pin shapes to its edges, and fill the settings in for each instance. The format and drawing are done in 060. It carries out "Settings: one button, many labels" in `docs/design/library.md`, all but text.
 
-Files: `crates/strobe-core/src/editor.rs`, new `settings.rs`, `library.rs`, `scenes.rs`, new `tests/settings.rs`; `ext/strobe-native/src/lib.rs`; `src/studio.ts`, `src/properties.tsx`, new `src/settings.tsx`, new `Settings.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `settings.rs`, `library.rs`, `scenes.rs`, new `tests/settings.rs`; `ext/strobe-native/src/lib.rs`; `src/studio.ts`, `src/properties.tsx`, new `src/settings.tsx`, `src/library.tsx` (dropping a row), new `Settings.test.tsx`.
 
 ## Commands, in the clip
 
@@ -48,9 +48,9 @@ A name that is not allowed (060) gets its message under the field, for example "
 | `text` | a line of text; Enter or leaving it keeps it. The stage shows nothing of it until step 3 draws text |
 | `number` | `Scrub` with its limits |
 | `yesno` | a check |
-| `color` | swatch and hex, the same piece as for a fill |
+| `color` | swatch and hex, the same piece as for a fill (`Colour`, private in `src/properties.tsx` today; export it) |
 | `choice` | a menu |
-| `picture`, `clip`, `sound` | the file's name, a button to pick from the library, and "None". Dropping a row of the Library on it works too. |
+| `picture`, `clip`, `sound` | the file's name, a button to pick from the library, and "None". Dropping a row of the Library on it works too, when the panel shows both parts. |
 
 A value the instance set itself has a small dot before its name and, on hover, a button "Back to the default". With several instances of one clip selected, a field shows the value when they agree and is empty when not, and sets all.
 

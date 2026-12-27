@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A PNG in the project can be placed like any shape, alone or inside a vector shape that clips it. It is drawn sharp when small and smooth when large. It cannot be painted on yet. It carries out "A shape of kind `pixels` is a PNG in the project" in `docs/design/library.md`.
 
-Files: `crates/strobe-player/Cargo.toml`, `format.rs`, `tween.rs`, `paint.rs`, `art.rs`, new `picture.rs`, `lib.rs`; `crates/strobe-gpu/src/lib.rs`, new `picture.wgsl`; `crates/strobe-core/src/project.rs`, `editor.rs` (only how files are read), `check.rs`; `crates/strobe-cli/src/render.rs`; the template's `scenes` skill.
+Files: `crates/strobe-player/Cargo.toml`, `format.rs`, `tween.rs`, `paint.rs`, `art.rs`, new `picture.rs`, `lib.rs`; `crates/strobe-gpu/src/lib.rs`, new `picture.wgsl`; `crates/strobe-core/src/project.rs`, `editor.rs` (only how files are read), `check.rs`; `crates/strobe-cli/src/render.rs` and `crates/strobe-export/src/lib.rs` (both name `Library`; `Job.art` holds one); the template's `scenes` skill.
 
 ## The format
 
@@ -32,7 +32,7 @@ Files: `crates/strobe-player/Cargo.toml`, `format.rs`, `tween.rs`, `paint.rs`, `
 pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>> }
 ```
 
-`Scene::art()` gives the names of SVG files only (`src` and `to` of `Kind::Art`), and a new `Scene::pictures()` gives those of `Kind::Pixels`; both look at every depth. Fix the callers the compiler finds: `Painter::art`, `hits` and `read_art` in `editor.rs`, `library` in `project.rs`, `check.rs`, `render.rs`.
+`Scene::art()` gives the names of SVG files only (`src` and `to` of `Kind::Art`), and a new `Scene::pictures()` gives those of `Kind::Pixels`; both look at every depth. Fix the callers the compiler finds: `Painter::art`, `hits` and `read_art` in `editor.rs`, `library` in `project.rs`, `check.rs`, `render.rs`, and `strobe-export`, whose `Camera` draws for the command and for the window's export.
 
 `picture.rs`:
 

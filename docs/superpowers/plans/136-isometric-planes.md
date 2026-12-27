@@ -57,7 +57,7 @@ Both act on the selection, are one undo step, and change only the current key, a
 
 ## The window
 
-- When the scene has an isometric grid, three small buttons appear at the bottom left of the stage, each a cube with one face filled: Top, Left, Right, and Flat before them. Keys: Alt+1 top, Alt+2 left, Alt+3 right, Alt+0 flat.
+- When the scene has an isometric grid, three small buttons appear at the bottom left of the stage, each a cube with one face filled: Top, Left, Right, and Flat before them. Keys: Alt+1 top, Alt+2 left, Alt+3 right, Alt+0 flat (`inText: false`, 075). The zoom label and the magnet are at the bottom right and captions in the middle, so nothing may overlap at 1000 by 640.
 - The grid's lines that belong to the chosen plane are drawn stronger, the third set weaker.
 - Edit menu: Fit to plane (Ctrl+Alt+F), Take off plane (Ctrl+Alt+Shift+F). Also in the right click menu, and as two buttons in Properties under Position and size when there is such a grid.
 - Commands: `{"do":"side","side":"top"}` or `null`. The state gets `side`. Add the keys to `docs/design/window.md`.

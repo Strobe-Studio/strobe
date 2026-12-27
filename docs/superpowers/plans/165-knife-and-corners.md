@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Cut shapes in two with a line, and round corners by dragging. It carries out "Knife" and "Round corners" of the mockup.
 
-Files: `crates/strobe-player/src/format.rs`, `tween.rs`; `crates/strobe-core/src/editor.rs`, new `cut.rs`, new `tests/cut.rs`; `src/studio.ts`, `src/tools.tsx`, `src/properties.tsx`, new `Corners.test.tsx`; the template's `scenes` skill.
+Files: `crates/strobe-player/src/format.rs`, `tween.rs`; `crates/strobe-core/src/editor.rs`, new `cut.rs`, new `tests/cut.rs`; `src/studio.ts`, `src/tools.tsx`, `src/properties.tsx`, `docs/design/window.md`, new `Corners.test.tsx`; the template's `scenes` skill.
 
 ## The format: `round`
 

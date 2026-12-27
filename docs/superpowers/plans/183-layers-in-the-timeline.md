@@ -7,21 +7,21 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 The timeline shows folders, masks, locks and eyes, and layers are arranged by dragging. The format and commands are done in 180. It carries out the timeline of the mockup (`#scene`) and "Layers live in the timeline" in `docs/plan.md`.
 
-Files: `src/timeline.tsx`, new `src/layers.tsx`, `src/studio.ts`, `src/properties.tsx`, `src/commands.ts`, `src/icons.tsx`, `docs/design/window.md`, new `Layers.test.tsx`. No Rust, unless a test shows a fault in 180.
+Files: `src/timeline.tsx`, new `src/layers.tsx`, `src/studio.ts`, `src/properties.tsx`, `src/commands.ts`, `src/tabs.ts`, `src/icons.tsx`, `docs/design/window.md`, new `Layers.test.tsx`. No Rust, unless a test shows a fault in 180.
 
 ## A layer's row
 
 The rows stand topmost layer first, as now. From left to right in the part with the names:
 
 - An indent of 14 points for each folder around it.
-- For a folder: an arrow to close and open it. Closed folders are remembered by the window for each file (`Storage`), not in the file.
+- For a folder: an arrow to close and open it. Closed folders are remembered by the window for each file (through `Saved` in `src/tabs.ts`), not in the file.
 - An icon: layer, folder, or mask. The layers a mask clips have a thin line at their left, from the mask down to the last of them.
 - The name. Double click, or Enter on the chosen row, to rename in place; Enter keeps, Escape drops.
 - An eye and a lock. They show on hover and whenever they are not in their usual state. When a folder around the layer hides or locks it, its own sign is grey (`hiddenBy`, `lockedBy`).
 
 The chosen layer is marked over the full width, as now. A folder's row in the frames part shows thin grey bars where any layer in it has drawings, and nothing can be dragged there. When a folder is closed this is all one sees of it.
 
-Rows keep their height. Many layers scroll, and the frame numbers stay at the top; names and frames scroll up and down together. The list must stay quick with 200 layers: draw only the rows in view.
+Rows keep their height. Many layers scroll, and the frame numbers stay at the top (today they scroll away with the rows); names and frames scroll up and down together. The list must stay quick with 200 layers: draw only the rows in view.
 
 ## Dragging
 
@@ -31,10 +31,10 @@ Ctrl+click and Shift+click choose several rows, for the menu only.
 
 ## Menu and buttons
 
-- Under the names, as in the mockup: New layer, New folder, Delete.
+- New layer and Remove the layer stand beside the word Layers today. New folder joins them there; do not add a second row under the names.
 - Right click on a row: Rename, Duplicate, Put in a folder, Take the folder apart, Mask, Hide, Lock, Hide the others, Delete. "Mask" on a layer in no folder first puts it and the layer below it in a new folder, since a mask outside a folder clips everything; that is two commands, so check that one undo takes both back, and if not, give `folder_layers` in Rust an optional `"mask": "layer-4"`.
 - Alt+click on an eye hides all others; again brings back what was there before.
-- Shortcuts: Ctrl+Shift+N new layer. The rest only in menus. Edit > Layer has the same entries.
+- Shortcuts: Ctrl+Shift+N new layer (Insert > Layer, id `layer`, is there already). New folder goes below it in the Insert menu. The rest only on the right click, since the menu has no submenus.
 - Deleting a folder with layers in it asks nothing; undo brings it back.
 
 ## Properties of a layer
@@ -46,7 +46,7 @@ After pressing a layer's name, with nothing selected on the stage, Properties sh
 - `landing`: before, after and into; the end of nested folders with three indents; onto itself and into its own folder's inside gives nothing.
 - Window, in a scene of its own: make three layers, put two in a folder, drag the third in, close the folder, hide it, see the stage go empty, undo all. Draw a circle on the top layer of the folder and make it a mask: picture. Rename with the keyboard only.
 - A picture with 30 layers and nested folders at 1000 by 640: names and frames line up.
-- The old timeline tests still pass: keys, dragging the ends of drawings, tweens.
+- The timeline tests in `App.test.tsx` still pass: keys, frames, tweens. They find layers by `Layer X`, `Hide X` and `Lock X`; keep those labels.
 
 ## Left out
 

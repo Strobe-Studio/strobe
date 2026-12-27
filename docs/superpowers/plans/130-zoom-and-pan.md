@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 The stage always shows the whole scene. This plan lets people zoom in and move about. Grids, snapping and the drawing tools after it need this.
 
-Files: `crates/strobe-core/src/editor.rs`; `ext/strobe-native/src/stage.rs`; `src/studio.ts`, `src/stage.tsx`, `src/tools.tsx`, `src/commands.ts`, `docs/design/window.md`, new `Zoom.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`; `ext/strobe-native/src/stage.rs`; `src/studio.ts`, `src/stage.tsx`, `src/tools.tsx`, `src/commands.ts`, `App.tsx` (Alt), `docs/design/window.md`, new `Zoom.test.tsx`.
 
 ## The engine
 
@@ -38,9 +38,9 @@ In the state's hot path nothing else changes, so a wheel turn stays cheap: do no
 ## The window
 
 - **Ctrl + wheel** zooms around the pointer, a notch by 1.2, a touchpad smoothly (`deltaMode` tells which; `onWheel` in `.nsh/types/nsh/types.d.ts`). **Pinch** (`onPinch`) too. **Wheel** alone moves up and down, with Shift sideways, a touchpad in both directions. **Dragging with the middle button** moves.
-- Tools: Pan (H), drag to move; Zoom (Z), click for closer, Alt+click for further, drag a box to fill the view with it. Space stays Play and stop.
+- Tools: Pan (H), drag to move; Zoom (Z), click for closer, Alt+click for further, drag a box to fill the view with it. Space stays Play and stop. Alt on its own opens the menu (`alone` in `App.tsx`): a press of the mouse while Alt is down must set `alone` to false, or letting go after Alt+click opens the menu.
 - Ctrl+= and Ctrl+-: closer and further. Ctrl+0: fit. Ctrl+1: 100 %. Ctrl+2: the selection. In the View menu too, and in `docs/design/window.md`.
-- The mockup's label at the bottom right of the stage ("100%") is a button: a menu with Fit, 50, 100, 200, 400 % and Selection.
+- The mockup's label at the bottom right of the stage ("100%") is a button in `src/stage.tsx`, in a row that 134 adds to; captions stand at the bottom in the middle and must not be covered on a narrow side: a menu with Fit, 50, 100, 200, 400 % and Selection.
 - The pointer's shape follows the tool: `grab`, `grabbing`, `zoom-in` (check the names in `cursor`).
 
 `src/stage.tsx` sends a pointer move only while dragging today. Keep it so; tools that need it while hovering ask for it later.

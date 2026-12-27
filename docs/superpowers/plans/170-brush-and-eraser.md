@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Draw filled strokes that grow and shrink with the pen's pressure, and rub parts of shapes away, as in Flash. It carries out "Vector brush with pressure (B)" and "Eraser (E)" of the mockup.
 
-Files: `crates/strobe-core/src/editor.rs`, new `brush.rs`, new `tests/brush.rs`; `ext/strobe-native/src/lib.rs` only if a pointer call names its fields; `src/studio.ts`, `src/stage.tsx`, `src/tools.tsx`, `src/properties.tsx`, `docs/design/window.md`, new `Brush.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `brush.rs`, new `tests/brush.rs`; `ext/strobe-native/src/lib.rs` only if a pointer call names its fields; `src/studio.ts`, `src/stage.tsx`, `src/tools.tsx`, `src/properties.tsx`, `src/commands.ts`, `src/tabs.ts`, `docs/design/window.md`, new `Brush.test.tsx`.
 
 A brush stroke is a closed, filled `path` with handles (140), no outline, in the current fill colour. No new format.
 
@@ -17,7 +17,7 @@ A brush stroke is a closed, filled `path` with handles (140), no outline, in the
 
 ## The brush (`Tool::Brush`)
 
-- **Settings:** `size` 1 to 400 (at first 12), `smooth` 0 to 100 (50), `pressure` yes or no (yes), `join` yes or no (no). `{"do":"brush","size":12}`, each may be left out; they are kept in the window's `Storage`, not in the file. `[` and `]` make it smaller and larger.
+- **Settings:** `size` 1 to 400 (at first 12), `smooth` 0 to 100 (50), `pressure` yes or no (yes), `join` yes or no (no). `{"do":"brush","size":12}`, each may be left out; the window remembers them as it does `show` (132), not the file. `[` and `]` make it smaller and larger.
 - **While drawing** show the stroke as round dabs joined by straight pieces, in one `fill` with the non-zero rule, added to as the pointer moves. Do not combine anything yet. The width at a place is `size * (0.15 + 0.85 * pressure)`; without pressure it is `size`. Even the pressure out over 3 places.
 - **On release:**
   1. Drop places nearer than 0.5 view points to the last one. Thin the line with `simplify` (already used by the pencil) at a distance that grows with `smooth`: 0.3 to 3 view points in scene units.
@@ -39,7 +39,7 @@ A brush stroke is a closed, filled `path` with handles (140), no outline, in the
 
 ## The window
 
-Brush (B, icon `brush`) and Eraser (E, icon `eraser`) in the tools. With one of them, Properties shows its settings with nothing selected: Size, Smoothing, Pressure, Join. The pointer on the stage is a thin ring of the real size, drawn by the engine through `hover` (145). Add the keys to `docs/design/window.md`.
+Brush (B, icon `brush`) and Eraser (E, icon `eraser`) in the tools. With one of them, Properties shows its settings with nothing selected: Size, Smoothing, Pressure, Join. A stroke is not selected, so Properties does not come forward by itself; the test presses its tab. The pointer on the stage is a thin ring of the real size, drawn by the engine through `hover` (145). Add the keys to `docs/design/window.md`.
 
 ## Tests
 

@@ -1,5 +1,5 @@
 # Text as a shape, in named styles
-<!-- dangle: depends=572 -->
+<!-- dangle: depends=572,062 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -19,18 +19,25 @@ Files: `crates/strobe-player/Cargo.toml`, `src/format.rs`, new `src/text.rs`, `s
 | Field | Meaning |
 |---|---|
 | `text` | Required for this kind, may be empty. `\n` is a new line. |
-| `style` | A name from `fonts/styles.json`. Left out: `Text`. |
+| `style` | A name from `fonts/styles.yaml`. Left out: `Text`. |
 | `letters` | Any of `font size line spacing weight align valign also`, for this shape only. |
 | `fit` | Left out: words wrap at `w`. `line`: never wraps. `shrink`: never wraps, and is made smaller until it fits `w` and `h`, never larger. |
 
 These four on another kind, and `points` or `src` on text, are errors. `fill`, `stroke`, `rot`, `skew`, `opacity`, `blend`, `tie`, `pin` and `inside` work. `VERSION` stays 1; old scenes save byte for byte the same. In `to_text` write `text style letters fit` in that order after `h`.
 
-`fonts/styles.json`:
+`fonts/styles.yaml`:
 
-```json
-{"strobe":1,"styles":[
-{"name":"Text","font":"fonts/Inter.ttf","size":24},
-{"name":"Title","font":"fonts/Inter.ttf","size":46,"weight":800,"align":"center","sets":["basic"],"chars":"♥★"}]}
+```yaml
+strobe: 1
+styles:
+  - {name: Text, font: fonts/Inter.ttf, size: 24}
+  - name: Title
+    font: fonts/Inter.ttf
+    size: 46
+    weight: 800
+    align: center
+    sets: [basic]
+    chars: ♥★
 ```
 
 | Field | Left out |
@@ -90,16 +97,16 @@ pub fn look(styles: &Styles, shape: &Shape) -> Letters;
 
 ## Reading files
 
-`project::library` reads `fonts/styles.json` and every font that a used style, its `also`, or a shape's `letters` names, with the reader for bytes that 040 made for pictures (limit 40 MB). Clips' texts count too. The editor keeps their stamps as it does for art, so changing a style outside changes the stage. A broken styles file is a problem in the list, not a stop.
+`strobe-player` knows no YAML: its `Styles` is made from a `serde_json::Value`, which `strobe-core` reads with `yaml.rs` (062; `docs/design/settings.md`, "YAML files that are part of the work"). `project::library` reads `fonts/styles.yaml` and every font that a used style, its `also`, or a shape's `letters` names, with the reader for bytes that 040 made for pictures (limit 40 MB). Clips' texts count too. The editor keeps their stamps as it does for art, so changing a style outside changes the stage. A broken styles file is a problem in the list, not a stop.
 
-A new project gets `fonts/Inter.ttf`, `fonts/Inter-OFL.txt` and `fonts/styles.json` with the style `Text`. Template files are text today; add `pub const FONT: (&str, &[u8])` with `include_bytes!` and write it in `create` when nothing is there. Fetch it once into `crates/strobe-core/template/fonts/`:
+A new project gets `fonts/Inter.ttf`, `fonts/Inter-OFL.txt` and `fonts/styles.yaml` with the style `Text`. Template files are text today; add `pub const FONT: (&str, &[u8])` with `include_bytes!` and write it in `create` when nothing is there. Fetch it once into `crates/strobe-core/template/fonts/`:
 
 - `https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf`, 876,576 bytes, sha256 `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`
 - `https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt`
 
 A project made before this, without a styles file, falls back to that same built-in font in the editor, and the first new text (230) writes both files.
 
-`strobe check`: a style that does not exist ("scenes/a.scene.json: shape-4 uses the style Headline, which fonts/styles.json does not have"), a font file that does not exist, two styles with one name, and characters missing from the fonts, one line per scene and style.
+`strobe check`: a style that does not exist ("scenes/a.scene.json: shape-4 uses the style Headline, which fonts/styles.yaml does not have"), a font file that does not exist, two styles with one name, and characters missing from the fonts, one line per scene and style.
 
 ## Tests
 

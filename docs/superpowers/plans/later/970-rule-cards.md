@@ -16,7 +16,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/game-cod
 
 ## The format
 
-As in the design note: `logic/hero.rules.json` with `strobe`, `for` (a clip, a scene, or `game`) and `rules`, each with `id`, `name`, `when`, `if`, `then`, and `off: true` when switched off.
+As in the design note: `logic/hero.rules.yaml` with `strobe`, `for` (a clip, a scene, or `game`) and `rules`, each with `id`, `name`, `when`, `if`, `then`, and `off: true` when switched off.
 
 | `when` | |
 |---|---|
@@ -50,7 +50,7 @@ Values are settings of the clip or, with `scene.` or `game.` in front, of the sc
 
 ## To TypeScript
 
-`pub fn to_typescript(rules: &Rules) -> String` writes `logic/hero.rules.ts`. The first line: `// Made from hero.rules.json. Change that file, not this one.` One function for each rule, named after it, with the card's sentence above it:
+`pub fn to_typescript(rules: &Rules) -> String` writes `logic/hero.rules.ts`. The first line: `// Made from hero.rules.yaml. Change that file, not this one.` One function for each rule, named after it, with the card's sentence above it:
 
 ```ts
 import { random, type Clip } from "strobe";
@@ -68,7 +68,7 @@ export function rules(self: Clip): void {
 
 ## The page
 
-`.rules.json` opens as a page 720 wide. Each card is one row that reads as a sentence, with the words that can change as pressable parts: **When** it touches *Coin* **if** *alive* **then** add *1* to *coins*, remove *the other*, play *coin*. A press on a part opens the menu for its kind: clips, labels, sounds, settings and tiles come from the project. A plus at the end of each part adds one more; drag the handle to change the order; a switch turns the card off. **New rule** at the end. **Show the code** opens the `.ts` beside it, to read.
+`.rules.yaml` opens as a page 720 wide. Each card is one row that reads as a sentence, with the words that can change as pressable parts: **When** it touches *Coin* **if** *alive* **then** add *1* to *coins*, remove *the other*, play *coin*. A press on a part opens the menu for its kind: clips, labels, sounds, settings and tiles come from the project. A plus at the end of each part adds one more; drag the handle to change the order; a switch turns the card off. **New rule** at the end. **Show the code** opens the `.ts` beside it, to read.
 
 Numbers are fields that can be dragged. **While the game plays in another tab, a change of a number arrives in it at once** (through `numbers`), without a new start; any other change does what a change of code does.
 

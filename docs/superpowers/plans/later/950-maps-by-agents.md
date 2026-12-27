@@ -17,8 +17,8 @@ This plan needs **no** agent inside Strobe: those come much later (720 to 790). 
 ## Reading
 
 ```sh
-strobe map look levels/hill.map.json                    # in short
-strobe map look levels/hill.map.json --area 10,4,20,12  # these cells, with numbers along the edges
+strobe map look levels/hill.map.yaml                    # in short
+strobe map look levels/hill.map.yaml --area 10,4,20,12  # these cells, with numbers along the edges
 ```
 
 ```
@@ -35,8 +35,8 @@ With `--area`, each layer as rows with column numbers above and row numbers at t
 ## Changing
 
 ```sh
-strobe map change levels/hill.map.json '{"do":"box","layer":"ground","from":[2,2],"to":[6,4],"tile":"water"}'
-strobe map change levels/hill.map.json --area 10,4,20,12 - < rows.txt
+strobe map change levels/hill.map.yaml '{"do":"box","layer":"ground","from":[2,2],"to":[6,4],"tile":"water"}'
+strobe map change levels/hill.map.yaml --area 10,4,20,12 - < rows.txt
 ```
 
 - The first form takes any `Change`, several in a row; all or nothing, saved with the stamp, and the answer says how many cells changed on which layer.
@@ -44,9 +44,9 @@ strobe map change levels/hill.map.json --area 10,4,20,12 - < rows.txt
 - `--keep things`: leave cells alone that hold something on that layer.
 
 ```sh
-strobe map new levels/cave.map.json --size 40x30 --tiles levels/cave.tiles.csv --view iso --fill rock
-strobe map check levels/hill.map.json --from start --to exit
-strobe map picture levels/hill.map.json --area 10,4,20,12 --out /tmp/area.png
+strobe map new levels/cave.map.yaml --size 40x30 --tiles levels/cave.tiles.csv --view iso --fill rock
+strobe map check levels/hill.map.yaml --from start --to exit
+strobe map picture levels/hill.map.yaml --area 10,4,20,12 --out /tmp/area.png
 ```
 
 `check --from --to` ends with 0 when there is a way, and else with 1 and where it stops: "From start one gets as far as (22,14). Water is in the way at (23,14)." The nearest reached cell to the goal, and what blocks beside it. `--jump 2` allows steps of that height, `--can-swim water` lets those tiles count as walkable.
@@ -58,9 +58,9 @@ strobe map picture levels/hill.map.json --area 10,4,20,12 --out /tmp/area.png
 Select an area with M, then right press: **Copy for an agent**. It puts on the clipboard, ready to paste into any agent:
 
 ```
-In levels/hill.map.json, fill in columns 10 to 20, rows 4 to 12.
+In levels/hill.map.yaml, fill in columns 10 to 20, rows 4 to 12.
 Change nothing outside. Read the skill in .agents/skills/maps first.
-See it with: strobe map look levels/hill.map.json --area 10,4,20,12
+See it with: strobe map look levels/hill.map.yaml --area 10,4,20,12
 What I want: 
 ```
 

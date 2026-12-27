@@ -33,13 +33,20 @@ A name nobody knows is shown as it is written, and `strobe check` reports it. `{
 
 ## Text styles
 
-One file, `fonts/styles.json`, for the whole project:
+One file, `fonts/styles.yaml`, for the whole project:
 
-```json
-{"strobe":1,"styles":[
-  {"name":"Title","font":"fonts/Bounce.otf","size":46,"align":"center"},
-  {"name":"Counter","font":"fonts/Bounce.otf","size":20,"sets":["numbers"]},
-  {"name":"Speech","font":"fonts/Inter.ttf","size":16,"weight":500,"line":1.4,"spacing":0.2,"also":["fonts/NotoSansJP.otf"]}]}
+```yaml
+strobe: 1
+styles:
+  - {name: Title, font: fonts/Bounce.otf, size: 46, align: center}
+  - {name: Counter, font: fonts/Bounce.otf, size: 20, sets: [numbers]}
+  - name: Speech
+    font: fonts/Inter.ttf
+    size: 16
+    weight: 500
+    line: 1.4
+    spacing: 0.2
+    also: [fonts/NotoSansJP.otf]
 ```
 
 - `line` is the line height as a part of the size (1.2). `spacing` is extra room between letters, in units. `weight` works on fonts that have a range of weights.

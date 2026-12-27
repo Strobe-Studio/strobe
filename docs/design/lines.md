@@ -33,7 +33,7 @@ A shape without `line` is drawn as always: solid, round ends, round corners, one
 The list `widths` **is** the graph. The Width tool on the stage (U), the graph in Properties and the pen's pressure all write it, so they can never disagree. The line's width is a separate number: making the line thicker leaves the graph as it is.
 
 - Between points the curve is smooth and never goes beyond them. A `sharp` point has straight sides. Two points at one place make a step.
-- Ready-made: Even, Thin at both ends, Thick to thin, Swelling in the middle. Flip turns the list round. A shape saved under a name goes to `brushes/widths.json` and can be used on any line; using it copies its points, so changing it later does not change old lines.
+- Ready-made: Even, Thin at both ends, Thick to thin, Swelling in the middle. Flip turns the list round. A shape saved under a name goes to `brushes/widths.yaml` and can be used on any line; using it copies its points, so changing it later does not change old lines.
 - On a closed outline the first and last point stand at the same place. The curve runs through them without a break when they are equal; the editor keeps them equal. `from` moves the start.
 
 ## Outlines
@@ -62,7 +62,7 @@ Width, color, dashes, `shown` and roughness go over smoothly. Between two keys w
 
 ## Own brushes
 
-`brushes/Rough ink.brush.json` holds numbers, not pictures: roughness, thin ends, the nib's angle, dashes, how see-through. A line names the file in `style`. Changing the file changes every line that uses it.
+`brushes/Rough ink.brush.yaml` holds numbers, not pictures: roughness, thin ends, the nib's angle, dashes, how see-through. A line names the file in `style`. Changing the file changes every line that uses it.
 
 ## Left out for now
 

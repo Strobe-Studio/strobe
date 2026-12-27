@@ -27,7 +27,7 @@ What comes out goes to `.strobe/tests/` (not for version control): `battle-start
 ```
 Pictures: 6, 1 differs
   battle-start  2.1 % differs, most of it at 410, 220   .strobe/tests/battle-start.diff.png
-  tests/battle.play.json:9
+  tests/battle.play.yaml:9
   Meant to be so? Look at it, then: strobe test --accept battle-start
 ```
 

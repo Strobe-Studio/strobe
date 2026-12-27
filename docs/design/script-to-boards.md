@@ -49,7 +49,7 @@ Passages that nothing links to are listed as "not drawn yet".
 - Only shapes, lines, text and clips. No flat picture, no traced one with hundreds of points.
 - Boards have the layers **Notes, Characters, Things, Background**, front to back. Each figure and thing is a named group, and its parts have names.
 - What is used twice is a clip. A button is a clip with a setting for its words and pins for its parts. A character is a clip with one frame for each pose; a shot shows one of them.
-- Colors and text styles are the project's, from `docs/art-style.md` and `fonts/styles.json`. A changed text style reaches every text by itself; a color is changed everywhere with one command, `strobe recolor`.
+- Colors and text styles are the project's, from `docs/art-style.md` and `fonts/styles.yaml`. A changed text style reaches every text by itself; a color is changed everywhere with one command, `strobe recolor`.
 - Storyboards begin as rough lines and are marked Rough.
 
 `strobe check` measures this for what agents drew. It does not judge what people draw; `--easy` measures everything.

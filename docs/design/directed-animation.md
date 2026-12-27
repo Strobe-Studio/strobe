@@ -40,13 +40,21 @@ See `maps.md`. Plans 910 to 950 build them, before the first game. This file cov
 
 ## Rule cards
 
-A rule is a card: **When** something happens, **If** something is so, **Then** do this. Cards live in `logic/<name>.rules.json`; a clip, a scene or the whole game has its own.
+A rule is a card: **When** something happens, **If** something is so, **Then** do this. Cards live in `logic/<name>.rules.yaml`; a clip, a scene or the whole game has its own.
 
-```json
-{ "strobe": 1, "for": "library/Hero.clip.json", "rules": [
-  { "id": "rule-1", "name": "Coins", "when": { "touches": "Coin" },
-    "if": [{ "value": "alive", "is": true }],
-    "then": [{ "add": 1, "to": "coins" }, { "remove": "other" }, { "sound": "audio/coin.wav" }] } ] }
+```yaml
+strobe: 1
+for: library/Hero.clip.json
+rules:
+  - id: rule-1
+    name: Coins
+    when: {touches: Coin}
+    if:
+      - {value: alive, is: true}
+    then:
+      - {add: 1, to: coins}
+      - {remove: other}
+      - {sound: audio/coin.wav}
 ```
 
 - Strobe writes TypeScript from them, `logic/<name>.rules.ts`, marked as generated. The game runs only that. So cards can do nothing that code cannot, and anyone can read what a card means.

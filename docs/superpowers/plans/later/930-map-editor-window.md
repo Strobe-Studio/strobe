@@ -82,13 +82,15 @@ Properties with nothing selected: **Map** (columns, rows; Resize asks where the 
 | O | Object (940) |
 | H, Z | Pan, Zoom |
 
-Ctrl+V takes the copied area in hand as a **stamp**: it follows the pointer, a press puts it down, again and again, Escape lets go. `,` and `.` turn it, Shift+H flips it. **Save as stamp** in the Edit menu writes `levels/stamps/<name>.stamp.json` (the `Stamp` of `strobe-map`); stamps show after the tiles, under a small heading.
+Ctrl+V takes the copied area in hand as a **stamp**: it follows the pointer, a press puts it down, again and again, Escape lets go. `,` and `.` turn it, Shift+H flips it. **Save as stamp** in the Edit menu writes `levels/stamps/<name>.stamp.yaml` (the `Stamp` of `strobe-map`); stamps show after the tiles, under a small heading.
 
 `1` to `9` pick a layer. Check every key against `src/commands.ts` and `docs/design/window.md`; keys of the scene are off while a map is in front.
 
 File, New map: a name, columns and rows (32 by 32), square or isometric, and a tile set, or a new one. A new tile set gets two plain tiles, grass and water, drawn as small SVGs in `library/tiles/`, so there is something to paint with at once.
 
 A map in a scene: a double press on it opens the map in a tab. Play in the map's tab opens the scene that uses it and plays; if there are several, the last one opened. **Starting at a tile** needs game code: with one, Play sends `{"start":[col,row]}` of the selected cell with it (see the 500s for how Play takes a start; if there is no such thing, leave it out and say so).
+
+**Saving** goes through `map_text` of 910 with the text as it was, so comments of people and agents stay, and only the layers that changed are written anew.
 
 ## Tests
 

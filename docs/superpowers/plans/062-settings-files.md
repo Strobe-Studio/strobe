@@ -26,12 +26,19 @@ Files: new `crates/strobe-core/src/yaml.rs`, `src/settings.rs`, `tests/settings.
 ```rust
 pub struct Wrong { pub line: usize, pub says: String }
 pub fn read(text: &str) -> Result<Value, Wrong>;                       // an empty file is an empty object
-pub fn line(text: &str, path: &[&str]) -> Option<usize>;               // the line a name stands on
+pub fn line(text: &str, path: &[&str]) -> Option<usize>;               // the line a name stands on; "3" is also the fourth entry of a list
 pub fn set(text: &str, path: &[&str], new: Option<&Value>) -> Result<String, Wrong>;  // None takes it out
 pub fn text(value: &Value) -> String;                                  // a whole new file, block form
 ```
 
 **Reading.** Turn the events into a tree in which each value knows its bytes, its line and whether it is in flow form (`{ }`, `[ ]`). The parser counts **characters**, not bytes: make a table first. Unquoted words: `true`, `false`; `null`, `~` and nothing are null; `-?(0|[1-9][0-9]*)(\.[0-9]+)?` is a number; everything else is text (so `no`, `010`, `1e3`, `0x1F`, `12:30` are text). Mistakes: anchors, aliases, tags, a second document, a name used twice.
+
+**Also for files that are work** (maps, songs, text styles; `docs/design/settings.md`, "YAML files that are part of the work"). They come with later plans, but the reader and writer are made for them now:
+
+- `pub fn read_words(text) -> Result<Value, Wrong>`: like `read`, but every unquoted name and value is text as it is written: `off`, `1`, `050`, `null`.
+- `|` and `|-` blocks are read as text with line breaks. `text` and `set` write a text with line breaks that way.
+- `pub fn set_all(text, changes: &[(Vec<String>, Option<Value>)])`: many changes, with the reading again and comparing done once at the end.
+- Limits against strange files: 8 MB, 64 levels deep. An answer, never a panic.
 
 **Changing** touches only the bytes of one value:
 
@@ -41,7 +48,7 @@ pub fn text(value: &Value) -> String;                                  // a whol
 - Keep the file's line ends (`\r\n`) and add a missing one at the end first.
 - **Then read the result and compare it with what was meant.** Not the same: an error, and nothing is written. This check caught every mistake the trial's writer made.
 
-**Writing a word:** in double quotes (JSON's way, which YAML reads) when it is empty; begins or ends with a space; begins with a digit, `+`, `-`, `.` or one of `! & * ? | > @ % ' " # = : ~` or a back quote; has `: `, ` #`, a bracket, a brace, a comma or a control character; ends with `:`; is `<<`; or is one of true, false, null, none, yes, no, on, off, y, n, nan, .inf in any capitals. Else plain. Lists of single values on one line: `[a, "1.10"]`.
+**Writing a word:** in block form a value may hold commas, brackets that do not come first, and a `:` with no space after it without quotes, and a name may be `1-2` or `1,3` (songs are full of these); inside `{ }` and `[ ]` the stricter list holds. In double quotes (JSON's way, which YAML reads) when it is empty; begins or ends with a space; begins with a digit, `+`, `-`, `.` or one of `! & * ? | > @ % ' " # = : ~` or a back quote; has `: `, ` #`, a bracket, a brace, a comma or a control character; ends with `:`; is `<<`; or is one of true, false, null, none, yes, no, on, off, y, n, nan, .inf in any capitals. Else plain. Lists of single values on one line: `[a, "1.10"]`.
 
 ## settings.rs
 
@@ -97,6 +104,7 @@ strobe settings files                   # where each file lies, and whether it i
 ## Tests
 
 - **Changing:** the eight cases above, each against a kept text. `\r\n`, a missing line end, a file of comments only, letters such as é before the place. Then 5,000 random files and changes with a fixed seed: never something else than meant, every line outside the entry the same.
+- **For work files:** `read_words` with `off`, `no`, `1`, `1-2: A4 1/4, r 1/8`; a `|` block of rows such as `t.......`, read, changed and written; 40 changes with `set_all` in a file of 2 MB under a second in a release build; 5,000 broken texts without a panic; a JSON text gives the same value as `serde_json`.
 - **Traps:** each word named above is written and read back as the same text, also in a list. Broken files: the four that `yaml-edit` let pass, the marks of a merge that went wrong, an unclosed quote: an error with the right line.
 - Order: default, mine, project; one wrong value beside a good one; a broken file after a good one, then mended; a broken file is not written.
 - Two threads with 200 changes each to one file, none lost. A link stays a link.

@@ -6,12 +6,21 @@ Every setting lies in a short YAML file that people and agents can edit. The Pre
 
 | Kept as | What |
 |---|---|
-| YAML | settings: yours and the project's. Songs (`music.md`), and **every new kind of file that people or agents write by hand** |
-| JSON | scenes, clips, boards, maps, play scripts, what lies beside a sound: written by the editor or by plans that came before this rule |
+| YAML | settings: yours and the project's. And **everything people or agents write by hand**: maps, songs, play scripts, text styles, what lies beside a sound, brushes, references, rules |
+| JSON | scenes, clips and boards, which are drawn and not written; and what only programs exchange: commands, answers with `--json`, takes |
 | CSV | tables |
 | Markdown | documents |
 
 **Why not YAML for scenes as well:** measured on the example scene it takes 11 % more tokens than the compact JSON we write, not fewer, since a drawing is mostly short names and rows of numbers. The window also writes and reads them all the time.
+
+### YAML files that are part of the work
+
+- **One reader:** `yaml.rs` in `strobe-core` (062). It gives a `serde_json::Value`. The crates that go into games (`strobe-map`, `-sound`, `-player`) know no YAML: their types are made from such a value (`Map::from_value`, `Tuning::from_value`), and give it back.
+- **A mistake has a line.** A crate that knows no YAML names the place as a path (`layers`, `ground`, `rows`); `strobe-core` makes the line of it with `yaml::line`: "levels/hill.map.yaml:14 Ground, row 3 has 9 tiles, but the map is 8 wide."
+- **Saving changes only what changed,** through `yaml::set`, so comments and order stay. A new file is written whole, in block form, with short lists and entries on one line.
+- **Packing (410):** the same path in the pack, but as compact JSON.
+- **For small agents:** no quotes needed in ordinary use, rows and longer text as a `|` block, few levels, and an example in the skill that a test reads.
+- An old JSON text is also YAML, so nothing breaks when somebody writes JSON into such a file.
 
 A published game holds no YAML. `strobe-player`, `-gpu`, `-sound`, `-game`, `-map` and `-table` never read these files: what a game needs of `strobe.yaml` is packed as before (410).
 

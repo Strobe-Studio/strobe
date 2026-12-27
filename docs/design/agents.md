@@ -109,7 +109,7 @@ The board itself can come from a script. That job shows a list first and is desc
 
 ## References and video guides
 
-- `references/` holds the files, and `references/references.json` says for each what to take from it and what it is for: the project, or some files. Links to websites are allowed.
+- `references/` holds the files, and `references/references.yaml` says for each what to take from it and what it is for: the project, or some files. Links to websites are allowed.
 - An agent gets only the references that apply to what it works on.
 - A **guide** is a layer that shows a picture or a video from `references/` under the drawing, in step with the timeline. It has a blue name, can be moved, sized and faded, and starts at any second of the video. It is drawn only on the stage: never in a rendered video, a published game or the preview an agent gets by default.
 

@@ -13,15 +13,18 @@ Files: `crates/strobe-sound/Cargo.toml`, new `src/song.rs`, new `src/waves.rs`, 
 
 ## The file beside it
 
-`music/theme.mid.json`:
+`music/theme.mid.yaml`:
 
-```json
-{"strobe":1,"volume":0.9,"tracks":[
-{"track":1,"plays":"square"},
-{"track":2,"plays":"triangle","volume":0.7},
-{"track":3,"plays":"noise","mute":true}]}
+```yaml
+strobe: 1
+volume: 0.9
+tracks:
+  - {track: 1, plays: square}
+  - {track: 2, plays: triangle, volume: 0.7}
+  - {track: 3, plays: noise, mute: true}
 ```
 
+- `SongTuning` has `from_value` and `to_value`, and `strobe-core` reads the YAML, as for `Tuning` (300).
 - `track` counts from 1, only those that have notes. For a file with one track and several channels (format 0) it counts the channels that have notes, in order.
 - `plays`: `square pulse triangle saw sine noise`, or the name of a real instrument (350), or a `.sf2` of the project (350). Until 350, a real name plays as the wave from the table below and is kept.
 - `volume` 0 to 4 and `mute`. `name` may be given; it wins over the name in the file.

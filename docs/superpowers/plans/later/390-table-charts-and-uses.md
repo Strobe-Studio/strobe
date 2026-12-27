@@ -27,11 +27,18 @@ It works out only what the cells need. At most 200 steps, whole ones when the na
 - An upright thin line stands at the value in use. Drag it, and it is the same as moving the slider.
 - Pointing at it shows all values there: "LEVEL 12: Rubber ball 34, Beach ball 30.4".
 
-**Keep this chart:** a small pin at its top right. Kept ones are in `data/charts.json` and stay in the panel whatever is selected, one below the other:
+**Keep this chart:** a small pin at its top right. Kept ones are in `data/charts.yaml` and stay in the panel whatever is selected, one below the other:
 
-```json
-{"strobe":1,"charts":[
-{"title":"Damage by level","table":"data/items.csv","column":"damage","rows":["Rubber ball","Beach ball"],"over":"LEVEL","from":1,"to":50}]}
+```yaml
+strobe: 1
+charts:
+  - title: Damage by level
+    table: data/items.csv
+    column: damage
+    rows: [Rubber ball, Beach ball]
+    over: LEVEL
+    from: 1
+    to: 50
 ```
 
 - Rows are named by their first cell, so a chart outlives moved rows; `rows` left out is the first 6. A row that is gone is left out, and the chart says "Bowling ball is no longer in items." `from` and `to` left out: the name's own.
@@ -53,7 +60,7 @@ pub fn uses(project: &Project, table: &str) -> Vec<Use>
 | Documents | `[[items.csv]]`, `[[data/items.csv]]`, or `data/items.csv` in the text |
 | Scenes, clips and boards | `{LEVEL}` in texts, for names |
 | Code (`.ts`) | `table("items")` with either kind of quotes, and for the names' table the names as whole words |
-| Charts | `data/charts.json` |
+| Charts | `data/charts.yaml` |
 
 One row for each file: icon, name, and in grey "3 formulas" or "line 12". Press to open it there; a document or code at its line, a table at its cell. Use the look of "Used in" on the sound page (320), and `Shelf` (100) for what scenes and clips hold.
 

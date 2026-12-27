@@ -1,5 +1,5 @@
 # Sound settings, and one mixer for playing and rendering
-<!-- dangle: depends=210 -->
+<!-- dangle: depends=210,062 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -11,10 +11,17 @@ Files: `crates/strobe-sound/src/lib.rs`, new `take.rs`, `voice.rs`, `mix.rs`, `C
 
 ## The settings file
 
-`audio/bounce.wav.json`, beside `audio/bounce.wav`:
+`audio/bounce.wav.yaml`, beside `audio/bounce.wav`:
 
-```json
-{"strobe":1,"start":0.02,"end":0.58,"fadeIn":0,"fadeOut":0.12,"volume":0.8,"pitch":-2,"vary":0.05}
+```yaml
+strobe: 1
+start: 0.02
+end: 0.58
+fadeIn: 0
+fadeOut: 0.12
+volume: 0.8
+pitch: -2
+vary: 0.05
 ```
 
 | Field | Left out | Range |
@@ -25,7 +32,7 @@ Files: `crates/strobe-sound/src/lib.rs`, new `take.rs`, `voice.rs`, `mix.rs`, `C
 | `pitch` in half steps; also changes the length, as a tape does | 0 | -24 to 24 |
 | `vary` | 0 | 0 to 0.5 |
 
-Only what differs is written. A file with nothing left in it but `strobe` is removed. Unknown fields are an error. All of this is `pub struct Tuning` in `voice.rs`, with `parse`, `to_text` and `is_plain`.
+Only what differs is written. A file with nothing left in it but `strobe` is removed. Unknown fields are an error. All of this is `pub struct Tuning` in `voice.rs`, with `from_value`, `to_value` (`serde_json::Value`) and `is_plain`. `strobe-sound` knows no YAML: `strobe-core` reads and writes the file with `yaml.rs` (062; `docs/design/settings.md`, "YAML files that are part of the work").
 
 **vary:** each time it plays, the speed is multiplied by a number from `1 - vary` to `1 + vary` and the volume by another from `1 - vary` to 1. The numbers come from a small generator of our own (xorshift), seeded by the file's path, the place in the scene's `audio` and the frame it starts on. So two renders are equal. The sound page and game code give a new seed each time.
 

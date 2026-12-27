@@ -63,7 +63,7 @@ Often one layer is called "labels" or "actions" and has nothing to draw. Then it
 
 ## Text: text.rs
 
-`DOMStaticText`, `DOMDynamicText`, `DOMInputText` to text shapes (200): `matrix`, `width`, `height`, runs with `face`, `size`, `fillColor`, `alignment`, `lineSpacing`. Several looks in one text: the first counts, with a note. `left` moves the box. `face` such as `Impact*` or `Arial-BoldMT`: a style in `fonts/styles.json` for each face, size and alignment, named after them, in `Inter` until the maker puts the font there. `fit: "shrink"` keeps the words in their box.
+`DOMStaticText`, `DOMDynamicText`, `DOMInputText` to text shapes (200): `matrix`, `width`, `height`, runs with `face`, `size`, `fillColor`, `alignment`, `lineSpacing`. Several looks in one text: the first counts, with a note. `left` moves the box. `face` such as `Impact*` or `Arial-BoldMT`: a style in `fonts/styles.yaml` for each face, size and alignment, named after them, in `Inter` until the maker puts the font there. `fit: "shrink"` keeps the words in their box.
 
 Dynamic text with a `name` keeps it and gets a setting of the same name in its clip or scene, shown as `{name}`, with the old words as its value. Code then writes `this.score = 12`. A name that is taken by `Clip` (500) gets `Text` behind it, with a note. Input text: the same, with the note "Typing is not possible here."
 

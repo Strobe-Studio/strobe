@@ -1,5 +1,5 @@
 # Hundreds of games by the computer, and agents who know the tests
-<!-- dangle: depends=566 -->
+<!-- dangle: depends=563 -->
 
 Read first: `AGENTS.md`, `docs/design/testing.md`, `docs/design/game-code.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-code/src/tests.rs` (566), `crates/strobe-core/src/project.rs` (`GUIDES`, `STARTERS`), `crates/strobe-core/tests/examples.rs` and the whole template.
 
@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/testing.md`, `docs/design/game-code.md`, `
 
 A test can play a game's rules hundreds of times and names the seed that failed. And every agent that changes a game finds the tests without being told: by a rule in `AGENTS.md`, by the skill `game-testing`, in new projects and in older ones.
 
-Files: `crates/strobe-game/js/test.js`, `crates/strobe-code/src/tests.rs`, `tests/testing.rs`; `crates/strobe-cli/src/main.rs`; `crates/strobe-core/src/project.rs`, `tests/examples.rs`; in the template `AGENTS.md`, new `.agents/skills/game-testing/SKILL.md`, `game-code` and `check-your-work`, new `tests/opens.play.json`; the copies in `examples/first-bounce`.
+Files: `crates/strobe-game/js/test.js`, `crates/strobe-code/src/tests.rs`, `tests/testing.rs`; `crates/strobe-cli/src/main.rs`; `crates/strobe-core/src/project.rs`, `tests/examples.rs`; in the template `AGENTS.md`, new `.agents/skills/game-testing/SKILL.md`, `game-code` and `check-your-work`, new `tests/opens.play.yaml`; the copies in `examples/first-bounce`.
 
 ## many
 
@@ -33,7 +33,7 @@ In the template, near the top, right after "Before you make anything …":
 
 > **There is a test suite.** After changing code, a level or a table, run `strobe test`. The change is done when it passes. A new rule or a mended mistake gets a test of its own. How: `.agents/skills/game-testing/SKILL.md`.
 
-And: a row in the skills table; `tests/` in the folder table ("Tests: `name.test.ts` for rules, `name.play.json` for play scripts"); `strobe test` under "Check your work". `CLAUDE.md` points to this file already.
+And: a row in the skills table; `tests/` in the folder table ("Tests: `name.test.ts` for rules, `name.play.yaml` for play scripts"); `strobe test` under "Check your work". `CLAUDE.md` points to this file already.
 
 ## The skill game-testing
 
@@ -56,7 +56,7 @@ What it says:
 
 ## New projects
 
-`strobe new` and New project in the window write `tests/opens.play.json`: opens `scene-1`, waits 30 steps, expects `scene == scene-1`. It passes from the first moment, and shows the form. Rule tests have no example file, since a new project has no `logic/` yet; the skill has one.
+`strobe new` and New project in the window write `tests/opens.play.yaml`: opens `scene-1`, waits 30 steps, expects `scene == scene-1`. It passes from the first moment, and shows the form. Rule tests have no example file, since a new project has no `logic/` yet; the skill has one.
 
 ## Projects made before this
 

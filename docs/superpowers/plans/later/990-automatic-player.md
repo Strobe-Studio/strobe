@@ -13,7 +13,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/game-cod
 ## Three ways, from cheap to costly
 
 1. **Walk it** (maps only, no game code): `strobe_map::reach` from the object `start` to the one named `finish`. Under a tenth of a second. If there is no way even so, say it and stop.
-2. **Play it again:** if `tests/play/<level>.play.json` exists, play it. When it still finishes, that is the answer.
+2. **Play it again:** if `tests/play/<level>.play.yaml` exists, play it. When it still finishes, that is the answer.
 3. **Explore:** try keys, below.
 
 ## Exploring
@@ -34,12 +34,12 @@ A crash or an endless loop on the way is a find too: write down the keys and the
 ```
 $ strobe try levels/hill
 Finished in 41.2 seconds of play, after 18 seconds of trying.
-Keys kept in tests/play/hill.play.json
+Keys kept in tests/play/hill.play.yaml
 
 $ strobe try levels/cave
 Did not get to the finish within 60 seconds. That does not prove that there is no way.
 Got as far as (22, 14), 9 tiles from the finish. 312 of 540 tiles that can be walked were visited.
-Two tries ended in an error: library/Bat.ts:31 (tests/play/cave-error-1.play.json)
+Two tries ended in an error: library/Bat.ts:31 (tests/play/cave-error-1.play.yaml)
 Picture: /tmp/…/cave.png
 ```
 

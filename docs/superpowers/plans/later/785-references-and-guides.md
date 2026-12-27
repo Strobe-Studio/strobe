@@ -16,19 +16,26 @@ New `crates/strobe-core/src/references.rs`, `video.rs`; `crates/strobe-player/sr
 
 ## The list
 
-`references/references.json`:
+`references/references.yaml`:
 
-```json
-{ "strobe": 1, "references": [
-  { "id": "real-ball", "src": "references/real-ball.mp4", "take": "timing", "note": "The squash at 0:02", "from": 1.5, "to": 3.0, "for": ["scenes/bounce.scene.json", "library/Ball.clip.json"] },
-  { "id": "mood", "src": "https://example.com/film", "take": "mood" } ] }
+```yaml
+strobe: 1
+references:
+  - id: real-ball
+    src: references/real-ball.mp4
+    take: timing
+    note: The squash at 0:02
+    from: 1.5
+    to: 3.0
+    for: [scenes/bounce.scene.json, library/Ball.clip.json]
+  - {id: mood, src: 'https://example.com/film', take: mood}
 ```
 
 - `take` is free text; the window suggests `colors, shapes, movement, timing, mood, sound, story`. `for` is a list of paths or paths with `#id`; left out: the whole project.
 - `pub fn that_apply(p, path) -> Vec<Reference>`: those for the project, for the file, for clips it uses, and for its shot. The tool `references {path}` gives them with ready pictures: a picture as it is, a video as a sheet of 8 frames over `from` to `to` with their times. The brief of 780 and an agent's first message about a file use the same.
 - Files in `references/` that are not on the list are found too and count for the project, without a note. `strobe check` reports entries without a file.
 
-**The page:** `references.json` opens as a wall of plates: picture, note below, what to take and for what as small buttons. Drop files or a link anywhere on it. In the Properties of a scene or clip: a section **References** with the ones that apply, and **Add**.
+**The page:** `references.yaml` opens as a wall of plates: picture, note below, what to take and for what as small buttons. Drop files or a link anywhere on it. In the Properties of a scene or clip: a section **References** with the ones that apply, and **Add**.
 
 ## Guides in a scene
 

@@ -59,7 +59,7 @@ Properties of an instance with labels, held on one frame, has the menu of labels
 
 ## One color everywhere
 
-Text styles are shared already (`fonts/styles.json`). Colors are plain codes in each file, so a change of the art style needs a command: `strobe recolor '#ef4444' '#dc2626'` changes that fill, outline, stop and tint in all boards, scenes, clips and brushes, and in `docs/art-style.md`; `--in boards` only there. Without `--write` it only counts: "31 places in 6 files." It writes with the stamps, keeps a color's transparency, and leaves drawings marked Final alone and names them. `made` is renewed for shapes that were still the agent's. Tool `recolor` in `TOOLS`. In the window: Edit menu, **Change a color everywhere…**, with two swatches and the count.
+Text styles are shared already (`fonts/styles.yaml`). Colors are plain codes in each file, so a change of the art style needs a command: `strobe recolor '#ef4444' '#dc2626'` changes that fill, outline, stop and tint in all boards, scenes, clips and brushes, and in `docs/art-style.md`; `--in boards` only there. Without `--write` it only counts: "31 places in 6 files." It writes with the stamps, keeps a color's transparency, and leaves drawings marked Final alone and names them. `made` is renewed for shapes that were still the agent's. Tool `recolor` in `TOOLS`. In the window: Edit menu, **Change a color everywhere…**, with two swatches and the count.
 
 ## What stays
 

@@ -15,7 +15,7 @@ Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`
 ## A map in a scene
 
 ```json
-{"id":"shape-1","kind":"map","name":"map","src":"levels/hill.map.json","x":0,"y":0,"w":1280,"h":720,"look":[4,2],"zoom":1.5}
+{"id":"shape-1","kind":"map","name":"map","src":"levels/hill.map.yaml","x":0,"y":0,"w":1280,"h":720,"look":[4,2],"zoom":1.5}
 ```
 
 - The box is a window onto the map, and cuts off what is outside it. It has no colors of its own; `opacity`, `blend`, `tint` and `tone` work on all of it. `inside`, `fill`, `stroke` are errors.

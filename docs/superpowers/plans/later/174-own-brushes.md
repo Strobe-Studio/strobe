@@ -11,24 +11,35 @@ Files: `crates/strobe-player/src/format.rs`, `line.rs`, `art.rs` (`Library`); `c
 
 ## The file
 
-`brushes/Rough ink.brush.json`:
+`brushes/Rough ink.brush.yaml`:
 
-```json
-{"strobe":1,"name":"Rough ink","like":"ink","size":14,
- "rough":0.05,"wave":4,"uneven":0.2,"passes":1,"see":1,"nib":[0.4,30],
- "cap":"round","join":"round","dash":[],"widths":[[0,0],[20,100],[100,10]]}
+```yaml
+strobe: 1
+name: Rough ink
+like: ink
+size: 14
+rough: 0.05
+wave: 4
+uneven: 0.2
+passes: 1
+see: 1
+nib: [0.4, 30]
+cap: round
+join: round
+dash: []
+widths: [[0, 0], [20, 100], [100, 10]]
 ```
 
 - The numbers of `Look` (156). `like` names one of the six styles, and gives what is left out. `size` is only what the brush tool takes when the brush is chosen; a line has its own `width`.
 - Limits: `rough` and `uneven` 0 to 1, `wave` 0.2 to 50, `passes` 1 to 4, `see` 0.05 to 1, `nib` 0 to 1 and -90 to 90. Unknown fields are an error.
 - No pictures. A brush made from pictures comes with the pixel tools and will be another `like`.
-- A line names it: `"line":{"style":"brushes/Rough ink.brush.json"}`. What the line sets itself (its graph, dashes, ends) goes before the brush's.
+- A line names it: `"line":{"style":"brushes/Rough ink.brush.yaml"}`. What the line sets itself (its graph, dashes, ends) goes before the brush's.
 
-**Reading:** the player's `Library` gets `brushes`, filled in the same way as clips, so scenes, clips in clips, boards, renders, played games and code get them without more work. A file that is missing or wrong: the line is drawn solid, and `strobe check` says "The brush brushes/Rough ink.brush.json is not there. shape-3 is drawn as a plain line." Meshes kept by the painter must have the brush's stamp in their key.
+**Reading:** the player's `Library` gets `brushes`, filled in the same way as clips, so scenes, clips in clips, boards, renders, played games and code get them without more work. A file that is missing or wrong: the line is drawn solid, and `strobe check` says "The brush brushes/Rough ink.brush.yaml is not there. shape-3 is drawn as a plain line." Meshes kept by the painter must have the brush's stamp in their key.
 
 **Renaming and deleting** go the way of clips in the Library (100): a rename changes all lines that name it; before deleting, "12 lines use this brush. They become plain lines." with **Keep the look**, which writes the numbers into each line as far as `line` has them.
 
-**Publishing:** plan 410 collects what scenes name; brushes are in its list. `brushes/widths.json` (167) is only for the editor and never goes into a game.
+**Publishing:** plan 410 collects what scenes name; brushes are in its list. `brushes/widths.yaml` (167) is only for the editor and never goes into a game.
 
 ## In the window
 

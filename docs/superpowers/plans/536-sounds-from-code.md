@@ -20,7 +20,7 @@ sounds.volume = 0.5; sounds.musicVolume = 0.7; sounds.stop();
 ```
 
 - A name is a file in `audio/` or `music/` without its ending, with folders if any: `"steps/gravel-1"`. Unknown: an error with the nearest name.
-- **What was set beside the file** (`bounce.wav.json`, 300) holds here too. `vary` takes its chance from a **second** seeded source, so that sound does not change the game's own random numbers.
+- **What was set beside the file** (`bounce.wav.yaml`, 300) holds here too. `vary` takes its chance from a **second** seeded source, so that sound does not change the game's own random numbers.
 - A clip's sound ends when the clip goes, if it loops; a short one plays to its end. `pan` left out: the middle. `pan: "place"`: worked out from where the clip is on the stage, once at the start.
 - At most 32 at once, and at most 4 of the same file begun within 50 ms: the oldest of them ends.
 - Sounds asked for in a step begin at its end, in order. `volume` of a sound can be moved with `to` (522).

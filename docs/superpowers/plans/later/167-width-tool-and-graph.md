@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 Drag anywhere on a line to make it thicker or thinner there, or draw its width as a graph in Properties. Both change the same points. It carries out "Changing width" in `docs/design/lines.md`.
 
-Files: `crates/strobe-core/src/editor.rs`, new `widths.rs`, new `tests/widths.rs`, `project.rs` (`brushes/widths.json`); `ext/strobe-native/src/lib.rs`, `src/studio.ts`; new `src/graph.tsx`, `src/line.tsx`, `src/tools.tsx`, `docs/design/window.md`, new `Width.test.tsx`.
+Files: `crates/strobe-core/src/editor.rs`, new `widths.rs`, new `tests/widths.rs`, `project.rs` (`brushes/widths.yaml`); `ext/strobe-native/src/lib.rs`, `src/studio.ts`; new `src/graph.tsx`, `src/line.tsx`, `src/tools.tsx`, `docs/design/window.md`, new `Width.test.tsx`.
 
 ## The points
 
@@ -30,10 +30,12 @@ The list `widths` (156), and nothing beside it. All commands work on the picked 
 
 **Ready-made:** `even` (no list), `thin-ends` `[[0,0],[50,100],[100,0]]`, `thick-to-thin` `[[0,100],[100,0]]`, `swelling` `[[0,40],[50,100],[100,40]]`.
 
-**Saved:** `brushes/widths.json`, one for the project, written with the stamp rules of `fonts/styles.json`:
+**Saved:** `brushes/widths.yaml`, one for the project, written with the stamp rules of `fonts/styles.yaml`:
 
-```json
-{"strobe":1,"widths":[{"name":"Whip","points":[[0,100],[30,60],[100,0]]}]}
+```yaml
+strobe: 1
+widths:
+  - {name: Whip, points: [[0, 100], [30, 60], [100, 0]]}
 ```
 
 Using one copies its points. A name that is taken: "There is already a width shape called Whip. Replace it?" `brushes/` joins the folders that `misplaced` and `project-layout` know.

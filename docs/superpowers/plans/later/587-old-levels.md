@@ -5,7 +5,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 ## Goal
 
-Levels kept in the old game's code or data become `levels/<name>.map.json` with a tile set, by a short recipe that an agent writes and corrects until the picture is right. Then the map editor opens them.
+Levels kept in the old game's code or data become `levels/<name>.map.yaml` with a tile set, by a short recipe that an agent writes and corrects until the picture is right. Then the map editor opens them.
 
 Files: new `crates/strobe-cli/src/old_map.rs`; `src/main.rs`, `tools.rs` (tool `import_map`); new `crates/strobe-cli/tests/old_map.rs`; a part "Bringing in old levels" in the template's `maps` skill.
 
@@ -50,19 +50,31 @@ These readers are for data, not for ActionScript: nested brackets, numbers, word
 
 ## The recipe
 
-`references/flash/levels/campaign.recipe.json`, one for all levels of the same form:
+`references/flash/levels/campaign.recipe.yaml`, one for all levels of the same form:
 
-```json
-{ "from": "classes/game/Maps.as", "each": "map", "to": "levels/{name}.map.json", "name": "name",
-  "view": { "kind": "iso", "size": [64, 32], "up": 16 },
-  "tiles": "levels/old.tiles.csv",
-  "ground": { "take": "ground/rows", "row": "auto", "cell": ",", "order": "rows",
-              "frames": "library/tiles/Tile.clip.json", "first": 1,
-              "tile": { "1": { "name": "grass", "walk": true }, "2": { "name": "wall", "walk": false, "high": 2 } } },
-  "objects": [ { "take": "things/thing", "col": "cx", "row": "cy",
-                 "clip": { "from": "look", "is": { "art::Guard": "library/units/Guard.clip.json" } },
-                 "set": { "health": "stats@health" }, "data": { "team": "team" } } ],
-  "data": { "goal": "goal" } }
+```yaml
+from: classes/game/Maps.as
+each: map
+to: levels/{name}.map.yaml
+name: name
+view: {kind: iso, size: [64, 32], up: 16}
+tiles: levels/old.tiles.csv
+ground:
+  take: ground/rows
+  row: auto
+  cell: ','
+  order: rows
+  frames: library/tiles/Tile.clip.json
+  first: 1
+  tile: {'1': {name: grass, walk: true}, '2': {name: wall, walk: false, high: 2}}
+objects:
+  - take: things/thing
+    col: cx
+    row: cy
+    clip: {from: look, is: {'art::Guard': library/units/Guard.clip.json}}
+    set: {health: stats@health}
+    data: {team: team}
+data: {goal: goal}
 ```
 
 - Paths go through elements with `/`, attributes with `@`; for arrays `[0]`.

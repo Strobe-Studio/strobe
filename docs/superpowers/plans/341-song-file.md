@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/music.md` (the whole format; this plan car
 
 A `.song.yaml` in `music/` plays wherever a `.mid` does, and a mistake in it is told with its line, in words a small model can act on.
 
-Files: new `crates/strobe-core/src/songs.rs`, new `tests/songs.rs`, new `tests/data/songs/`; `src/yaml.rs`, `project.rs`, `check.rs`, `lib.rs`; `crates/strobe-sound/src/song.rs`, `waves.rs`; the template's new skill `songs` and its row in `AGENTS.md` (with the copies in `examples/first-bounce`).
+Files: new `crates/strobe-core/src/songs.rs`, new `tests/songs.rs`, new `tests/data/songs/`; `src/project.rs`, `check.rs`, `lib.rs`; `crates/strobe-sound/src/song.rs`, `waves.rs`; the template's new skill `songs` and its row in `AGENTS.md` (with the copies in `examples/first-bounce`).
 
 ## Where it lives
 
@@ -38,10 +38,7 @@ pub sections: Vec<Section>, pub again: Option<u32>                              
 
 ## Reading YAML here
 
-`yaml.rs` (062) does it, with two additions, each with tests there:
-
-- `read` gives names and values that `songs.rs` asks for **as they are written**: `off`, `no`, `1`, `050` are words. Add `read_words` if `read` makes numbers of them.
-- **Writing:** in a block, a value with commas, brackets or a `:` that no space follows needs no quotes, so `2: D5 1/2, r 1/4, C5` and `1: :Am 1/1` are written plain; the same for names such as `1-2` and `1,3`. Inside `{ }` they do need them. The check "read it again and compare" stays. Quotes that a small model puts around a bar are read as well.
+`yaml.rs` (062) does it: `read_words`, so that `off`, `no` and `1` are names as they are written, and its writer, which leaves `2: D5 1/2, r 1/4, C5` and `1: :Am 1/1` without quotes in block form. Quotes that a small model puts around a bar are read as well. What is missing there for songs, add there, with its test.
 
 ## What a mistake says
 

@@ -50,7 +50,7 @@ impl MapEditor {
 - Locked and hidden layers refuse, in the words of scenes.
 - A cell change outside the map is ignored, not an error: pointers go outside all the time.
 
-**Stamp:** `{ "size": [3, 2], "layers": { "ground": ["ggg", "g g"] }, "legend": { "g": "grass" }, "heights": ["111","111"], "objects": [] }`. `pub fn copy(&self, area: Cells, layers: &[&str]) -> Stamp` makes one. Empty cells in a stamp leave what is there; `"empty": true` clears instead. Heights come along only if the stamp has them. `turn()` and `flip()` turn it by quarters; tiles with a `slope` take the tile whose name ends in the turned direction (`ramp-north` to `ramp-east`) when there is one.
+**Stamp:** `{ "size": [3, 2], "layers": { "ground": ["ggg", "g.g"] }, "legend": { "g": "grass" }, "heights": ["111","111"], "objects": [] }`. `pub fn copy(&self, area: Cells, layers: &[&str]) -> Stamp` makes one. Empty cells in a stamp leave what is there; `"empty": true` clears instead. Heights come along only if the stamp has them. `turn()` and `flip()` turn it by quarters; tiles with a `slope` take the tile whose name ends in the turned direction (`ramp-north` to `ramp-east`) when there is one.
 
 **Undo:** a step keeps only the changed cells: layer, box and the cells before and after, run-length packed; other changes keep the small part they touch. 500 steps, 16 MB at most.
 
@@ -74,7 +74,7 @@ The editor refuses what a limit forbids; `problems` says what is still missing (
 3. Fill on 1024 by 1024 takes under 100 ms in a release build and does not use recursion.
 4. A line between any two cells of a 12 by 12 map is joined by sides.
 5. `copy`, `turn` four times, `stamp`: nothing changed.
-6. 5,000 random changes on a small map: every one gives a map that `Map::parse` takes, and undoing all gives the first map.
+6. 5,000 random changes on a small map: every one gives a map that `from_value` takes, and undoing all gives the first map.
 7. Without the feature, `cargo tree -p strobe-map` shows only `serde`, `serde_json` and `strobe-table`, and theirs.
 
 ## Left out

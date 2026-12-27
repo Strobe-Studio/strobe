@@ -11,7 +11,7 @@ Files: `crates/strobe-game/src/maps.rs`, `src/host.rs`, `js/strobe.js`, `tests/m
 
 ## Other maps
 
-- `map("cave")` reads `levels/cave.map.json` without showing it. Each call gives a new one that shares nothing. Its `objects` are plain data: `{ id, clip, at, set, data }`. `mark` on it is an error: "Show the map first."
+- `map("cave")` reads `levels/cave.map.yaml` without showing it. Each call gives a new one that shares nothing. Its `objects` are plain data: `{ id, clip, at, set, data }`. `mark` on it is an error: "Show the map first."
 - `this.scene.ground.show("cave")` shows another map in its place; also `show(m)` for one from `map(…)`. Its objects are made anew, and marks are gone.
 
 ## Changing and looking

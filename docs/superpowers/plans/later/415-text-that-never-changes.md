@@ -36,7 +36,7 @@ Moving, turning, fading, colours, and ties of `fill`, `stroke`, `opacity` and `s
 
 ## All or nothing
 
-- **All texts fixed:** `fonts/laid.json` and `fonts/styles.json` are packed, **no font file**, and `needs` has no `"text"`. The laid file goes among the `ready` parts when the start scene has text.
+- **All texts fixed:** `fonts/laid.json` and `fonts/styles.yaml` are packed, **no font file**, and `needs` has no `"text"`. The laid file goes among the `ready` parts when the start scene has text.
 - **One that is not:** all of it stays as 410 does it, with the smaller fonts, no `laid.json`, and `needs` gets `"text"`. No mixture: the larger player is there anyway, and one way is easier to trust.
 - **Very much text:** when `laid.json` packed is larger than 600,000 bytes and the smaller fonts together, take the second way. It is the smaller download.
 - No text at all: neither file, and no `"text"`.

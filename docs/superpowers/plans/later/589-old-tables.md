@@ -30,12 +30,16 @@ Files: new `crates/strobe-cli/src/old_table.rs`; `src/old_map.rs` (its readers m
 
 ## The recipe
 
-`references/flash/tables/guns.recipe.json`:
+`references/flash/tables/guns.recipe.yaml`:
 
-```json
-{ "from": "scenes/main.as", "take": "guns", "to": "data/guns.csv", "number": "old",
-  "columns": ["power", "range", "steady", null, "shots", "weight", "name", "special"],
-  "yesno": ["special"], "name": "name" }
+```yaml
+from: scenes/main.as
+take: guns
+to: data/guns.csv
+number: old
+columns: [power, range, steady, null, shots, weight, name, special]
+yesno: [special]
+name: name
 ```
 
 - `--guess` writes a first one with `c0`, `c1` … and the guesses above, marked with `?`. A name with `?` stops the import: "Column 3 is called damage? in the recipe. Take away the ? when it is right." So nothing is passed on as known that is not.

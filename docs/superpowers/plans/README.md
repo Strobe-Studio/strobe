@@ -6,7 +6,7 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 
 ## The chain
 
-**Settings and commands,** after 061 and before the chain. Nothing in the chain depends on them: if one fails, the game goes on.
+**Settings and commands,** after 061 and before the chain. Only 062 is needed by the chain: it has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If another one fails, the game goes on.
 
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
@@ -41,7 +41,8 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 565 | `strobe play`: a game played by script | Agents play and check by themselves; the skill `game-code` | 550, 535 |
 | 545 | Repeatable chance, tables of numbers | Change a number in `data/guns.csv` and the game follows | 565 |
 | 566 | `strobe test`: one command, and tests for rules | Write `logic/rules.test.ts`, run `strobe test`, see file, line, expected and came | 545, 565 |
-| 564 | Hundreds of games, and agents who know the tests | 300 games by the computer with the seed that failed; the skill `game-testing`; the rule in `AGENTS.md` | 566 |
+| 563 | Play scripts in YAML | `tests/level-1.play.yaml`; old ones still play | 566, 062 |
+| 564 | Hundreds of games, and agents who know the tests | 300 games by the computer with the seed that failed; the skill `game-testing`; the rule in `AGENTS.md` | 563 |
 | 910 | The map file | `strobe check` reads a map | 545; order |
 | 912 | What can be reached | Tests only | 910 |
 | 920 | Drawing maps | See an isometric map with things in front and behind | 910 |

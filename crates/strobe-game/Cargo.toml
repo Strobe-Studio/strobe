@@ -1,0 +1,11 @@
+[package]
+name = "strobe-game"
+description = "A running Strobe game: clips that play, stop and move on their own, step by step. Ships inside finished games."
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+strobe-player = { path = "../strobe-player" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

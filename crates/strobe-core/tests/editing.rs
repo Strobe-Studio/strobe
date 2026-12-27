@@ -523,6 +523,29 @@ fn check_looks_at_what_instances_set() {
 }
 
 #[test]
+fn check_tells_about_names_that_code_cannot_use() {
+    let d = Dir::new();
+    let p = d.project();
+    let mut b = Scene::parse(&clip(&[])).unwrap();
+    b.settings = serde_json::from_str(r#"[{"name":"depth","type":"number","value":1},{"name":"label","type":"text","value":""}]"#).unwrap();
+    p.write("library/Button.clip.json", &b.to_text(), None).unwrap();
+    let called = |id: &str, name: &str| Shape { id: id.into(), name: Some(name.into()), ..instance("Button", 0.0) };
+    let mut s = Scene::new("Menu");
+    // One in a group and one on another layer, two that code cannot reach anyhow, and one that never meets its double.
+    s.layers.push(strobe_player::Layer::new("layer-2", "Layer 2"));
+    s.layers[0].keys[0].shapes = vec![Shape { inside: vec![called("a", "ball")], ..Shape::new("g", Kind::Group, 0.0, 0.0, 9.0, 9.0) }, called("b", "the sun"), called("c", "the sun"), called("d", "play"), called("e", "eye")];
+    s.layers[1].keys[0].shapes = vec![called("a", "ball")];
+    s.layers[0].keys.push(strobe_player::Key { at: 10, tween: None, shapes: vec![] });
+    s.layers[1].keys.push(strobe_player::Key { at: 10, tween: None, shapes: vec![called("e", "eye")] });
+    p.write("scenes/menu.scene.json", &s.to_text(), None).unwrap();
+    assert_eq!(says(&p), [
+        "library/Button.clip.json: The setting depth in Button has the name of something every clip has. Choose another name.",
+        "scenes/menu.scene.json: The instance play in menu has the name of something every clip has. Choose another name.",
+        "scenes/menu.scene.json: Two instances are called ball on frame 1. Code reaches only the one in front. Give one another name.",
+    ]);
+}
+
+#[test]
 fn a_loop_through_a_setting_is_found() {
     let d = Dir::new();
     let p = d.project();

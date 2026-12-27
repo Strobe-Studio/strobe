@@ -57,6 +57,7 @@ Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.s
 
 - `crates/strobe-player`: the file format, tweening and drawing. This is what will ship inside finished games.
 - `crates/strobe-gpu`, `crates/strobe-sound`: show that drawing with the graphics card, and play the sound. The sound file readers are built in.
+- `crates/strobe-game`: a running game, whose clips play, stop and move on their own.
 - `crates/strobe-cli`: the command line.
 - `crates/strobe-core`: projects on disk and every editing command.
 - `ext/strobe-native`: connects them to the window.
@@ -64,4 +65,4 @@ Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.s
 
 ## Licence
 
-The editor is [AGPL-3.0](LICENSE). The player (`crates/strobe-player`, `crates/strobe-gpu` and `crates/strobe-sound`) is [Apache-2.0](crates/strobe-player/LICENSE), so games made with Strobe can use any licence. What you make is yours.
+The editor is [AGPL-3.0](LICENSE). The player (`crates/strobe-player`, `crates/strobe-gpu`, `crates/strobe-sound` and `crates/strobe-game`) is [Apache-2.0](crates/strobe-player/LICENSE), so games made with Strobe can use any licence. What you make is yours.

@@ -11,7 +11,7 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 - Whatever the window can do, the `strobe` command and MCP can do too. A new feature adds its settings and commands to the one list of each: `docs/design/settings.md`. (Plans 062 to 069 build these lists.)
 - Words on screen are short and plain. Errors say what happened and what to do.
 - No cost, rights or safety features; those are the user's business.
-- The editor is AGPL-3.0. `strobe-player`, `strobe-gpu` and `strobe-sound` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.
+- The editor is AGPL-3.0. `strobe-player`, `strobe-gpu`, `strobe-sound` and `strobe-game` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.
 - Write your own code. Do not copy from other editors.
 - Do not commit, push or change branches unless you were asked to.
 
@@ -22,6 +22,7 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 | `crates/strobe-player` | The scene format, tweens and drawing. Everything a finished game needs. |
 | `crates/strobe-gpu` | Draws a scene with the graphics card. |
 | `crates/strobe-sound` | Plays sound. No system packages needed. |
+| `crates/strobe-game` | A running game: clips that play, stop and move on their own. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
 | `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
 | `crates/strobe-cli` | The `strobe` command. |

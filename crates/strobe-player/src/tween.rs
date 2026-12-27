@@ -22,13 +22,14 @@ pub fn shapes_at(layer: &Layer, frame: u32) -> Vec<Shape> {
 
 /// The shapes part of the way from one list to the other, at every depth.
 fn pair(a: &[Shape], b: &[Shape], t: f32) -> Vec<Shape> {
-    let same = |s: &Shape, list: &[Shape]| list.iter().position(|o| o.id == s.id);
+    // Most often it is in the same place in both, so that is looked at first.
+    let same = |s: &Shape, at: usize, list: &[Shape]| if list.get(at).is_some_and(|o| o.id == s.id) { Some(at) } else { list.iter().position(|o| o.id == s.id) };
     // The same id is the same thing. What is left pairs up in order, so a new
     // drawing on the end frame grows out of the one on the start frame. A group or a clip does not: it fades.
     let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip);
-    let mut free = (0..b.len()).filter(|i| !fades(&b[*i]) && same(&b[*i], a).is_none());
+    let mut free = (0..b.len()).filter(|i| !fades(&b[*i]) && same(&b[*i], *i, a).is_none());
     let mut met = vec![false; b.len()];
-    let mut out: Vec<Shape> = a.iter().map(|s| match same(s, b).or_else(|| if fades(s) { None } else { free.next() }) {
+    let mut out: Vec<Shape> = a.iter().enumerate().map(|(i, s)| match same(s, i, b).or_else(|| if fades(s) { None } else { free.next() }) {
         Some(i) => { met[i] = true; between(s, &b[i], t) }
         None => { let mut s = s.clone(); s.opacity *= 1.0 - t; s }
     }).collect();

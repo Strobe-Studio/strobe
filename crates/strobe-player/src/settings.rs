@@ -11,6 +11,19 @@ pub type Values = BTreeMap<String, Value>;
 /// Names every clip has already. Code uses a setting's name as a property.
 const TAKEN: &[&str] = &["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "frame", "name", "scene", "parent", "play", "stop", "goto", "on", "sound", "start", "update", "set"];
 
+/// What code has as well. Files from before may use these names for a setting, so reading lets them pass and
+/// `strobe check` tells.
+const LATER: &[&str] = &["depth", "part", "playing", "data", "off", "add", "remove", "touches", "contains", "all", "move", "walk", "toScene", "fromScene", "to", "from", "wait", "ended", "next", "halt", "tell", "restart", "constructor",
+    "onPress", "onRelease", "onOver", "onOut", "onEnd", "onRemove", "onArrive"];
+
+/// Whether every clip has something with this name already, for code.
+pub fn reserved(name: &str) -> bool { TAKEN.contains(&name) || LATER.contains(&name) }
+
+/// Whether code can use this as a name: a letter or _, then letters, digits and _.
+pub fn reachable(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Type { Text, Number, YesNo, Color, Choice,

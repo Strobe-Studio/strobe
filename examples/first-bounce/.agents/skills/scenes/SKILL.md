@@ -182,7 +182,7 @@ An instance keeps in `set` only what differs from the clip's own values. The sec
 | `choice` | One of `options`. |
 | `picture`, `clip`, `sound` | A file: `.png`, `.clip.json` or a sound. `null` for nothing. Sounds are not played yet. |
 
-A name starts with a letter and holds only letters, digits and `_`. Names that every clip has already are an error, such as `x`, `w`, `name`, `play` and `visible`.
+A name starts with a letter and holds only letters, digits and `_`. Names that every clip has already are an error, such as `x`, `w`, `name`, `play` and `visible`. `strobe check` tells about the others, such as `depth`, `add` and `onPress`, and about instances with such a `name`.
 
 `tie` makes a part of a shape follow a setting **of the file the shape is in**. It holds in every frame and wins over a tween, but each key lists it again, like all of a shape. Keep the fixed value beside it.
 

@@ -1544,6 +1544,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "strobe-game"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "strobe-player",
+]
+
+[[package]]
 name = "strobe-gpu"
 version = "0.1.0"
 dependencies = [

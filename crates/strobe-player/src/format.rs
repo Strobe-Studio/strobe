@@ -224,7 +224,9 @@ pub fn every(shapes: &[Shape]) -> impl Iterator<Item = &Shape> {
     std::iter::from_fn(move || { let s = left.pop()?; left.extend(s.inside.iter().rev()); Some(s) })
 }
 
-pub fn find<'a>(shapes: &'a [Shape], id: &str) -> Option<&'a Shape> { every(shapes).find(|s| s.id == id) }
+pub fn find<'a>(shapes: &'a [Shape], id: &str) -> Option<&'a Shape> {
+    shapes.iter().find_map(|s| if s.id == id { Some(s) } else { find(&s.inside, id) })
+}
 
 pub fn find_mut<'a>(shapes: &'a mut [Shape], id: &str) -> Option<&'a mut Shape> {
     shapes.iter_mut().find_map(|s| if s.id == id { Some(s) } else { find_mut(&mut s.inside, id) })

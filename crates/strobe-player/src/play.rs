@@ -10,7 +10,7 @@ use std::ops::RangeInclusive;
 pub struct Now { pub frame: u32, pub passed: u32, pub fps: f32 }
 
 /// How deep clips go inside each other. Deeper ones are not drawn.
-const DEPTH: usize = 32;
+pub const DEPTH: usize = 32;
 
 /// Where a shape stands: the clock of what holds it, its layer with the index of the key that shows, and
 /// how many clips it is in.
@@ -29,38 +29,80 @@ pub fn part(clip: &Scene, label: &str) -> Option<RangeInclusive<u32>> {
     Some(at..=next.map_or(clip.length.max(at), |n| n - 1))
 }
 
-/// How long an instance has been there, in frames of its holder.
-fn age(s: &Shape, layer: Option<(&Layer, usize)>, now: Now) -> u32 {
-    let Some((layer, key)) = layer else { return 0 };
-    // One tied to a setting shows another file than the one written beside it.
-    let has = |i: usize| find(&layer.keys[i].shapes, &s.id).is_some_and(|o| match (o.tie.get("src"), s.tie.get("src")) { (None, None) => o.src == s.src, (a, b) => a == b });
-    // One that fades in on the way to its first key starts to move on that key.
-    if s.play == Play::Hold || !has(key) { return 0 }
-    if s.play == Play::Follow { return now.frame.saturating_sub(layer.keys[key].at) }
-    let first = (0..key).rev().take_while(|i| has(*i)).last().unwrap_or(key);
-    let since = layer.keys[first].at;
-    // On the first frame and on the last: it goes on when the holder repeats.
-    if since == 1 && has(layer.keys.len() - 1) { now.passed } else { now.frame.saturating_sub(since) }
+/// Since when an instance counts, which its layer says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Since {
+    /// It does not count: it is held, or still on its way to its first key.
+    Still,
+    /// The key it sits on, which it follows frame by frame.
+    Key(u32),
+    /// The frame of its holder on which it appeared.
+    Frame(u32),
+    /// On the first frame and on the last: it goes on when the holder repeats.
+    Always,
 }
 
-/// The clock inside an instance. `key` is the index of the key the holder's layer shows.
-pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now) -> Now {
-    let passed = (age(s, layer, now) as f64 * clip.fps as f64 / now.fps as f64 + 0.001) as u32;
+impl Since {
+    /// Of an instance on a layer, given the index of the key that shows.
+    pub fn of(s: &Shape, layer: Option<(&Layer, usize)>) -> Since {
+        let Some((layer, key)) = layer else { return Since::Still };
+        // One tied to a setting shows another file than the one written beside it.
+        let has = |i: usize| find(&layer.keys[i].shapes, &s.id).is_some_and(|o| match (o.tie.get("src"), s.tie.get("src")) { (None, None) => o.src == s.src, (a, b) => a == b });
+        // One that fades in on the way to its first key starts to move on that key.
+        if s.play == Play::Hold || !has(key) { return Since::Still }
+        if s.play == Play::Follow { return Since::Key(layer.keys[key].at) }
+        let first = (0..key).rev().take_while(|i| has(*i)).last().unwrap_or(key);
+        let since = layer.keys[first].at;
+        if since == 1 && has(layer.keys.len() - 1) { Since::Always } else { Since::Frame(since) }
+    }
+
+    /// How long that is, in frames of the holder.
+    pub fn age(self, now: Now) -> u32 {
+        match self { Since::Still => 0, Since::Key(at) | Since::Frame(at) => now.frame.saturating_sub(at), Since::Always => now.passed }
+    }
+}
+
+/// A clock between two frames, for a game, whose steps are finer than frames.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Beat { pub now: Now,
+    /// The part of the next frame that has passed already.
+    pub rest: f64,
+    /// It plays once and has come to its last frame, or that frame is over as well.
+    pub last: bool, pub over: bool }
+
+impl From<Now> for Beat { fn from(now: Now) -> Self { Beat { now, rest: 0.0, last: false, over: false } } }
+
+/// The clock of an instance that has played for some of its own frames.
+pub fn after(s: &Shape, clip: &Scene, time: f64) -> Beat {
+    let passed = (time + 0.001) as u32;
     let whole = 1..=clip.length.max(1);
     // A button at rest shows only its first state. One frame can be held from any part.
     let range = if s.play == Play::Hold { whole } else { part(clip, "up").unwrap_or(whole) };
     let (start, end) = (*range.start(), *range.end());
-    let (from, long) = (s.first.clamp(start, end) - start, end - start + 1);
+    let (from, long) = (s.first.clamp(start, end) - start, (end - start + 1) as u64);
     let at = from as u64 + passed as u64;
-    let at = if s.once { at.min(long as u64 - 1) } else { at % long as u64 } as u32;
-    Now { frame: start + at, passed, fps: clip.fps }
+    let frame = start + if s.once { at.min(long - 1) } else { at % long } as u32;
+    Beat { now: Now { frame, passed, fps: clip.fps }, rest: (time - passed as f64).max(0.0), last: s.once && at + 1 >= long, over: s.once && at >= long }
 }
+
+/// The clock of an instance, worked out from the one of its holder.
+pub fn beat(s: &Shape, clip: &Scene, since: Since, holder: &Beat) -> Beat {
+    // What counts from a frame stands with its holder. What follows takes whole frames.
+    let rest = match since { Since::Always => holder.rest, Since::Frame(_) if !holder.last => holder.rest, _ => 0.0 };
+    after(s, clip, (since.age(holder.now) as f64 + rest) * clip.fps as f64 / holder.now.fps as f64)
+}
+
+/// The clock inside an instance. `key` is the index of the key the holder's layer shows.
+pub fn inside(s: &Shape, clip: &Scene, layer: Option<(&Layer, usize)>, now: Now) -> Now { beat(s, clip, Since::of(s, layer), &now.into()).now }
 
 /// What the layers of a scene or clip show at a size, back to front, without the hidden ones: tweened, then laid out for
 /// that size, then with the ties of the shapes on the layers filled in.
-pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> {
+pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> { laid(scene, now, deep, size, values, false) }
+
+/// The same, with the hidden layers too when they are asked for.
+fn laid<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values, hidden: bool) -> Vec<(Shape, Place<'a>)> {
     let pins = scene.resize == Resize::Pins && size != scene.size;
-    scene.layers.iter().filter(|l| !l.hidden).flat_map(|l| {
+    scene.layers.iter().filter(|l| hidden || !l.hidden).flat_map(|l| {
         let place = Place { now, layer: l.key_index(now.frame).map(|k| (l, k)), deep };
         shapes_at(l, now.frame).into_iter().filter_map(move |mut s| {
             if pins { settings::pin(&mut s, scene.size, size); }
@@ -82,10 +124,24 @@ pub struct Open<'a> {
 /// clips are inside each other.
 pub fn open<'a>(s: &Shape, library: &'a Library, place: Place, around: &Values) -> Option<Open<'a>> {
     let clip = library.clips.get(s.src.as_ref()?).filter(|_| place.deep < DEPTH)?;
-    let size = if clip.resize == Resize::Pins { [s.w, s.h] } else { clip.size };
     let values = settings::values(clip, s, around);
-    let shapes = shown(clip, inside(s, clip, place.layer, place.now), place.deep + 1, size, &values);
+    let (size, shapes) = lay(clip, s, inside(s, clip, place.layer, place.now), place.deep + 1, &values, false);
     Some(Open { size, values, shapes })
+}
+
+/// The size an instance's clip is laid out for, and what it shows there on a frame of its own.
+pub fn lay<'a>(clip: &'a Scene, s: &Shape, now: Now, deep: usize, values: &Values, hidden: bool) -> ([f32; 2], Vec<(Shape, Place<'a>)>) {
+    let size = if clip.resize == Resize::Pins { [s.w, s.h] } else { clip.size };
+    (size, laid(clip, now, deep, size, values, hidden))
+}
+
+/// The order in which things beside each other are drawn, as their places in the list: those with a depth are sorted by it
+/// and stand where the first of them would have been.
+pub fn order(depths: &[Option<f64>]) -> Vec<usize> {
+    let mut sorted: Vec<usize> = (0..depths.len()).filter(|i| depths[*i].is_some()).collect();
+    let Some(first) = sorted.first().copied() else { return (0..depths.len()).collect() };
+    sorted.sort_by(|a, b| depths[*a].unwrap_or(0.0).total_cmp(&depths[*b].unwrap_or(0.0)));
+    (0..first).chain(sorted).chain((first..depths.len()).filter(|i| depths[*i].is_none())).collect()
 }
 
 #[cfg(test)]

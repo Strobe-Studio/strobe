@@ -7,6 +7,7 @@ use crate::settings::{Values, tied};
 use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -62,8 +63,40 @@ pub struct Painter {
     hair: f32,
     /// What every colour is multiplied by, then what is added to it.
     tone: [f32; 6],
-    /// The settings of the clip we are in. A scene has none.
-    values: Values,
+}
+
+/// Says what an instance shows, in place of the clock worked out from the frame: a game that runs.
+pub trait Living {
+    /// "holder" is what is being drawn, "layer" the id of one of its layers, "shape" an instance on it. None: draw nothing.
+    fn node(&self, holder: u32, layer: &str, shape: &Shape) -> Option<Shown<'_>>;
+    /// Whether instances in this holder have a depth, or are to be seen though their layer is hidden.
+    fn arranged(&self, holder: u32) -> bool;
+}
+
+/// What an instance shows now. "shape" is as it is to be drawn.
+pub struct Shown<'a> { pub id: u32, pub now: Now, pub shape: Shape, pub depth: Option<f64>, pub clip: &'a Scene, pub values: &'a Values }
+
+/// Where we are while drawing.
+#[derive(Clone, Copy)]
+struct At<'a> { place: Place<'a>, library: &'a Library,
+    /// The settings of the clip we are in. A scene in a film has none.
+    values: &'a Values,
+    /// In a running game: who knows its instances, and the number of the one we are in.
+    living: Option<(&'a dyn Living, u32)> }
+
+static NONE: Values = Values::new();
+
+impl<'a> At<'a> {
+    fn node(&self, s: &Shape) -> Option<Shown<'a>> { let (living, holder) = self.living?; living.node(holder, self.place.layer.map_or("", |(l, _)| &l.id), s) }
+
+    /// Whether code moves things in this clip out of their order, or shows what is on a hidden layer.
+    fn arranged(&self) -> bool { self.living.is_some_and(|(l, holder)| l.arranged(holder)) }
+
+    /// The order to draw shapes in that are beside each other.
+    fn order<'b>(&self, shapes: impl ExactSizeIterator<Item = (&'b Shape, Place<'a>)>) -> Vec<usize> {
+        if !self.arranged() { return (0..shapes.len()).collect() }
+        play::order(&shapes.map(|(s, place)| if s.kind == Kind::Clip { At { place, ..*self }.node(s)?.depth } else { None }).collect::<Vec<_>>())
+    }
 }
 
 const PLAIN: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
@@ -76,7 +109,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN, values: Values::new() } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -91,7 +124,6 @@ impl Painter {
         // At least a pixel wide in all, and wider on large pictures.
         self.hair = (scale * 0.5).max(0.5);
         self.tone = PLAIN;
-        self.values.clear();
         self.view = Transform::scale(scale, scale).then_translate(vector(origin[0], origin[1]));
     }
 
@@ -140,21 +172,36 @@ impl Painter {
     }
 
     /// A shape by itself. An instance of a clip shows the frame it starts from.
-    pub fn shape(&mut self, s: &Shape, library: &Library) { self.placed(s, Place::LOOSE, library); }
+    pub fn shape(&mut self, s: &Shape, library: &Library) { self.placed(s, At { place: Place::LOOSE, library, values: &NONE, living: None }); }
 
-    fn placed(&mut self, s: &Shape, place: Place, library: &Library) {
+    fn placed(&mut self, s: &Shape, at: At) {
+        if s.kind == Kind::Clip { return self.instance(s, at) }
         if s.opacity <= 0.0 { return }
-        if s.kind == Kind::Clip { return self.instance(s, place, library) }
+        // On a hidden layer only the instances that code shows are drawn. A film leaves such layers out before this.
+        let hidden = at.living.is_some() && at.place.layer.is_some_and(|(l, _)| l.hidden);
+        if hidden && s.inside.is_empty() { return }
         // What holds shapes is seen through as one picture, without its own overlaps.
-        if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, place, library) }
+        if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, hidden, at) }
         self.push(s.opacity, s.blend);
-        self.solid(s, 1.0, place, library);
+        self.solid(s, 1.0, hidden, at);
         self.pop();
     }
 
     /// Draws what the clip of an instance shows at this moment.
-    fn instance(&mut self, s: &Shape, place: Place, library: &Library) {
-        let Some(Open { size, values, mut shapes }) = play::open(s, library, place, &self.values) else { return };
+    fn instance(&mut self, s: &Shape, at: At) {
+        if at.living.is_some() {
+            let Some(Shown { id, now, shape, clip, values, .. }) = at.node(s).filter(|n| n.shape.opacity > 0.0) else { return };
+            let inner = At { values, living: at.living.map(|(l, _)| (l, id)), ..at };
+            let (size, shapes) = play::lay(clip, &shape, now, at.place.deep + 1, values, inner.arranged());
+            return self.contents(&shape, size, shapes, inner)
+        }
+        if s.opacity <= 0.0 { return }
+        let Some(Open { size, values, shapes }) = play::open(s, at.library, at.place, at.values) else { return };
+        self.contents(s, size, shapes, At { values: &values, ..at });
+    }
+
+    /// Draws the shapes of a clip in the place of its instance. Films and games both come here.
+    fn contents(&mut self, s: &Shape, size: [f32; 2], mut shapes: Vec<(Shape, Place)>, at: At) {
         let mut layer = s.blend != Blend::Normal || s.opacity < 1.0;
         // One plain shape has no overlaps, so it can be seen through without a layer. That is much cheaper.
         if s.blend == Blend::Normal && let [(one, _)] = shapes.as_mut_slice() && matches!(one.kind, Kind::Rect | Kind::Ellipse | Kind::Path) && one.stroke.is_none() && one.inside.is_empty() && one.blend == Blend::Normal {
@@ -165,11 +212,14 @@ impl Painter {
         let before = (self.view, self.scale, self.tone);
         self.tint(s);
         self.enter(s.placing(size));
-        let around = std::mem::replace(&mut self.values, values);
-        for (s, place) in &shapes { self.placed(s, *place, library); }
-        self.values = around;
+        self.layers(&shapes, at);
         (self.view, self.scale, self.tone) = before;
         if layer { self.pop(); }
+    }
+
+    /// Draws what the layers of a scene or clip show.
+    fn layers(&mut self, shapes: &[(Shape, Place)], at: At) {
+        for i in at.order(shapes.iter().map(|(s, place)| (s, *place))) { let (s, place) = &shapes[i]; self.placed(s, At { place: *place, ..at }); }
     }
 
     /// Goes on in the coordinates of something, given the way from there to where we are.
@@ -187,23 +237,24 @@ impl Painter {
         }
     }
 
-    /// Draws a shape and what is inside it, without a layer of its own.
-    fn solid(&mut self, s: &Shape, opacity: f32, place: Place, library: &Library) {
+    /// Draws a shape and what is inside it, without a layer of its own. Hidden, only instances inside are drawn.
+    fn solid(&mut self, s: &Shape, opacity: f32, hidden: bool, at: At) {
         let before = (self.view, self.scale, self.tone);
         self.tint(s);
         let path = s.path();
         let tone = self.tone;
-        let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|c| toned(c, tone, opacity));
+        let ink = |c: &Option<String>| c.as_deref().filter(|_| !hidden).and_then(color).map(|c| toned(c, tone, opacity));
         match s.kind {
-            Kind::Art => self.art(s, opacity, library),
-            Kind::Pixels => self.picture(s, opacity, library),
+            Kind::Art => if !hidden { self.art(s, opacity, at.library) },
+            Kind::Pixels => if !hidden { self.picture(s, opacity, at.library) },
             _ => if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
         }
         if !s.inside.is_empty() {
             let clips = s.kind != Kind::Group;
             if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
             self.enter(s.content());
-            for s in &s.inside { if let Some(s) = tied(s, &self.values) { self.placed(&s, place, library); } }
+            let shapes: Vec<Cow<Shape>> = s.inside.iter().filter_map(|s| tied(s, at.values)).collect();
+            for i in at.order(shapes.iter().map(|s| (&**s, at.place))) { self.placed(&shapes[i], at); }
             (self.view, self.scale) = (before.0, before.1);
             if clips { self.unclip(); }
         }
@@ -218,7 +269,14 @@ impl Painter {
 
     /// The same for a scene that has repeated: clips that are there all along go on where they were.
     pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) {
-        for (s, place) in play::shown(scene, now, 0, scene.size, &Values::new()) { self.placed(&s, place, library); }
+        self.layers(&play::shown(scene, now, 0, scene.size, &NONE), At { place: Place::LOOSE, library, values: &NONE, living: None });
+    }
+
+    /// A frame of a scene in a running game, which says what each instance shows. The scene itself is number 0.
+    pub fn living(&mut self, living: &dyn Living, scene: &Scene, now: Now, values: &Values, library: &Library) {
+        let at = At { place: Place::LOOSE, library, values, living: Some((living, 0)) };
+        let whole = Shape::new("", Kind::Clip, 0.0, 0.0, scene.size[0], scene.size[1]);
+        self.layers(&play::lay(scene, &whole, now, 0, values, at.arranged()).1, at);
     }
 
     fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {

@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{Scene, Setting, Type};
+use strobe_player::{Kind, Scene, Setting, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -40,7 +40,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
     }
     for (path, (_, scene)) in &scenes {
         let (wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
-        for e in wrong { say(path, None, e); }
+        for e in wrong.into_iter().chain(names(path, scene)) { say(path, None, e); }
         for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.sounds()).filter(|n| !words.contains(n)).collect::<BTreeSet<_>>() {
             if let Some(e) = missing(name) { say(path, None, e); }
         }
@@ -102,6 +102,32 @@ fn fillings<'a>(scene: &'a Scene, clip: impl Fn(&str) -> Option<&'a Scene>) -> (
         }
     }
     (wrong, words)
+}
+
+/// What code could not reach by name in a scene or clip, or would take for something else.
+fn names(path: &str, scene: &Scene) -> BTreeSet<String> {
+    let file = path.rsplit('/').next().unwrap_or(path).split('.').next().unwrap_or(path);
+    let taken = |what: &str, name: &str| format!("The {what} {name} in {file} has the name of something every clip has. Choose another name.");
+    let mut wrong: BTreeSet<String> = scene.settings.iter().filter(|s| reserved(&s.name)).map(|s| taken("setting", &s.name)).collect();
+    wrong.extend(scene.instances().filter_map(|s| s.name.as_deref()).filter(|n| reserved(n)).map(|n| taken("instance", n)));
+    // Something new shows on a key, or on the frame after one when it fades in.
+    let named: Vec<_> = scene.layers.iter().filter(|l| l.keys.iter().any(|k| every(&k.shapes).any(|s| s.kind == Kind::Clip && s.name.is_some()))).collect();
+    let frames: BTreeSet<u32> = named.iter().flat_map(|l| &l.keys).flat_map(|k| [Some(k.at), k.tween.map(|_| k.at + 1)]).flatten().filter(|f| *f <= scene.length).collect();
+    let mut twice = BTreeSet::new();
+    for frame in frames {
+        let mut met: HashMap<String, (&str, String)> = HashMap::new();
+        for l in &named {
+            for s in every(&shapes_at(l, frame)).filter(|s| s.kind == Kind::Clip) {
+                let Some(name) = s.name.as_ref().filter(|n| reachable(n)) else { continue };
+                // The same id on the same layer is one thing that moves into a group or out of one.
+                let me = (l.id.as_str(), s.id.clone());
+                if met.insert(name.clone(), me.clone()).is_some_and(|other| other != me) && twice.insert(name.clone()) {
+                    wrong.insert(format!("Two instances are called {name} on frame {frame}. Code reaches only the one in front. Give one another name."));
+                }
+            }
+        }
+    }
+    wrong
 }
 
 /// Checks a project in the background, over and over, for whoever asks.
@@ -256,7 +282,6 @@ mod tests {
         p.write("docs/a.md", "nobody", None).unwrap();
         assert!(until(0));
         // With a pause, asking again gives the same answer and starts nothing.
-        while c.ask().1 && !c.work.as_ref().unwrap().is_finished() { std::thread::sleep(Duration::from_millis(5)); }
         c.pause = Duration::from_secs(60);
         while c.work.as_ref().is_some_and(|w| !w.is_finished()) { std::thread::sleep(Duration::from_millis(5)); }
         assert_eq!(c.ask(), (Some(vec![]), false));

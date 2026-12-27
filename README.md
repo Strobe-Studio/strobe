@@ -71,6 +71,7 @@ Old games often keep dozens of things in the frames of one clip, such as what a 
 - `crates/strobe-player`: the file format, tweening and drawing. This is what will ship inside finished games.
 - `crates/strobe-gpu`, `crates/strobe-sound`: show that drawing with the graphics card, and play the sound. The sound file readers are built in.
 - `crates/strobe-game`: a running game, whose clips play, stop and move on their own.
+- `crates/strobe-code`: turns a game's TypeScript into JavaScript modules, without Node.
 - `crates/strobe-cli`: the command line.
 - `crates/strobe-core`: projects on disk and every editing command.
 - `ext/strobe-native`: connects them to the window.

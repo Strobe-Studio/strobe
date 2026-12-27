@@ -24,6 +24,7 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 | `crates/strobe-sound` | Plays sound. No system packages needed. |
 | `crates/strobe-game` | A running game: clips that play, stop and move on their own. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
+| `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column. Never part of a finished game. |
 | `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
 | `crates/strobe-cli` | The `strobe` command. |
 | `ext/strobe-native` | Joins the engine to the window. Keep it thin. |

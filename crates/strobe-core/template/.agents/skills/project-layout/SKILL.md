@@ -13,6 +13,7 @@ The table of folders is in `AGENTS.md`. Folders inside those are yours to make: 
 | The drawings of that character | `library/hero/hero-idle.svg`, `library/hero/hero-run-1.svg` |
 | Something used twice, or that moves inside itself | `library/Ball.clip.json` |
 | A shot | `scenes/forest-chase.scene.json` |
+| Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.json`, `logic/score.ts` |
 | A jump sound | `audio/jump.wav` |
 | A song as notes, and as a recording | `music/theme.mid`, `music/theme.ogg` |
 | Enemy health and speed | `data/enemies.csv` |

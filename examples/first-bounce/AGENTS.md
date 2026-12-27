@@ -10,15 +10,15 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 |---|---|
 | `docs/` | Documents (`.md`): the design, the art style, a page for each character and mechanic. Pictures shown in them. |
 | `boards/` | Storyboards and sketches of screens: pictures, with notes in `.md`. |
-| `scenes/` | Scenes, as `name.scene.json`. Nothing else. |
-| `library/` | Clips, as `Name.clip.json`. Drawings that scenes use (`.svg`) and other pictures for the game. |
+| `scenes/` | Scenes, as `name.scene.json`, and beside a scene its code: `name.ts`. Nothing else. |
+| `library/` | Clips, as `Name.clip.json`, and beside a clip its code: `Name.ts`. Drawings that scenes use (`.svg`) and other pictures for the game. |
 | `audio/` | Sound effects, voices and recorded music: `.wav`, `.mp3`, `.ogg`, `.flac`. |
 | `music/` | MIDI files (`.mid`), and recordings made from them. |
 | `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
 | `fonts/` | Font files, with their licences. |
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
 | `levels/` | Levels, as text or tables. |
-| `logic/` | Game code: TypeScript. |
+| `logic/` | Game code that belongs to no clip or scene: TypeScript. |
 
 - Make a folder when its first file needs it. Do not add other folders at the top.
 - `art/` exists only in projects imported from Flash, and holds their drawings.

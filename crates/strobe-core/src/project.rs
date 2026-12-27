@@ -121,10 +121,11 @@ impl Project {
         Ok(full)
     }
 
-    /// The project's files that are not hidden, by path.
+    /// The project's files that are not hidden, by path, as many as the window is told about.
     pub fn files(&self) -> Vec<Entry> { self.list(MAX_FILES) }
 
-    pub(crate) fn list(&self, most: usize) -> Vec<Entry> {
+    /// The same with a limit of your own. usize::MAX is all of them.
+    pub fn list(&self, most: usize) -> Vec<Entry> {
         let mut out = vec![];
         let mut dirs = vec![(self.root.clone(), String::new())];
         while let Some((dir, before)) = dirs.pop() {

@@ -59,7 +59,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
         let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
         for (line, name) in links(&text) { if !leads(&files, &name) { say(&f.path, Some(line), format!("[[{name}]] leads nowhere")); } }
     }
-    for f in &files { if let Some(e) = misplaced(f) { say(&f.path, None, e); } }
+    for f in &files { if let Some(e) = misplaced(f, &there) { say(&f.path, None, e); } }
     // Folders count too: on Windows and Mac, Docs and docs are one.
     let mut names: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
     for f in &files {
@@ -248,7 +248,7 @@ fn leads(files: &[Entry], name: &str) -> bool {
 
 /// Says where a file belongs, when it is not there. The same rules as in the template's AGENTS.md.
 /// references/ may hold anything, and what we do not know is left alone.
-fn misplaced(f: &Entry) -> Option<String> {
+fn misplaced(f: &Entry, there: &HashSet<&str>) -> Option<String> {
     let (folder, name) = match f.path.split_once('/') { Some((a, _)) => (a, f.path.rsplit('/').next().unwrap_or("")), None => ("", f.path.as_str()) };
     if folder == "references" { return None }
     let stem = name.split('.').next().unwrap_or("");
@@ -272,6 +272,13 @@ fn misplaced(f: &Entry) -> Option<String> {
         "table" => ("tables belong", &["data", "levels"]),
         // Settings of tools, such as vite.config.ts.
         "code" if folder.is_empty() && name.contains(".config.") => return None,
+        // The class of a clip or scene lies beside it.
+        "code" if matches!(folder, "library" | "scenes") => {
+            let (path, end) = f.path.rsplit_once('.').unwrap_or((&f.path, ""));
+            let what = if folder == "library" { "clip" } else { "scene" };
+            if ![".clip.json", ".scene.json"].iter().any(|e| there.contains(format!("{path}{e}").as_str())) { return Some(format!("belongs to no {what}. Code of its own goes in logic/.")) }
+            return (end != "ts").then(|| format!("the code of a {what} is TypeScript and ends in .ts"));
+        }
         "code" => ("game code belongs", &["logic"]),
         "text" if folder == "scenes" && name.to_lowercase().ends_with(".json") => return Some("scenes end in .scene.json, and other JSON belongs in data/".into()),
         _ => return None,
@@ -314,8 +321,9 @@ mod tests {
 
     #[test]
     fn everything_has_a_folder() {
-        let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) });
-        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd"] { assert_eq!(at(good), None, "{good}"); }
-        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
+        let there = HashSet::from(["library/Ball.clip.json", "library/ui/Button.clip.json", "scenes/level-1.scene.json"]);
+        let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) }, &there);
+        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "logic/ai/b.js", "library/Ball.ts", "library/ui/Button.ts", "scenes/level-1.ts", "references/old.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd"] { assert_eq!(at(good), None, "{good}"); }
+        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("library/Bal.ts", "belongs to no clip. Code of its own goes in logic/."), ("library/Button.ts", "logic/"), ("scenes/level-2.ts", "belongs to no scene. Code of its own goes in logic/."), ("library/Ball.js", "ends in .ts"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
     }
 }

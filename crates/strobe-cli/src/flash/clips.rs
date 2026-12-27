@@ -1,0 +1,378 @@
+//! Every symbol of a .swf as a clip of its own, for a game that is made again. Nothing is opened up: a clip names
+//! the clips in it, so a part that is drawn anew is new in every movement.
+use super::*;
+use std::collections::HashSet;
+use strobe_player::{Blend, Kind, Play, format::Label, settings::reserved};
+use swf::avm1::{read::Reader, types::{Action, Value}};
+
+/// How far a corner may be from where Flash had it, in pixels, when frames are left to a tween.
+const NEAR: f32 = 0.08;
+
+/// What a frame's script does, when it is one of the few things a timeline can do by itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Act { Stop, Remove, Other }
+
+/// Reads the actions of a frame. None when there are none.
+fn act(data: &[u8]) -> Option<Act> {
+    let (mut r, mut pool, mut said) = (Reader::new(data), vec![], vec![]);
+    while !r.get_ref().is_empty() {
+        said.push(match r.read_action() {
+            Ok(Action::End) => break,
+            Ok(Action::ConstantPool(p)) => { pool = p.map(|s| s.map(words).unwrap_or_default()).collect(); continue }
+            Ok(Action::Push(values)) => {
+                said.extend(values.map(|v| match v {
+                    Ok(Value::Str(s)) => format!("'{}'", words(s)),
+                    Ok(Value::ConstantPool(i)) => format!("'{}'", pool.get(i as usize).map_or("", String::as_str)),
+                    Ok(Value::Int(0)) => "0".into(),
+                    Ok(Value::Double(0.0) | Value::Float(0.0)) => "0".into(),
+                    _ => "?".into(),
+                }));
+                continue
+            }
+            Ok(Action::GetVariable) => "get", Ok(Action::RemoveSprite) => "remove", Ok(Action::CallMethod) => "call", Ok(Action::Pop) => "pop", Ok(Action::Stop) => "stop",
+            _ => "?",
+        }.to_owned());
+    }
+    Some(match said.join(" ").as_str() {
+        "" => return None,
+        "stop" | "0 'this' get 'stop' call pop" => Act::Stop,
+        "'this' get remove" | "0 'this' get 'removeMovieClip' call pop" => Act::Remove,
+        _ => Act::Other,
+    })
+}
+
+/// A timeline: what stands on each frame, the names of frames, and what frames do.
+#[derive(Default)]
+pub struct Line { pub(super) frames: Vec<Stage>, pub labels: Vec<Label>, pub acts: BTreeMap<u32, Act>,
+    /// What it has that is not brought in, with the frame.
+    pub odd: Vec<(u32, &'static str)> }
+
+fn timeline(tags: &[Tag]) -> Line {
+    let mut l = Line { frames: play(tags, &mut BTreeSet::new()), ..Line::default() };
+    if l.frames.is_empty() { l.frames.push(Stage::new()); }
+    let (mut at, long) = (1, l.frames.len() as u32);
+    for t in tags {
+        // What comes after the last frame is never seen.
+        if at > long { break }
+        match t {
+            Tag::ShowFrame => at += 1,
+            Tag::FrameLabel(n) => {
+                let name = words(n.label);
+                if name.trim().is_empty() { continue }
+                if l.labels.iter().any(|o| o.name == name) { l.odd.push((at, "A second frame with the same label: only the first has it.")); } else { l.labels.push(Label { at, name }); }
+            }
+            Tag::DoAction(data) => if let Some(a) = act(data) { l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); },
+            Tag::StartSound(_) | Tag::StartSound2 { .. } | Tag::SoundStreamHead(_) | Tag::SoundStreamHead2(_) => l.odd.push((at, "A sound begins here. Sounds are left out for now.")),
+            Tag::PlaceObject(p) if p.class_name.is_some() && matches!(p.action, PlaceObjectAction::None | PlaceObjectAction::Modify) => l.odd.push((at, "Something that is placed by the name of its class was left out.")),
+            _ => {}
+        }
+    }
+    l
+}
+
+/// A button's states are three frames. One that is missing looks like the one before it.
+fn button(b: &swf::Button) -> Line {
+    use swf::ButtonState as S;
+    let mut l = Line::default();
+    for (i, (name, state)) in [("up", S::UP), ("over", S::OVER), ("down", S::DOWN)].into_iter().enumerate() {
+        let shown: Stage = b.records.iter().enumerate().filter(|(_, r)| r.states.contains(state)).map(|(n, r)| (r.depth, pressed(r, n as u32 + 1))).collect();
+        l.frames.push(if shown.is_empty() { l.frames.last().cloned().unwrap_or_default() } else { shown });
+        l.labels.push(Label { at: i as u32 + 1, name: name.into() });
+    }
+    if b.records.iter().any(|r| r.states.contains(S::HIT_TEST)) { l.odd.push((1, "The area that can be pressed is left out for now: the drawing itself is pressed.")); }
+    if !b.actions.is_empty() { l.odd.push((1, "A button has a script.")); }
+    l
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Sort { Sprite, Button, Shape, Morph, Text }
+impl Sort {
+    pub fn word(self) -> &'static str { ["Sprite", "Button", "Shape", "Morph", "Text"][self as usize] }
+}
+
+/// Everything in the file that can stand on a stage, by its number. The main timeline is number 0.
+pub struct Book { pub lines: BTreeMap<u16, Line>, pub sorts: BTreeMap<u16, Sort>, pub(super) movie: Movie,
+    /// What cannot be shown yet, and why.
+    pub others: BTreeMap<u16, &'static str>,
+    /// Drawings filled with a picture.
+    pub pictured: BTreeSet<u16>,
+    /// What stands only in the area of a button that can be pressed.
+    pub hit: BTreeSet<u16>, pub sounds: usize }
+
+impl Book {
+    pub fn read(tags: &[Tag]) -> Book {
+        let mut art = HashMap::new();
+        drawings(tags, &mut art, false);
+        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: 0 };
+        for t in tags {
+            let (id, sort) = match t {
+                Tag::DefineSprite(s) => { b.lines.insert(s.id, timeline(&s.tags)); (s.id, Sort::Sprite) }
+                Tag::DefineButton(d) | Tag::DefineButton2(d) => {
+                    b.hit.extend(d.records.iter().filter(|r| r.states.contains(swf::ButtonState::HIT_TEST)).map(|r| r.id));
+                    b.lines.insert(d.id, button(d));
+                    (d.id, Sort::Button)
+                }
+                Tag::DefineShape(s) => {
+                    let later = s.shape.iter().filter_map(|r| match r { ShapeRecord::StyleChange(c) => c.new_styles.as_ref(), _ => None });
+                    if later.chain([&s.styles]).flat_map(|s| &s.fill_styles).any(|f| matches!(f, FillStyle::Bitmap { .. })) { b.pictured.insert(s.id); }
+                    (s.id, Sort::Shape)
+                }
+                Tag::DefineMorphShape(m) => (m.id, Sort::Morph),
+                Tag::DefineText(t) | Tag::DefineText2(t) => (t.id, Sort::Text),
+                Tag::DefineEditText(e) => { b.others.insert(e.id(), "A text that can change is left out for now."); continue }
+                Tag::DefineBits { id, .. } | Tag::DefineBitsJpeg2 { id, .. } => { b.others.insert(*id, "A picture is left out for now."); continue }
+                Tag::DefineBitsJpeg3(j) => { b.others.insert(j.id, "A picture is left out for now."); continue }
+                Tag::DefineBitsLossless(l) => { b.others.insert(l.id, "A picture is left out for now."); continue }
+                Tag::DefineVideoStream(v) => { b.others.insert(v.id, "A video is left out."); continue }
+                Tag::DefineSound(_) => { b.sounds += 1; continue }
+                _ => continue,
+            };
+            b.sorts.insert(id, sort);
+        }
+        b.sorts.remove(&0);
+        b.lines.insert(0, timeline(tags));
+        b
+    }
+
+    /// The clips and drawings on a timeline, once for each frame they are on.
+    pub(super) fn on(&self, line: u16) -> impl Iterator<Item = &Thing> { self.lines.get(&line).into_iter().flat_map(|l| &l.frames).flat_map(|s| s.values()) }
+
+    /// Every timeline, those inside others first. Also which clip would be inside itself through which other.
+    pub fn inner_first(&self) -> (Vec<u16>, HashSet<(u16, u16)>) {
+        fn go(b: &Book, id: u16, path: &mut Vec<u16>, done: &mut HashSet<u16>, out: &mut Vec<u16>, loops: &mut HashSet<(u16, u16)>) {
+            if !done.insert(id) { return }
+            path.push(id);
+            for c in b.on(id).map(|t| t.what).filter(|c| b.lines.contains_key(c)).collect::<BTreeSet<_>>() {
+                if path.contains(&c) { loops.insert((id, c)); } else { go(b, c, path, done, out, loops); }
+            }
+            path.pop();
+            out.push(id);
+        }
+        let (mut out, mut loops, mut done) = (vec![], HashSet::new(), HashSet::new());
+        for id in self.lines.keys() { go(self, *id, &mut vec![], &mut done, &mut out, &mut loops); }
+        (out, loops)
+    }
+
+    /// How instances of a clip play: whether they are held on the first frame, and whether they play only once.
+    fn plays(&self, id: u16) -> (Play, bool) {
+        let Some(l) = self.lines.get(&id) else { return (Play::Own, false) };
+        let (first, last) = (l.acts.get(&1), l.acts.get(&(l.frames.len() as u32)));
+        // One frame has nothing to stop, and what is in it goes on moving.
+        if l.frames.len() == 1 { return (Play::Own, last == Some(&Act::Remove)) }
+        if first == Some(&Act::Stop) { (Play::Hold, false) } else { (Play::Own, matches!(last, Some(Act::Stop | Act::Remove))) }
+    }
+}
+
+/// What to tell at the end: under which heading, in which words, and where.
+#[derive(Default)]
+pub struct Notes(pub BTreeMap<(&'static str, String), Vec<String>>);
+impl Notes {
+    pub fn add(&mut self, group: &'static str, says: impl Into<String>, place: impl Into<String>) { self.0.entry((group, says.into())).or_default().push(place.into()); }
+}
+pub const SCRIPTS: &str = "Scripts";
+pub const LEFT: &str = "Left out";
+pub const NAMES: &str = "Names";
+
+/// A clip's box: its size, and where Flash's zero point is in it, in pixels and as a part of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Fit { pub zero: [f64; 2], pub size: [f64; 2], pivot: [f64; 2],
+    /// Left, top, right and bottom of what can be seen, from the zero point.
+    seen: Option<[f64; 4]> }
+
+impl Fit {
+    pub fn new(seen: Option<[f64; 4]>) -> Fit {
+        let [l, t, r, b] = seen.unwrap_or([0.0; 4]);
+        let ((x, w, px), (y, h, py)) = (side(l, r), side(t, b));
+        Fit { zero: [x, y], size: [w, h], pivot: [px, py], seen }
+    }
+    pub fn stage(size: [f64; 2]) -> Fit { Fit { zero: [0.0; 2], size, pivot: [0.0; 2], seen: None } }
+}
+
+/// Where zero is, how long the side is, and which part of it zero is at. Files keep pivots as thousandths, so the side
+/// may grow by as much as makes the zero point fall on one.
+fn side(from: f64, to: f64) -> (f64, f64, f64) {
+    let up = |n: f64| ((n * 100.0 - 1e-6).ceil() / 100.0).clamp(1.0, 8192.0);
+    let at = |size: f64| { let p = -from / size * 1000.0; let p = if (p - p.round()).abs() < 1e-4 { p.round() } else { p.ceil() } / 1000.0; (p * size, size, p) };
+    let (zero, size, p) = at(up(to - from));
+    if zero + to <= size + 0.005 { (zero, size, p) } else { at(up((to - from) / 0.999)) }
+}
+
+fn around(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> { Some(a.map_or(b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])) }
+
+/// The box round a box that is placed.
+fn boxed(m: M, [l, t, r, b]: [f64; 4]) -> [f64; 4] {
+    let at = [[l, t], [r, t], [l, b], [r, b]].map(|[x, y]| [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+    let least = |i: usize| at.iter().map(|p| p[i]).fold(f64::MAX, f64::min);
+    let most = |i: usize| at.iter().map(|p| p[i]).fold(f64::MIN, f64::max);
+    [least(0), least(1), most(0), most(1)]
+}
+
+/// Makes the clips, once it is settled which symbols become one and what they are called.
+pub struct Maker<'a> { pub book: &'a Book,
+    /// The file of each clip, and what notes call it.
+    pub files: &'a BTreeMap<u16, String>, pub called: &'a dyn Fn(u16) -> String,
+    pub out: &'a BTreeSet<u16>, pub loops: &'a HashSet<(u16, u16)>, pub fits: HashMap<u16, Fit>, pub fps: f32, pub far: f32 }
+
+impl Maker<'_> {
+    /// Whether a thing can be drawn on this timeline.
+    fn shows(&self, line: u16, t: &Thing) -> bool {
+        !t.mask && !self.out.contains(&t.what) && !self.loops.contains(&(line, t.what)) && (self.files.contains_key(&t.what) || self.book.movie.art.contains_key(&t.what))
+    }
+
+    /// What a drawing covers, from its own zero point.
+    fn ink(&self, id: u16, ratio: u16) -> Option<[f64; 4]> {
+        let a = self.book.movie.art.get(&id)?;
+        let mix = ratio as f64 / 65535.0;
+        let b: [f64; 4] = if a.boxes.len() > 1 { std::array::from_fn(|i| a.boxes[0][i] + (a.boxes[1][i] - a.boxes[0][i]) * mix) } else { a.boxes[0] };
+        Some(boxed(a.turned, [b[0], b[1], b[0] + b[2], b[1] + b[3]]))
+    }
+
+    /// Settles the box of a clip. What is inside it has to have one already.
+    pub fn fit(&mut self, id: u16) {
+        let mut seen = self.ink(id, 0);
+        for t in self.book.on(id).filter(|t| self.shows(id, t)) {
+            let of = if self.files.contains_key(&t.what) { self.fits.get(&t.what).and_then(|f| f.seen) } else { self.ink(t.what, t.ratio) };
+            if let Some(b) = of { seen = around(seen, boxed(t.place, b)); }
+        }
+        self.fits.insert(id, Fit::new(seen.filter(|b| b.iter().all(|n| n.abs() < 1e6))));
+    }
+
+    /// A thing on a frame: an instance of its clip, or the drawing itself when it has none.
+    fn shape(&self, t: &Thing, zero: [f64; 2], name: Option<&String>) -> Option<Shape> {
+        let place = within([1.0, 0.0, 0.0, 1.0, zero[0], zero[1]], t.place);
+        let mut s = match (self.files.get(&t.what), self.fits.get(&t.what)) {
+            (Some(file), Some(fit)) => {
+                let mut s = Shape { src: Some(file.clone()), name: name.cloned(), ..Shape::new(format!("{}-{}", t.what, t.serial), Kind::Clip, 0.0, 0.0, 0.0, 0.0) };
+                (s.play, s.once) = self.book.plays(t.what);
+                // Mirrored, the zero point is as far from the other side.
+                let px = if place[0] * place[3] - place[1] * place[2] < 0.0 { 1.0 - fit.pivot[0] } else { fit.pivot[0] };
+                s.pivot = Some([px as f32, fit.pivot[1] as f32]).filter(|p| *p != [0.5; 2]);
+                let corner = within(place, [1.0, 0.0, 0.0, 1.0, -fit.zero[0], -fit.zero[1]]);
+                s.set_placing(&Transform::from_array(corner.map(|n| n as f32)), fit.size.map(|n| n as f32));
+                colour(&mut s, t.tone);
+                tidy(&mut s);
+                // The place that counts is the pivot's.
+                (s.x, s.y) = (cents(place[4] - px * s.w as f64), cents(place[5] - fit.pivot[1] * s.h as f64));
+                s
+            }
+            _ => {
+                let mut s = self.book.movie.shape(&Leaf { id: t.serial.to_string(), what: t.what, place, tone: t.tone, ratio: t.ratio }, 1.0)?;
+                tidy(&mut s);
+                s
+            }
+        };
+        s.blend = blend(t.blend).unwrap_or_default();
+        if t.hidden { s.opacity = 0.0; }
+        // Things parked far away are not worth a file that cannot be read.
+        [s.x, s.y, s.w, s.h].iter().chain(s.pivot.iter().flatten()).all(|n| n.is_finite() && n.abs() < 1e6).then_some(s)
+    }
+
+    /// The names of the instances on a timeline, by their serial number. No two on one frame have the same.
+    fn names(&self, id: u16, notes: &mut Notes) -> BTreeMap<u32, String> {
+        let me = (self.called)(id);
+        let mut out: BTreeMap<u32, String> = BTreeMap::new();
+        for t in self.book.on(id).filter(|t| self.shows(id, t) && self.files.contains_key(&t.what)) {
+            let Some(n) = t.name.as_ref().filter(|n| !n.trim().is_empty() && !out.contains_key(&t.serial)) else { continue };
+            let new = if reserved(n) { format!("{n}Clip") } else { n.clone() };
+            if new != *n { notes.add(NAMES, "Every clip has something of this name already, so the instance got \"Clip\" behind it.", format!("{n} in {me}")); }
+            out.insert(t.serial, new);
+        }
+        let mut taken: BTreeSet<String> = out.values().cloned().collect();
+        for stage in &self.book.lines[&id].frames {
+            let mut met: BTreeMap<String, u32> = BTreeMap::new();
+            for t in stage.values() {
+                let Some(n) = out.get(&t.serial).cloned() else { continue };
+                if met.get(&n).is_none_or(|o| *o == t.serial) { met.insert(n, t.serial); continue }
+                let new = (2..).map(|i| format!("{n}{i}")).find(|n| !taken.contains(n)).unwrap_or_default();
+                notes.add(NAMES, "Two instances on one frame had the same name, so one got a number.", format!("{new} in {me}"));
+                taken.insert(new.clone());
+                met.insert(new.clone(), t.serial);
+                out.insert(t.serial, new);
+            }
+        }
+        out
+    }
+
+    /// The file of a clip, or of the main scene, which is number 0.
+    pub fn scene(&self, id: u16, name: &str, notes: &mut Notes) -> Scene {
+        let fit = self.fits[&id];
+        let mut scene = Scene { size: fit.size.map(|n| n as f32), fps: self.fps, length: 1, background: String::new(), layers: vec![], ..Scene::new(name) };
+        match self.book.lines.get(&id) {
+            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); scene.layers = self.layers(id, line, fit.zero, notes); }
+            None => {
+                // A drawing on its own.
+                let mut l = Layer::new("layer-1", "Layer 1");
+                let place = [1.0, 0.0, 0.0, 1.0, fit.zero[0], fit.zero[1]];
+                l.keys[0].shapes = self.book.movie.shape(&Leaf { id: "1".into(), what: id, place, tone: PLAIN, ratio: 0 }, 1.0).map(|mut s| { tidy(&mut s); s }).into_iter().collect();
+                scene.layers.push(l);
+            }
+        }
+        if scene.layers.is_empty() { scene.layers.push(Layer::new("layer-1", "Layer 1")); }
+        scene
+    }
+
+    /// A layer for each depth, back to front, each with keys of its own.
+    fn layers(&self, id: u16, line: &Line, zero: [f64; 2], notes: &mut Notes) -> Vec<Layer> {
+        self.tell(id, line, notes);
+        let names = self.names(id, notes);
+        let grain = Grain { finer: 1, far: self.far, near: Some(NEAR) };
+        let mut out: Vec<Layer> = vec![];
+        for depth in line.frames.iter().flat_map(|s| s.keys().copied()).collect::<BTreeSet<_>>() {
+            let frames: Vec<Vec<Shape>> = line.frames.iter().map(|s| s.get(&depth).filter(|t| self.shows(id, t)).and_then(|t| self.shape(t, zero, names.get(&t.serial))).into_iter().collect()).collect();
+            if frames.iter().all(Vec::is_empty) { continue }
+            let n = out.len() + 1;
+            out.push(Layer { keys: keys(frames, &grain), ..Layer::new(format!("layer-{n}"), format!("Layer {n}")) });
+        }
+        out
+    }
+
+    /// Notes what this timeline has that does not come along.
+    fn tell(&self, id: u16, line: &Line, notes: &mut Notes) {
+        let me = (self.called)(id);
+        let long = line.frames.len() as u32;
+        for (at, says) in &line.odd { notes.add(if says.ends_with("script.") { SCRIPTS } else { LEFT }, *says, format!("{me}, frame {at}")); }
+        let (play, once) = self.book.plays(id);
+        for (at, act) in &line.acts {
+            let done = id != 0 && match act { Act::Stop => long == 1 || play == Play::Hold && *at == 1 || once && *at == long, Act::Remove => once && *at == long, Act::Other => false };
+            match (act, done) {
+                (Act::Remove, true) => notes.add(SCRIPTS, "Removes itself at its end. Here it plays once and stays on its last frame.", me.clone()),
+                (_, true) => {}
+                (Act::Stop, _) => notes.add(SCRIPTS, "Stops here. Here it plays on.", format!("{me}, frame {at}")),
+                (Act::Remove, _) => notes.add(SCRIPTS, "Removes itself here. Here it plays on.", format!("{me}, frame {at}")),
+                (Act::Other, _) => notes.add(SCRIPTS, "A frame has a script.", format!("{me}, frame {at}")),
+            }
+        }
+        let mut told = HashSet::new();
+        for (i, t) in line.frames.iter().enumerate().flat_map(|(i, s)| s.values().map(move |t| (i, t))) {
+            let what = t.name.clone().unwrap_or_else(|| (self.called)(t.what));
+            let mut say = |group, says: &str| if told.insert((t.serial, t.what, says.to_owned())) { notes.add(group, says, format!("{me}, frame {}: {what}", i + 1)); };
+            if t.mask { say(LEFT, "A mask is not drawn, and what it covered is drawn whole."); continue }
+            if t.scripted { say(SCRIPTS, "An instance has a script."); }
+            if self.loops.contains(&(id, t.what)) { say(LEFT, "A clip that is inside itself was left out there."); }
+            else if self.out.contains(&t.what) { say(LEFT, "One of Flash's own components stood here."); }
+            else if let Some(why) = self.book.others.get(&t.what) { say(LEFT, why); }
+            else if !self.shows(id, t) { say(LEFT, "Something that is not in this file was left out."); }
+            if t.filters { say(LEFT, "Filters, such as a glow, a shadow or a blur, are left out."); }
+            if blend(t.blend).is_none() { say(LEFT, "Its way of mixing colours (invert, alpha or erase) does not exist here. It is drawn as it is."); }
+        }
+    }
+}
+
+fn cents(n: f64) -> f32 { ((n * 100.0).round() / 100.0 + 0.0) as f32 }
+
+/// Rounds as the file does, so what is compared is what will be read.
+fn tidy(s: &mut Shape) {
+    // A thing pressed flat has no size, and may come out a hair below that.
+    (s.w, s.h) = (s.w.max(0.0), s.h.max(0.0));
+    for n in [&mut s.x, &mut s.y, &mut s.w, &mut s.h, &mut s.rot, &mut s.skew, &mut s.opacity] { *n = cents(*n as f64); }
+    for n in [&mut s.mix, &mut s.tinted] { *n = (*n * 1000.0).round() / 1000.0; }
+}
+
+fn blend(b: swf::BlendMode) -> Option<Blend> {
+    use swf::BlendMode as B;
+    Some(match b {
+        B::Normal | B::Layer => Blend::Normal, B::Multiply => Blend::Multiply, B::Screen => Blend::Screen, B::Lighten => Blend::Lighten, B::Darken => Blend::Darken,
+        B::Difference => Blend::Difference, B::Add => Blend::Add, B::Subtract => Blend::Subtract, B::Overlay => Blend::Overlay, B::HardLight => Blend::Hard,
+        B::Invert | B::Alpha | B::Erase => return None,
+    })
+}

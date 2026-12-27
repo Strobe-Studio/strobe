@@ -1,10 +1,15 @@
 //! Makes a Strobe project from a Flash animation (.swf): its drawings as SVG, its
 //! movement as drawn frames and in-betweens, its soundtrack, and its subtitles as a document.
+//! Or, for a game, every symbol as a clip of its own: that is in clips.rs and library.rs.
+mod clips;
+mod library;
+pub use library::game;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 use strobe_core::Project;
-use strobe_player::{Ease, Key, Layer, Scene, Shape, Transform, format::{Caption, Sound, hex}, tween::between};
+use strobe_player::{Ease, Key, Layer, Scene, Shape, Transform, point, format::{Caption, Sound, hex}, tween::between};
 use swf::{Color, FillStyle, GradientRecord, LineStyle, PlaceObjectAction, Rectangle, ShapeRecord, Tag, Twips};
 
 /// How much larger the picture gets: Flash stages were small.
@@ -26,8 +31,16 @@ const PLAIN: Tone = ([1.0; 4], [0.0; 4]);
 
 /// Something on the stage: which character, how it is placed, and since when.
 #[derive(Clone, Debug)]
-struct Thing { what: u16, place: M, tone: Tone, ratio: u16, since: u32, serial: u32 }
+struct Thing { what: u16, place: M, tone: Tone, ratio: u16, since: u32, serial: u32,
+    /// These count only for a game. A film goes without them.
+    name: Option<String>, blend: swf::BlendMode, filters: bool, hidden: bool, mask: bool, scripted: bool }
+impl Thing {
+    fn new(what: u16, serial: u32, since: u32) -> Self { Thing { what, place: STILL, tone: PLAIN, ratio: 0, since, serial, name: None, blend: swf::BlendMode::Normal, filters: false, hidden: false, mask: false, scripted: false } }
+}
 type Stage = BTreeMap<u16, Thing>;
+
+/// A name or label. Flash before version 6 wrote them in the letters of the computer it ran on.
+fn words(s: &swf::SwfStr) -> String { std::str::from_utf8(s.as_bytes()).map_or_else(|_| s.to_string_lossy(swf::WINDOWS_1252), str::to_owned) }
 
 /// What the stage shows on each frame of a timeline.
 fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
@@ -40,7 +53,7 @@ fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
                 if p.filters.as_ref().is_some_and(|f| !f.is_empty()) || p.blend_mode.is_some_and(|b| b != swf::BlendMode::Normal) { notes.insert("Filters and blend modes are not imported.".into()); }
                 let old = now.get(&p.depth).cloned();
                 let mut thing = match (p.action, old) {
-                    (PlaceObjectAction::Place(what), _) | (PlaceObjectAction::Replace(what), None) => { serial += 1; Thing { what, place: STILL, tone: PLAIN, ratio: 0, since: out.len() as u32, serial } }
+                    (PlaceObjectAction::Place(what), _) | (PlaceObjectAction::Replace(what), None) => { serial += 1; Thing::new(what, serial, out.len() as u32) }
                     (PlaceObjectAction::Replace(what), Some(o)) => Thing { what, since: if o.what == what { o.since } else { out.len() as u32 }, ..o },
                     (_, Some(o)) => o,
                     (_, None) => continue,
@@ -48,6 +61,12 @@ fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
                 if let Some(m) = &p.matrix { thing.place = matrix(m); }
                 if let Some(c) = &p.color_transform { thing.tone = (c.mult_rgba_normalized(), c.add_rgba_normalized()); }
                 if let Some(r) = p.ratio { thing.ratio = r; }
+                if let Some(n) = p.name { thing.name = Some(words(n)); }
+                if let Some(b) = p.blend_mode { thing.blend = b; }
+                if let Some(f) = &p.filters { thing.filters = !f.is_empty(); }
+                if let Some(v) = p.is_visible { thing.hidden = !v; }
+                thing.mask |= p.clip_depth.is_some();
+                thing.scripted |= p.clip_actions.is_some();
                 now.insert(p.depth, thing);
             }
             Tag::RemoveObject(r) => { now.remove(&r.depth); }
@@ -55,6 +74,11 @@ fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
         }
     }
     out
+}
+
+/// What one line of a button's list puts on it.
+fn pressed(r: &swf::ButtonRecord, serial: u32) -> Thing {
+    Thing { place: matrix(&r.matrix), tone: (r.color_transform.mult_rgba_normalized(), r.color_transform.add_rgba_normalized()), blend: r.blend_mode, filters: !r.filters.is_empty(), ..Thing::new(r.id, serial, 0) }
 }
 
 /// A drawing found on a frame, sprites opened up.
@@ -94,17 +118,22 @@ impl Movie {
         let mut s = Shape::art(format!("{}-{}", l.what, l.id), a.files[0].clone(), 0.0, 0.0, 0.0, 0.0);
         s.set_placing(&Transform::from_array(m), [b[2] as f32, b[3] as f32]);
         if a.files.len() > 1 { (s.to, s.mix) = (Some(a.files[1].clone()), mix as f32); }
-        s.opacity = (l.tone.0[3] + l.tone.1[3]).clamp(0.0, 1.0);
-        let ([r, g, b, _], add) = l.tone;
-        let kept = (r + g + b) / 3.0;
-        // Most colour changes lay one colour over the drawing. The rest are kept as they are.
-        let even = (r - kept).abs() < 0.01 && (g - kept).abs() < 0.01 && (b - kept).abs() < 0.01;
-        if even && kept < 0.996 && add[..3].iter().all(|a| (0.0..=1.004 - kept).contains(a)) {
-            s.tinted = 1.0 - kept;
-            s.tint = Some(hex(std::array::from_fn(|i| if i == 3 { 1.0 } else { add[i] / s.tinted })));
-        } else if !even || kept < 0.996 || add[..3].iter().any(|a| a.abs() > 0.004) { s.tone = Some([r, g, b, add[0], add[1], add[2]]); }
+        colour(&mut s, l.tone);
         Some(s)
     }
+}
+
+/// Gives a shape its opacity and colours.
+fn colour(s: &mut Shape, tone: Tone) {
+    s.opacity = (tone.0[3] + tone.1[3]).clamp(0.0, 1.0);
+    let ([r, g, b, _], add) = tone;
+    let kept = (r + g + b) / 3.0;
+    // Most colour changes lay one colour over the drawing. The rest are kept as they are.
+    let even = (r - kept).abs() < 0.01 && (g - kept).abs() < 0.01 && (b - kept).abs() < 0.01;
+    if even && kept < 0.996 && add[..3].iter().all(|a| (0.0..=1.004 - kept).contains(a)) {
+        s.tinted = 1.0 - kept;
+        s.tint = Some(hex(std::array::from_fn(|i| if i == 3 { 1.0 } else { add[i] / s.tinted })));
+    } else if !even || kept < 0.996 || add[..3].iter().any(|a| a.abs() > 0.004) { s.tone = Some([r, g, b, add[0], add[1], add[2]]); }
 }
 
 // --- Drawings ---------------------------------------------------------------------
@@ -253,14 +282,16 @@ fn svg(b: [f64; 4], defs: &str, body: &str) -> String {
     format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.2} {:.2} {:.2} {:.2}\">\n{defs}{body}</svg>\n", b[0], b[1], b[2], b[3])
 }
 
-fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>) {
+/// Films go without the texts that Flash kept in its second form, which may be see-through.
+fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>, film: bool) {
     let mut fonts: HashMap<u16, (f64, Vec<&[ShapeRecord]>)> = HashMap::new();
     for t in tags {
         match t {
             // Letters are drawn on a square of 1024, or 20 times that in newer fonts.
             Tag::DefineFont(f) => { fonts.insert(f.id, (1024.0, f.glyphs.iter().map(Vec::as_slice).collect())); }
             Tag::DefineFont2(f) => { fonts.insert(f.id, (if f.version >= 3 { 20480.0 } else { 1024.0 }, f.glyphs.iter().map(|g| g.shape_records.as_slice()).collect())); }
-            Tag::DefineText(t) => {
+            Tag::DefineText2(_) if film => {}
+            Tag::DefineText(t) | Tag::DefineText2(t) => {
                 let (mut font, mut color, mut x, mut y, mut tall, mut body) = (0, Color::BLACK, 0.0, 0.0, 240.0, String::new());
                 for r in &t.records {
                     font = r.font_id.unwrap_or(font);
@@ -296,12 +327,22 @@ fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>) {
 
 // --- Movement ---------------------------------------------------------------------
 
+/// How keys are looked for.
+struct Grain {
+    /// Frames drawn for each of Flash's.
+    finer: u32,
+    /// What goes further than this in one frame has jumped.
+    far: f32,
+    /// How far a corner may be from where Flash had it. None: about right is enough.
+    near: Option<f32> }
+const FILM: Grain = Grain { finer: FINER, far: WIDTH / 6.0, near: None };
+
 /// The same things, moved a little: a frame can be drawn between the two.
-fn flows(a: &[Shape], b: &[Shape]) -> bool {
+fn flows(a: &[Shape], b: &[Shape], g: &Grain) -> bool {
     !a.is_empty() && a.len() == b.len() && a.iter().zip(b).all(|(a, b)| {
         let (p, q) = (a.center(), b.center());
         let grown = |a: f32, b: f32| (a.max(1.0) / b.max(1.0)).max(b.max(1.0) / a.max(1.0));
-        a.id == b.id && a.src == b.src && a.to == b.to && a.flip == b.flip && (p[0] - q[0]).hypot(p[1] - q[1]) < WIDTH / 6.0
+        a.id == b.id && a.src == b.src && a.to == b.to && a.flip == b.flip && (p[0] - q[0]).hypot(p[1] - q[1]) < g.far
             && (a.rot - b.rot).abs() < 60.0 && grown(a.w, b.w) < 1.6 && grown(a.h, b.h) < 1.6 && (a.skew - b.skew).abs() < 30.0
             // A sudden change of colour is meant to be sudden.
             && (a.tone == b.tone || a.tone.iter().flatten().zip(b.tone.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.34))
@@ -309,7 +350,7 @@ fn flows(a: &[Shape], b: &[Shape]) -> bool {
 }
 
 /// Whether what Flash drew is where a steady move would have it.
-fn on_the_way(a: &[Shape], b: &[Shape], real: &[Shape], t: f32) -> bool {
+fn on_the_way(a: &[Shape], b: &[Shape], real: &[Shape], t: f32, g: &Grain) -> bool {
     a.iter().zip(b).zip(real).all(|((a, b), r)| {
         if a.id != r.id || a.src != r.src || a.flip != r.flip { return false }
         let s = between(a, b, t);
@@ -317,32 +358,43 @@ fn on_the_way(a: &[Shape], b: &[Shape], real: &[Shape], t: f32) -> bool {
         (p[0] - q[0]).abs() < 0.6 && (p[1] - q[1]).abs() < 0.6 && (s.w - r.w).abs() < 0.8 && (s.h - r.h).abs() < 0.8
             && (s.rot - r.rot).abs() < 0.4 && (s.skew - r.skew).abs() < 0.4 && (s.opacity - r.opacity).abs() < 0.01 && (s.mix - r.mix).abs() < 0.004 && (s.tinted - r.tinted).abs() < 0.01
             && a.tone.is_some() == r.tone.is_some() && s.tone.iter().flatten().zip(r.tone.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.01)
+            && g.near.is_none_or(|n| same(&s, r, n))
     })
 }
 
-fn keys(mut f: Vec<Vec<Shape>>) -> Vec<Key> {
+/// Whether two moments of a thing look the same: every corner, its colours and how it is laid over the rest.
+fn same(a: &Shape, b: &Shape, near: f32) -> bool {
+    let (p, q) = (a.placing([1.0, 1.0]), b.placing([1.0, 1.0]));
+    let color = |s: &Shape| s.tint.as_deref().filter(|_| s.tinted > 0.0).and_then(strobe_player::format::color);
+    a.blend == b.blend && a.name == b.name
+        && [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]].iter().all(|[x, y]| (p.transform_point(point(*x, *y)) - q.transform_point(point(*x, *y))).length() <= near)
+        && match (color(a), color(b)) { (Some(a), Some(b)) => a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.02), (None, None) => true, _ => false }
+}
+
+fn keys(mut f: Vec<Vec<Shape>>, g: &Grain) -> Vec<Key> {
     // Turns count on from the frame before, so nothing spins back the long way.
     for i in 1..f.len() {
         let (before, now) = f.split_at_mut(i);
         for (a, b) in before[i - 1].iter().zip(now[0].iter_mut()) { if a.id == b.id { b.rot += ((a.rot - b.rot) / 360.0).round() * 360.0; } }
     }
     let (mut out, mut i) = (vec![], 0);
-    let at = |i: usize| i as u32 * FINER + 1;
+    let at = |i: usize| i as u32 * g.finer + 1;
     while i < f.len() {
         let mut held = i;
         while held + 1 < f.len() && f[held + 1] == f[i] { held += 1; }
         if held > i {
             out.push(Key { at: at(i), tween: None, shapes: f[i].clone() });
             // A move that starts here starts from the last frame it stood still.
-            let moves = held + 2 < f.len() && flows(&f[held], &f[held + 1]) && f[held + 1] != f[held + 2] && flows(&f[held + 1], &f[held + 2]);
+            let moves = held + 2 < f.len() && flows(&f[held], &f[held + 1], g) && f[held + 1] != f[held + 2] && flows(&f[held + 1], &f[held + 2], g);
             i = if moves { held } else { held + 1 };
             if !moves { continue }
         }
-        if i + 1 < f.len() && flows(&f[i], &f[i + 1]) {
+        if i + 1 < f.len() && flows(&f[i], &f[i + 1], g) {
             let mut end = i + 1;
-            while end + 1 < f.len() && end - i < 240 && flows(&f[end], &f[end + 1]) && f[end] != f[end + 1]
-                && (i + 1..=end).all(|m| on_the_way(&f[i], &f[end + 1], &f[m], (m - i) as f32 / (end + 1 - i) as f32)) { end += 1; }
-            out.push(Key { at: at(i), tween: Some(Ease::Linear), shapes: f[i].clone() });
+            while end + 1 < f.len() && end - i < 240 && flows(&f[end], &f[end + 1], g) && f[end] != f[end + 1]
+                && (i + 1..=end).all(|m| on_the_way(&f[i], &f[end + 1], &f[m], (m - i) as f32 / (end + 1 - i) as f32, g)) { end += 1; }
+            // Between two frames that follow each other there is nothing to fill in.
+            out.push(Key { at: at(i), tween: (g.finer > 1 || end > i + 1).then_some(Ease::Linear), shapes: f[i].clone() });
             i = end;
             if i + 1 == f.len() { out.push(Key { at: at(i), tween: None, shapes: f[i].clone() }); break }
         } else { out.push(Key { at: at(i), tween: None, shapes: f[i].clone() }); i += 1; }
@@ -352,19 +404,32 @@ fn keys(mut f: Vec<Vec<Shape>>) -> Vec<Key> {
 
 // --- The whole file ---------------------------------------------------------------
 
-pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> Result<(), String> {
+fn unpack(file: &str) -> Result<swf::SwfBuf, String> {
     let data = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let buf = swf::decompress_swf(&data[..]).map_err(|e| format!("This is not a Flash animation: {e}"))?;
-    let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
+    swf::decompress_swf(&data[..]).map_err(|e| format!("This is not a Flash animation: {e}"))
+}
+
+/// A new project's folder, which has to be empty.
+fn fresh(folder: &str) -> Result<Project, String> {
     let root = Path::new(folder);
     if root.exists() && std::fs::read_dir(root).map_err(|e| e.to_string())?.next().is_some() { return Err(format!("{folder} is not empty. Choose a new folder.")) }
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let project = Project::open(folder)?;
+    Project::open(folder)
+}
+
+/// What a project made from this file is called.
+fn title(file: &str) -> String { Path::new(file).file_stem().map_or("Animation".into(), |n| n.to_string_lossy().replace('_', " ")) }
+
+pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> Result<(), String> {
+    let buf = unpack(file)?;
+    let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
+    let root = Path::new(folder);
+    let project = fresh(folder)?;
 
     let mut notes = BTreeSet::new();
     let mut buttons = BTreeSet::new();
     let (mut art, mut sprites, mut texts, mut labels) = (HashMap::new(), HashMap::new(), HashMap::new(), vec![]);
-    drawings(&movie.tags, &mut art);
+    drawings(&movie.tags, &mut art, true);
     let mut frame = 0;
     // Sound that streams is cut in pieces, one for each frame. A gap means another sound began.
     let mut sounds: Vec<(usize, usize, Vec<u8>)> = vec![];
@@ -381,7 +446,7 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
             Tag::StartSound(_) | Tag::DefineSound(_) => { notes.insert("Sounds outside the soundtrack were left out.".into()); }
             Tag::DefineButton(b) | Tag::DefineButton2(b) => {
                 let shown = b.records.iter().filter(|r| r.states.contains(swf::ButtonState::UP));
-                sprites.insert(b.id, vec![shown.enumerate().map(|(i, r)| (r.depth, Thing { what: r.id, place: matrix(&r.matrix), tone: (r.color_transform.mult_rgba_normalized(), r.color_transform.add_rgba_normalized()), ratio: 0, since: 0, serial: i as u32 + 1 })).collect()]);
+                sprites.insert(b.id, vec![shown.enumerate().map(|(i, r)| (r.depth, pressed(r, i as u32 + 1))).collect()]);
                 buttons.insert(b.id);
                 notes.insert("Buttons are plain drawings for now: they do nothing.".into());
             }
@@ -398,7 +463,7 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
     let size = movie.header.stage_size();
     let zoom = WIDTH as f64 / size.width().to_pixels();
     let fps = movie.header.frame_rate().to_f32();
-    let name = Path::new(file).file_stem().map_or("Animation".into(), |n| n.to_string_lossy().replace('_', " "));
+    let name = title(file);
     let movie_art = Movie { sprites, art };
 
     let depths: BTreeSet<u16> = stages[first..].iter().flat_map(|s| s.keys().copied()).collect();
@@ -424,7 +489,7 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
         if frames.iter().all(Vec::is_empty) { continue }
         for s in frames.iter().flatten() { used.extend(s.src.iter().chain(&s.to).cloned()); }
         let mut l = Layer::new(format!("layer-{}", layers.len() + 1), format!("Layer {}", layers.len() + 1));
-        l.keys = keys(frames);
+        l.keys = keys(frames, &FILM);
         layers.push(l);
     }
 
@@ -487,13 +552,13 @@ mod tests {
     #[test]
     fn a_steady_move_becomes_two_drawings() {
         let f: Vec<_> = (0..11).map(|i| thing(if i < 3 { 0.0 } else { (i - 2) as f32 * 10.0 })).collect();
-        let k = keys(f);
+        let k = keys(f, &FILM);
         assert_eq!(k.iter().map(|k| (k.at, k.tween.is_some(), k.shapes[0].x)).collect::<Vec<_>>(), [(1, false, 0.0), (5, true, 0.0), (21, false, 80.0)]);
     }
 
     #[test]
     fn a_jump_stays_a_jump() {
-        let k = keys(vec![thing(0.0), thing(0.0), thing(900.0), thing(900.0)]);
+        let k = keys(vec![thing(0.0), thing(0.0), thing(900.0), thing(900.0)], &FILM);
         assert_eq!(k.iter().map(|k| (k.at, k.tween.is_some())).collect::<Vec<_>>(), [(1, false), (5, false)]);
     }
 

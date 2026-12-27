@@ -27,6 +27,15 @@ pub fn slug(name: &str) -> Result<String, String> {
     if s.is_empty() { Err("Give it a name with letters or numbers.".into()) } else { Ok(s.chars().take(80).collect()) }
 }
 
+/// A name as part of a path, as it was written: only what file systems refuse is left out.
+pub fn file_name(name: &str) -> Result<String, String> {
+    let s: String = name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()).collect();
+    // A dot in front hides a file, and Windows drops dots and spaces at the end.
+    let s: String = s.trim_start_matches(|c: char| c == '.' || c.is_whitespace()).chars().take(80).collect();
+    let s = s.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    if s.is_empty() { Err("Give it a name with letters or numbers.".into()) } else { Ok(s.into()) }
+}
+
 /// Files that are text although their name has no ending.
 const TEXTS: &[&str] = &["readme", "license", "licence", "copying", "notice", "authors", "contributors", "changelog", "changes", "credits", "todo", "makefile", "dockerfile", "justfile"];
 
@@ -86,6 +95,9 @@ impl Project {
         }
         Ok(p)
     }
+
+    /// The file of a clip with this name: "Play button" is library/Play button.clip.json.
+    pub fn clip_path(name: &str) -> Result<String, String> { Ok(format!("library/{}.clip.json", file_name(name)?)) }
 
     pub fn name(&self) -> String { self.root.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned()) }
     pub fn root(&self) -> &Path { &self.root }
@@ -312,4 +324,19 @@ pub fn library(project: &Project, scene: &Scene) -> (Library, Vec<String>) {
     let mut library = Library::default();
     let news = gather(project, scene, &mut Shelf::default(), &mut library);
     (library, news.problems)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clip_is_called_what_it_is_called() {
+        let at = |n: &str| Project::clip_path(n);
+        assert_eq!(at("Play button").as_deref(), Ok("library/Play button.clip.json"));
+        assert_eq!(at(" a/b\\c:d*e?f\"g<h>i|j\n. ").as_deref(), Ok("library/abcdefghij.clip.json"));
+        assert_eq!(at("..Ünit 7").as_deref(), Ok("library/Ünit 7.clip.json"));
+        assert_eq!(at(&"é".repeat(99)).unwrap(), format!("library/{}.clip.json", "é".repeat(80)));
+        for none in ["", " ", "??", "../."] { assert!(at(none).is_err(), "{none}"); }
+    }
 }

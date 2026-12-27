@@ -10,7 +10,7 @@ A free, open-source desktop app for making 2D animations and games by directing 
 - draw rectangles, ellipses, lines and pencil shapes on layers;
 - draw a start frame and an end frame, and choose how one turns into the other;
 - play the scene, with its sound files and captions. Everything saves itself;
-- turn an old Flash film (`.swf`) into a project, and a scene into an MP4 video, from the command line.
+- turn an old Flash film (`.swf`) into a project, or a Flash game into a library of clips, and a scene into an MP4 video, from the command line.
 
 AI agents, adding sound inside the app, levels, game logic and web and native exports are planned and not built yet: see [the plan](docs/plan.md).
 
@@ -37,10 +37,13 @@ scripts/test.sh                                               # engine tests, th
 ```sh
 cargo build --release -p strobe-cli
 target/release/strobe import-swf film.swf my-film          # a new project folder
+target/release/strobe import-swf game.swf my-game --game   # every symbol as a clip
 target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
 ```
 
 Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.srt` file beside the video. The import keeps drawings, movement, colours and the soundtrack, and turns subtitles into captions. Scripts and buttons do nothing yet.
+
+With `--game`, an old game comes in as material for a new version, not as a copy that runs. Every symbol is a clip in `library/` under its exported name, also those that only code used, and a part that several movements share is one file: change it once and it is new everywhere. Sizes, places and frames are those of the old game. `references/flash/library.csv` lists the symbols, and `references/flash/README.md` says what was left out: sounds, changing texts, pictures, masks and scripts for now. Flash's own components stay out unless you add `--components`.
 
 ## Keys
 

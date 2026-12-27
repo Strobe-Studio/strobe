@@ -3,6 +3,7 @@ use crate::strip::{Code, Wrong, read, wrong};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use strobe_core::Project;
 use strobe_game::apart;
+use strobe_player::names::{both, is_scene};
 
 /// One file as JavaScript. `needs` names the project's modules it imports, not "strobe".
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,8 @@ pub fn program(project: &Project) -> Program {
     let Order { names, wrong, .. } = order;
     out.wrong.extend(wrong);
     out.wrong.sort();
+    // A clip that is there twice needs its class once.
+    out.wrong.dedup();
     out.modules = names.iter().filter_map(|n| done.remove(n)).map(|f| f.module).collect();
     out
 }
@@ -70,12 +73,12 @@ fn stem(path: &str) -> &str { path.strip_suffix(".ts").or_else(|| path.strip_suf
 /// The clip or scene that a file holds the class of: the one beside it with the same name.
 fn owners(path: &str, there: &BTreeSet<&str>) -> Vec<String> {
     let Some(stem) = path.strip_suffix(".ts").filter(|p| p.starts_with("library/") || p.starts_with("scenes/")) else { return vec![] };
-    [".clip.json", ".scene.json"].iter().map(|end| format!("{stem}{end}")).filter(|p| there.contains(p.as_str())).collect()
+    ["clip", "scene"].iter().flat_map(|what| both(stem, what)).filter(|p| there.contains(p.as_str())).collect()
 }
 
 /// "library/play button.clip.json" needs a class PlayButton.
 fn needs_class(owner: &str) -> String {
-    let base = if owner.ends_with(".scene.json") { "Scene" } else { "Clip" };
+    let base = if is_scene(owner) { "Scene" } else { "Clip" };
     let file = owner.rsplit('/').next().unwrap_or(owner).split('.').next().unwrap_or("");
     let mut name: String = file.split(|c: char| !c.is_alphanumeric()).flat_map(|w| { let mut c = w.chars(); c.next().into_iter().flat_map(char::to_uppercase).chain(c).collect::<Vec<_>>() }).collect();
     if !name.starts_with(char::is_alphabetic) { name = format!("{base}{name}"); }

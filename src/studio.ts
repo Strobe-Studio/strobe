@@ -7,6 +7,12 @@ import { Studio } from "strobe-native";
 export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play";
 /** Whether a file is a drawing with a stage and a timeline: a scene or a clip. The engine holds both the same way. */
 export const isDrawing = (kind?: Kind) => kind === "scene" || kind === "clip";
+/** How the files of scenes and clips end. Nothing else in the window knows. */
+export const DRAWING = /\.(scene|clip)\.(yaml|json)$/i;
+/** Whether a path is that of a scene or a clip, by its ending. */
+export function drawingOf(path: string) {
+  return (path.match(DRAWING)?.[1].toLowerCase() as "scene" | "clip" | undefined) ?? null;
+}
 export type FileEntry = { path: string; kind: Kind };
 export type Project = { root: string; name: string; files: FileEntry[] };
 export type Ease = "linear" | "in" | "out" | "smooth";
@@ -103,7 +109,7 @@ export function useScene(path: string): boolean {
   return !!attempt(() => {
     show(Studio.openScene(path));
     held.add(path);
-    if (!path.endsWith(".clip.json")) lastScene.set(path);
+    if (drawingOf(path) !== "clip") lastScene.set(path);
     // Someone may have changed the file while another scene was on the stage.
     const changed = Studio.refresh();
     if (changed) show(changed);
@@ -320,7 +326,7 @@ export function make(kind: "doc" | "scene", name: string): string | undefined {
 const sizes = new Map<string, [number, number]>();
 export function sizeOf(path: string): [number, number] {
   if (!sizes.has(path)) {
-    const size = attempt(() => (JSON.parse(readText(path).text) as { size?: [number, number] }).size);
+    const size = attempt(() => JSON.parse(Studio.sceneSize(path)) as [number, number]);
     if (!size) return [1280, 720];
     sizes.set(path, size);
   }

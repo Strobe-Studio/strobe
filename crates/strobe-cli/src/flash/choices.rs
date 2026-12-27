@@ -7,7 +7,7 @@ use super::scripts::many;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
-use strobe_player::{Ease, Key, Kind, Layer, Play, Scene, Setting, Shape, Type, format::{Label, every}, settings::reserved, tween::shapes_at};
+use strobe_player::{names, Ease, Key, Kind, Layer, Play, Scene, Setting, Shape, Type, format::{Label, every}, settings::reserved, tween::shapes_at};
 
 pub const LIST: &str = "references/flash/choices.csv";
 pub const HEAD: &str = "clip,frames,choice,why,setting,options";
@@ -19,7 +19,7 @@ const MAX_SCRIPT: u64 = 8 * 1024 * 1024;
 
 pub type Files = BTreeMap<String, Scene>;
 
-fn stem(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path).trim_end_matches(".clip.json") }
+fn stem(path: &str) -> &str { names::stem(path.rsplit('/').next().unwrap_or(path)) }
 
 // --- What the scripts do -------------------------------------------------------------
 
@@ -384,7 +384,7 @@ impl<'a> Work<'a> {
                 }
                 let still = one.or_else(|| (name.is_none() && !alone || quiet).then_some(first));
                 // In a scene, code reaches the instance itself.
-                if still.is_some() || file.ends_with(".scene.json") {
+                if still.is_some() || names::is_scene(&file) {
                     all(scene, &mut |s| if mine(s) { let now = still.unwrap_or_else(|| at(s.first)); put(s, look, &options, now); });
                     continue
                 }
@@ -418,7 +418,7 @@ impl<'a> Work<'a> {
     #[allow(clippy::too_many_arguments)]
     fn pass_on(&mut self, file: &str, setting: &str, base: &str, clip: &str, options: &[String], first: usize, given: bool) -> Result<(), String> {
         let part = format!("set.{setting}");
-        if self.exported.contains(file) || instances(self.files, file).any(|(f, _)| f.ends_with(".scene.json")) { return Ok(()) }
+        if self.exported.contains(file) || instances(self.files, file).any(|(f, _)| names::is_scene(f)) { return Ok(()) }
         let around: BTreeSet<String> = instances(self.files, file).filter(|(_, i)| !i.tie.contains_key(&part)).map(|i| i.0.clone()).collect();
         for f in around {
             let to = self.need(&f, base, clip, options, first, given)?;

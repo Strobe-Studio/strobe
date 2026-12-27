@@ -4,6 +4,7 @@ pub mod check;
 pub mod editor;
 pub mod live;
 pub mod project;
+pub mod scene_text;
 pub mod scenes;
 pub mod script;
 pub mod settings;

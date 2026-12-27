@@ -10,13 +10,14 @@ use strobe_core::Project;
 use strobe_game::quick::{Game, Out, Trouble};
 use strobe_game::{Files, Finger, Id, Input, Prop, Value};
 use strobe_player::format::Label;
-use strobe_player::{Action, FrameCall, Key, Kind, Layer, Library, Scene, Setting, Shape};
+use strobe_player::{names, Action, FrameCall, Key, Kind, Layer, Library, Scene, Setting, Shape};
 
 pub const MAIN: &str = "scenes/main.scene.json";
 
 pub struct Memory { pub files: BTreeMap<String, Arc<Scene>>, pub library: Library, pub texts: BTreeMap<String, String> }
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
+    fn find(&mut self, stem: &str, what: &str) -> Option<String> { names::both(stem, what).into_iter().find(|p| self.files.contains_key(p)) }
     fn library(&mut self, _: &str) -> &Library { &self.library }
     fn text(&mut self, path: &str) -> Result<String, String> { self.texts.get(path).cloned().ok_or(format!("{path} is not there.")) }
     fn tables(&mut self) -> Option<Vec<String>> { Some(self.texts.keys().cloned().collect()) }

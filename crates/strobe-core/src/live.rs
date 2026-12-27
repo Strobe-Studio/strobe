@@ -1,25 +1,27 @@
 //! A project's files for a running game. It only reads.
-use crate::Project;
+use crate::{Project, scene_text};
 use crate::project::{Shelf, gather};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use strobe_game::Files;
-use strobe_player::{Library, Scene};
+use strobe_player::{Library, Scene, names};
 
 /// What was read, with the stamps of the files. Only what went well is kept, so what is wrong is said each time.
 #[derive(Default)]
 struct Kept { scenes: HashMap<String, (String, Arc<Scene>)>, libraries: HashMap<String, (Shelf, Library)>, problems: Vec<String> }
 
 /// Gives a game the files of a project as they are when it first asks for them. They stay so until the game starts again.
-pub struct Live { project: Project, kept: Arc<Mutex<Kept>>, libraries: HashMap<String, Library> }
+pub struct Live { project: Project, kept: Arc<Mutex<Kept>>, libraries: HashMap<String, Library>,
+    /// The files of clips that were asked for by name, or that there is none.
+    clips: HashMap<String, Option<String>> }
 
 impl Live {
-    pub fn new(project: Project) -> Self { Live { project, kept: Default::default(), libraries: HashMap::new() } }
+    pub fn new(project: Project) -> Self { Live { project, kept: Default::default(), libraries: HashMap::new(), clips: HashMap::new() } }
 
     /// For the next start: what others changed meanwhile is read again, and the rest is there already.
     pub fn again(&self) -> Self {
         self.kept().problems.clear();
-        Live { project: self.project.clone(), kept: self.kept.clone(), libraries: HashMap::new() }
+        Live { project: self.project.clone(), kept: self.kept.clone(), libraries: HashMap::new(), clips: HashMap::new() }
     }
 
     /// What could not be drawn since the last start, each with its path.
@@ -32,7 +34,7 @@ impl Live {
         if let Some((was, scene)) = self.kept().scenes.get(path) && *was == stamp { return Ok(scene.clone()) }
         // These errors name the file already.
         let (text, stamp) = self.project.read(path)?;
-        let scene = Arc::new(Scene::parse(&text).map_err(|e| format!("{path}: {e}"))?);
+        let scene = Arc::new(scene_text::read(path, &text).map_err(|e| format!("{path}: {e}"))?);
         self.kept().scenes.insert(path.into(), (stamp, scene.clone()));
         Ok(scene)
     }
@@ -52,6 +54,14 @@ impl Live {
 impl Files for Live {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.read(path) }
 
+    fn find(&mut self, stem: &str, what: &str) -> Option<String> {
+        if let Some(known) = self.clips.get(stem).filter(|_| what == "clip") { return known.clone() }
+        let found = names::both(stem, what).into_iter().find(|p| self.project.stamp(p).is_ok_and(|s| !s.is_empty()));
+        // Code may ask for the same clip many times in every step.
+        if what == "clip" { self.clips.insert(stem.into(), found.clone()); }
+        found
+    }
+
     fn library(&mut self, path: &str) -> &Library {
         if !self.libraries.contains_key(path) { let l = self.collect(path); self.libraries.insert(path.into(), l); }
         &self.libraries[path]
@@ -64,6 +74,6 @@ impl Files for Live {
     }
 
     fn clips(&mut self) -> Option<Vec<String>> {
-        Some(self.project.files().into_iter().map(|f| f.path).filter(|p| p.starts_with("library/") && p.ends_with(".clip.json")).collect())
+        Some(self.project.files().into_iter().map(|f| f.path).filter(|p| p.starts_with("library/") && names::is_clip(p)).collect())
     }
 }

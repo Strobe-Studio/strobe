@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use strobe_core::script::{Is, Script, Step, Term, Test, What};
 use strobe_core::{Live, Project};
 use strobe_game::quick::{Game, Kind, Out, Start};
-use strobe_game::{Finger, Input, Key, News, Value, World};
+use strobe_game::{Files, Finger, Input, Key, News, Value, World};
 
 /// What happened. It went well when nothing failed and no code had an error.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -55,10 +55,12 @@ const NEAR: f64 = 0.001;
 /// what follows would only tell of the same thing again.
 pub fn play(project: &Project, script: &Script, with: With) -> Report {
     let mut out = Report::default();
-    let files = Live::new(project.clone());
+    let mut files = Live::new(project.clone());
     let kept = files.again();
     let start = Start { data: script.data.clone(), seed: with.seed.or(script.seed).or(Some(1)), ..Default::default() };
-    let mut game = match open_with(project, files, &file(&script.scene), start) {
+    let stem = format!("scenes/{}", script.scene);
+    let scene = files.find(&stem, "scene").unwrap_or(stem);
+    let mut game = match open_with(project, files, &scene, start) {
         Ok(g) => g,
         Err(wrong) => { out.errors = wrong; return out }
     };
@@ -80,7 +82,6 @@ pub fn play(project: &Project, script: &Script, with: With) -> Report {
     out
 }
 
-fn file(scene: &str) -> String { format!("scenes/{scene}.scene.json") }
 fn seconds(steps: u32) -> f64 { steps as f64 / crate::open::RATE as f64 }
 
 /// Why a step of the script did not end well: an error in the game's code, or what to say.
@@ -230,7 +231,7 @@ impl Player<'_> {
             Term::Scene => self.game.world().name().into(),
             Term::Time => seconds(self.out.steps).into(),
             Term::Step => self.out.steps.into(),
-            Term::Count(clip) => self.game.world().all(0, Some(&format!("library/{clip}.clip.json"))).len().into(),
+            Term::Count(clip) => { let mut world = self.game.world(); let file = world.path_of(clip, "clip"); world.all(0, Some(&file)).len().into() }
             Term::Path(names) => self.game.look(names)?,
         })
     }

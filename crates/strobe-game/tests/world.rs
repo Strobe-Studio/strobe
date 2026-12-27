@@ -7,7 +7,7 @@ use std::sync::Arc;
 use strobe_game::{Files, From, How, Id, Input, News, Prop, Value, World};
 use strobe_player::format::{Label, find, hex};
 use strobe_player::play::{self, Place};
-use strobe_player::{Ease, Edge, Key, Kind, Layer, Library, Now, Painter, Play, Resize, Scene, Shape, Values};
+use strobe_player::{names, Ease, Edge, Key, Kind, Layer, Library, Now, Painter, Play, Resize, Scene, Shape, Values};
 
 const MAIN: &str = "scenes/main.scene.json";
 
@@ -15,6 +15,7 @@ const MAIN: &str = "scenes/main.scene.json";
 struct Memory { files: BTreeMap<String, Arc<Scene>>, libraries: BTreeMap<String, Library>, reads: Rc<Cell<u32>> }
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.reads.set(self.reads.get() + 1); self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
+    fn find(&mut self, stem: &str, what: &str) -> Option<String> { names::both(stem, what).into_iter().find(|p| self.files.contains_key(p)) }
     fn library(&mut self, path: &str) -> &Library { &self.libraries[path] }
     fn text(&mut self, path: &str) -> Result<String, String> { Err(format!("{path} is not there.")) }
 }

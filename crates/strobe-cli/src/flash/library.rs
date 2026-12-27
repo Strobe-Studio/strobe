@@ -5,6 +5,7 @@ use super::clips::{Book, Fit, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
 use super::scripts::{FOLDER, Link, Old, sheets};
 use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
 use strobe_core::project::{Together, file_name};
+use strobe_player::names::stem;
 
 pub const LIST: &str = "references/flash/library.csv";
 const MAIN: &str = "scenes/main.scene.json";
@@ -328,7 +329,7 @@ pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
         }
         for (path, clip) in &of {
             let Some(text) = sheets.get(path) else { continue };
-            let new = headed(text, clip.trim_end_matches(".clip.json"));
+            let new = headed(text, stem(clip));
             if new != *text && all.text(path)?.is_some() { all.texts.insert(path.clone(), new); }
         }
     }
@@ -340,7 +341,7 @@ pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
     let (mut new, mut back) = (0, 0);
     if let Some(text) = all.text(choices::LIST)? {
         let mut rows = Table::read(choices::LIST, &text, &["clip", "choice", "setting", "options"])?;
-        let sure: HashMap<String, String> = (0..list.rows.len()).filter(|i| list.get(*i, "from") != "number").map(|i| (list.get(i, "file").to_owned(), last(list.get(i, "file")).trim_end_matches(".clip.json").to_owned())).collect();
+        let sure: HashMap<String, String> = (0..list.rows.len()).filter(|i| list.get(*i, "from") != "number").map(|i| (list.get(i, "file").to_owned(), stem(last(list.get(i, "file"))).to_owned())).collect();
         let named = |f: &str| sure.get(f).cloned();
         let open = (0..list.rows.len()).filter(|i| list.get(*i, "why").starts_with("exported as ")).map(|i| list.get(i, "file").to_owned()).collect();
         let mut work = Work::new(&mut all.scenes, &scripts, &named, open);

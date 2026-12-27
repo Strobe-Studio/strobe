@@ -3,7 +3,7 @@ import { batch, computed, effect, linkedSignal, signal, Storage } from "nsh";
 import { Application, FileDialog } from "nsh/desktop";
 import { endGame, game, inView, restartGame, startGame } from "./game";
 import {
-  cancelExport, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
+  cancelExport, DRAWING, drawingOf, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
 } from "./studio";
 
 /** One side of the window: its tabs, and the one in front. */
@@ -38,10 +38,10 @@ export const isFile = (path: string) => path !== PLAY;
 const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind])));
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
-export const kindOf = (path: string): Kind => (path === PLAY ? "play" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? (path.endsWith(".scene.json") ? "scene" : path.endsWith(".clip.json") ? "clip" : path.endsWith(".md") ? "doc" : "other");
+export const kindOf = (path: string): Kind => (path === PLAY ? "play" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
 export const isText = (path: string) => ["doc", "text", "code", "table"].includes(kindOf(path));
 /** A file's name as it is shown: with its extension, except for scenes and clips. */
-export const nameOf = (path: string) => path.split("/").pop()!.replace(/\.(scene|clip)\.json$/, "");
+export const nameOf = (path: string) => path.split("/").pop()!.replace(DRAWING, "");
 export const isUnsaved = (path: string) => !!unsavedScenes()[path] || textOf(path)?.saved() === false;
 
 export const inFront = computed(() => panes()[focused()]?.on ?? null);

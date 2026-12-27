@@ -4,6 +4,7 @@ pub mod art;
 pub mod clock;
 pub mod format;
 pub mod hit;
+pub mod names;
 pub mod paint;
 pub mod picture;
 pub mod play;

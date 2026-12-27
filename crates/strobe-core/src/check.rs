@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
+use strobe_player::{names::{both, stem}, Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -37,8 +37,11 @@ pub fn check(project: &Project) -> Vec<Finding> {
     let (mut art, mut pictures) = (BTreeSet::new(), BTreeSet::new());
     let mut scenes: BTreeMap<&str, (&str, Scene)> = BTreeMap::new();
     for f in files.iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
-        match project.read(&f.path).and_then(|(text, _)| Scene::parse(&text)) { Ok(s) => { scenes.insert(&f.path, (f.kind, s)); } Err(e) => say(&f.path, None, e) }
+        match project.scene(&f.path) { Ok((s, _)) => { scenes.insert(&f.path, (f.kind, s)); } Err(e) => say(&f.path, None, e) }
     }
+    let mut twins: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    for f in files.iter().filter(|f| matches!(f.kind, "scene" | "clip")) { twins.entry((f.kind, stem(&f.path))).or_default().push(&f.path); }
+    for ((kind, _), same) in twins.iter().filter(|t| t.1.len() > 1) { say(same[0], None, format!("{} are the same {kind} twice. Keep one.", same.join(" and "))); }
     for (path, (_, scene)) in &scenes {
         let (wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
         for e in wrong.into_iter().chain(names(path, scene)) { say(path, None, e); }
@@ -283,11 +286,11 @@ fn misplaced(f: &Entry, there: &HashSet<&str>) -> Option<String> {
         "code" if matches!(folder, "library" | "scenes") => {
             let (path, end) = f.path.rsplit_once('.').unwrap_or((&f.path, ""));
             let what = if folder == "library" { "clip" } else { "scene" };
-            if ![".clip.json", ".scene.json"].iter().any(|e| there.contains(format!("{path}{e}").as_str())) { return Some(format!("belongs to no {what}. Code of its own goes in logic/.")) }
+            if !["clip", "scene"].iter().flat_map(|what| both(path, what)).any(|p| there.contains(p.as_str())) { return Some(format!("belongs to no {what}. Code of its own goes in logic/.")) }
             return (end != "ts").then(|| format!("the code of a {what} is TypeScript and ends in .ts"));
         }
         "code" => ("game code belongs", &["logic"]),
-        "text" if folder == "scenes" && name.to_lowercase().ends_with(".json") => return Some("scenes end in .scene.json, and other JSON belongs in data/".into()),
+        "text" if folder == "scenes" && [".json", ".yaml"].iter().any(|e| name.to_lowercase().ends_with(e)) => return Some("scenes end in .scene.yaml or .scene.json, and other data belongs in data/".into()),
         _ => return None,
     };
     if home.contains(&folder) { return None }

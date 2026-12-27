@@ -5,6 +5,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use strobe_game::{Key, hint};
+use strobe_player::names;
 
 /// How the name of a play script ends.
 pub const END: &str = ".play.json";
@@ -114,7 +115,7 @@ pub fn read(text: &str, files: &[Entry]) -> Result<Script, Vec<Flaw>> {
 
 /// The name of a scene that is there.
 fn scene(name: &str, files: &[Entry]) -> Result<String, String> {
-    let names = || files.iter().filter(|f| f.kind == "scene").filter_map(|f| f.path.strip_prefix("scenes/")?.strip_suffix(".scene.json"));
+    let names = || files.iter().filter(|f| f.kind == "scene").filter_map(|f| f.path.strip_prefix("scenes/")).map(names::stem);
     if names().any(|n| n == name) { Ok(name.into()) } else { Err(format!("There is no scene {name} in scenes/.{}", hint(name, names()))) }
 }
 
@@ -198,7 +199,7 @@ fn term(w: Word, left: bool, files: &[Entry]) -> Result<Term, String> {
     if let Some(clip) = w.strip_prefix("count(") {
         let Some(clip) = clip.strip_suffix(')') else { return Err(format!("{w} is no value.")) };
         let clip = clip.trim().trim_matches(['"', '\'']);
-        let clips = || files.iter().filter(|f| f.kind == "clip").filter_map(|f| f.path.strip_prefix("library/")?.strip_suffix(".clip.json"));
+        let clips = || files.iter().filter(|f| f.kind == "clip").filter_map(|f| f.path.strip_prefix("library/")).map(names::stem);
         return if clips().any(|c| c == clip) { Ok(Term::Count(clip.into())) } else { Err(format!("There is no clip {clip} in library/.{}", hint(clip, clips()))) }
     }
     if w.trim_start_matches(['-', '+']).starts_with(|c: char| c.is_ascii_digit() || c == '.') && let Ok(n) = w.parse::<f64>() && n.is_finite() { return Ok(Term::Value(n.into())) }

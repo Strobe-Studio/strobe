@@ -1,6 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
-// game with code: a title with a button, a level with a ball and two clips that make mistakes, and a scene for the keys.
+// game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, and one
+// that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -58,6 +59,48 @@ const files: Record<string, string> = {
   "library/Loop.ts": clipCode("Loop", "  turns = 0;\n  onPress() {\n    while (true) this.turns++;\n  }"),
 };
 
+/** A scene and a clip in YAML. */
+const written = {
+  "scenes/hill.scene.yaml": `# Written by hand
+strobe: 1
+name: Hill
+size: [1280, 720]
+fps: 24
+length: 24
+background: "#dbeafe"
+layers:
+  - id: ground
+    name: Ground
+    keys:
+      - at: 1
+        shapes:
+          - { id: hill, kind: ellipse, x: 140, y: 420, w: 1000, h: 600, fill: "#22c55e" }
+  - id: things
+    name: Things
+    keys:
+      - at: 1
+        tween: smooth
+        shapes:
+          - { id: sun, kind: clip, name: sun, src: library/Sun.clip.yaml, x: 100, y: 80, w: 200, h: 200 }
+      - at: 24
+        shapes:
+          - { id: sun, kind: clip, name: sun, src: library/Sun.clip.yaml, x: 980, y: 80, w: 200, h: 200 }
+`,
+  "library/Sun.clip.yaml": `strobe: 1
+name: Sun
+size: [100, 100]
+fps: 24
+length: 1
+layers:
+  - id: disc
+    name: Disc
+    keys:
+      - at: 1
+        shapes:
+          - { id: disc, kind: ellipse, x: 0, y: 0, w: 100, h: 100, fill: "#f59e0b" }
+`,
+};
+
 let ready = false;
 effect(() => {
   const p = project();
@@ -66,7 +109,7 @@ effect(() => {
   untracked(() => {
     Studio.write(CLIP, JSON.stringify(clip));
     Studio.write(SCENE, JSON.stringify(scene("Play me", [placed("moving", 440, 150), placed("held", 440, 450, { play: "hold" })])));
-    for (const [path, text] of Object.entries(files)) Studio.write(path, text);
+    for (const [path, text] of Object.entries({ ...files, ...written })) Studio.write(path, text);
     refreshFiles();
     if (p.root.endsWith("/play-many")) setTimeout(() => void many(), 500);
   });

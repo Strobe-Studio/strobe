@@ -1,4 +1,5 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
+use crate::scene_text::only_shown;
 use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -137,8 +138,7 @@ fn handles(s: &Shape, unit: f32) -> Vec<(Handle, P)> {
 
 impl Editor {
     pub fn open(project: Project, path: &str) -> Result<Self, String> {
-        let (text, stamp) = project.read(path)?;
-        let scene = Scene::parse(&text)?;
+        let (scene, stamp) = project.scene(path)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
         let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
         e.read_art();
@@ -160,7 +160,15 @@ impl Editor {
     pub fn run(&mut self, c: Command) -> Result<(), String> {
         let before = self.scene.clone();
         let step = !matches!(c, Command::Pointer { .. } | Command::Undo {} | Command::Redo {} | Command::Save {} | Command::Reload {} | Command::Overwrite {});
-        let result = self.apply(c).and_then(|()| self.scene.check());
+        let (reload, steps) = (matches!(c, Command::Reload {}), self.undo.len());
+        if matches!(c, Command::Undo {} | Command::Redo {}) && let Some(e) = only_shown(&self.path) { return Err(e) }
+        let mut result = self.apply(c).and_then(|()| self.scene.check());
+        if result.is_ok() && !reload && self.scene != before && let Some(e) = only_shown(&self.path) {
+            // A drag ends here, and is no step.
+            self.leave();
+            self.undo.truncate(steps);
+            result = Err(e);
+        }
         if result.is_err() { self.scene = before; self.tidy(); return result }
         if step && self.scene != before { self.remember(before); }
         self.tidy();
@@ -357,6 +365,7 @@ impl Editor {
 
     fn save(&mut self, over: bool) -> Result<(), String> {
         if !over && !self.dirty() { return Ok(()) }
+        if let Some(e) = only_shown(&self.path) { return Err(e) }
         match self.project.write(&self.path, &self.scene.to_text(), (!over).then_some(self.stamp.as_str())) {
             Ok(stamp) => { self.stamp = stamp; self.saved = self.scene.clone(); self.conflict = false; Ok(()) }
             Err(e) if e == CHANGED => { self.conflict = true; Ok(()) }
@@ -365,8 +374,7 @@ impl Editor {
     }
 
     fn reload(&mut self) -> Result<(), String> {
-        let (text, stamp) = self.project.read(&self.path)?;
-        let scene = Scene::parse(&text)?;
+        let (scene, stamp) = self.project.scene(&self.path)?;
         self.cancel();
         if scene != self.scene { let before = std::mem::replace(&mut self.scene, scene.clone()); self.remember(before); }
         self.read_art();

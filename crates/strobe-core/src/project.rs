@@ -1,4 +1,5 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
+use crate::scene_text;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -7,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use strobe_player::{Art, Kind, Library, Picture, Scene, Shape, Type};
+use strobe_player::{names, Art, Kind, Library, Picture, Scene, Shape, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
@@ -43,9 +44,9 @@ const TEXTS: &[&str] = &["readme", "license", "licence", "copying", "notice", "a
 
 /// What a file is, by the end of its name. The window picks its view by this: see docs/design/window.md.
 pub fn kind(name: &str) -> &'static str {
+    if names::is_scene(name) { return "scene" }
+    if names::is_clip(name) { return "clip" }
     let name = name.to_lowercase();
-    if name.ends_with(".scene.json") { return "scene" }
-    if name.ends_with(".clip.json") { return "clip" }
     let Some((_, end)) = name.rsplit_once('.') else { return if TEXTS.contains(&name.as_str()) { "text" } else { "other" } };
     match end {
         "md" => "doc",
@@ -208,6 +209,12 @@ impl Project {
         Ok((text(path, bytes)?, stamp))
     }
 
+    /// A scene or clip, read and checked, and its stamp.
+    pub fn scene(&self, path: &str) -> Result<(Scene, String), String> {
+        let (text, stamp) = self.read(path)?;
+        Ok((scene_text::read(path, &text)?, stamp))
+    }
+
     /// The bytes of a file that is not text, such as a picture, and its stamp.
     pub fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), String> { self.load(path, MAX_BYTES) }
 
@@ -253,7 +260,7 @@ impl Together {
         let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new() };
         for f in project.list(usize::MAX).into_iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
             let (text, stamp) = project.read(&f.path)?;
-            t.scenes.insert(f.path.clone(), Scene::parse(&text).map_err(|e| format!("{}: {}. Nothing was changed.", f.path, e.trim_end_matches('.')))?);
+            t.scenes.insert(f.path.clone(), scene_text::read(&f.path, &text).map_err(|e| format!("{}: {}. Nothing was changed.", f.path, e.trim_end_matches('.')))?);
             t.was.insert(f.path, Was { text, stamp });
         }
         t.before = t.scenes.clone();
@@ -293,7 +300,7 @@ impl Together {
             for k in s.layers.iter_mut().flat_map(|l| &mut l.keys) { each(&mut k.shapes, &follow); }
         }
         let gone: Vec<(&String, Scene)> = moves.iter().filter_map(|(from, to)| Some((to, (from, self.scenes.remove(from)?)))).map(|(to, (from, mut s))| {
-            let stem = |p: &str| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".clip.json").to_owned();
+            let stem = |p: &str| names::stem(p.rsplit('/').next().unwrap_or(p)).to_owned();
             // One that was given another name inside keeps it.
             if s.name == stem(from) { s.name = stem(to); }
             (to, s)
@@ -313,6 +320,9 @@ impl Together {
         }
         new.extend(self.texts.iter().filter(|(p, t)| self.was.get(*p).is_none_or(|w| w.text != **t)).map(|(p, t)| (p.clone(), t.clone())));
         let gone: Vec<&String> = self.before.keys().filter(|p| !self.scenes.contains_key(*p)).collect();
+        for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()).filter(|p| self.scenes.contains_key(*p) || self.before.contains_key(*p)) {
+            if let Some(e) = scene_text::only_shown(p) { return Err(format!("{p}: {e} Nothing was changed.")) }
+        }
         let stamp = |p: &str| self.was.get(p).map_or("", |w| w.stamp.as_str());
         let changed = |p: &str| format!("{p} was changed by someone else just now. Nothing was changed here. Try again.");
         for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()) { if self.project.stamp(p)? != stamp(p) { return Err(changed(p)) } }
@@ -461,7 +471,7 @@ impl Round<'_> {
         let wrong = match kind {
             Kind::Art => put(&mut self.library.art, n, read_art(self.project, n)),
             Kind::Pixels => put(&mut self.library.pictures, n, read_picture(self.project, n)),
-            _ => put(&mut self.shelf.clips, n, self.project.read(n).and_then(|(text, _)| Scene::parse(&text))),
+            _ => put(&mut self.shelf.clips, n, self.project.scene(n).map(|s| s.0)),
         };
         self.news.problems.extend(wrong);
         true

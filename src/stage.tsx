@@ -1,7 +1,7 @@
 // A scene's page: the tools, the stage and the timeline.
 import { computed, gpuView, pixelRatio, Text, untracked, View, type ViewRef } from "nsh";
 import { Icon } from "./icons";
-import { captionsOn, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
+import { captionsOn, drawingOf, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
 import { focusMode, nameOf, panelTab } from "./tabs";
 import { Timeline } from "./timeline";
 import { Tools } from "./tools";
@@ -38,7 +38,7 @@ function Stage() {
   };
   return (
     <View class="flex-1 min-h-0">
-      {conflict() ? <Conflict what={scene()?.path.endsWith(".clip.json") ? "clip" : "scene"} onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
+      {conflict() ? <Conflict what={drawingOf(scene()?.path ?? "") ?? "scene"} onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
       <View ref={(r: ViewRef) => (area = r)} focusable class="flex-1 min-h-0 bg-sidebar">
         <Surface
           testID="stage"

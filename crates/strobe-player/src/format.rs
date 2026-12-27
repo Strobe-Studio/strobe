@@ -5,6 +5,7 @@ use lyon::path::{Path, Winding, builder::BorderRadii, iterator::PathIterator};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
+use crate::names;
 use crate::settings::{self, Setting, Type};
 
 pub const VERSION: u32 = 1;
@@ -121,7 +122,7 @@ impl Action {
                 let name = n.split('(').next().unwrap_or(n).trim().rsplit('.').next().unwrap_or(n);
                 Err(format!("\"{n}\" is not a name. {}", if settings::reachable(name) { format!("Write only {name}.") } else { "A name starts with a letter and has only letters, digits and _.".into() }))
             }
-            Action::Goto(n) => bare("goto", n, (n.contains('/') || n.ends_with(".json")) && !labels.iter().any(|l| l.name == *n)),
+            Action::Goto(n) => bare("goto", n, (n.contains('/') || n.ends_with(".json") || n.ends_with(".yaml")) && !labels.iter().any(|l| l.name == *n)),
             Action::Sound(n) => bare("sound", n, n.contains('/') || Type::Sound.names(n)),
             Action::Play(n) => bare("play", n, false),
             Action::Stop(true) => Ok(()),
@@ -522,7 +523,7 @@ impl Shape {
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("pixels have no fill, stroke, points or shapes inside: put them inside another shape to cut them off") }
         }
         if self.kind == Kind::Clip {
-            if !self.src.as_ref().is_some_and(|s| s.to_lowercase().ends_with(".clip.json")) { return bad("a clip needs a .clip.json file: \"src\"") }
+            if !self.src.as_ref().is_some_and(|s| names::is_clip(s)) { return bad("a clip needs a .clip.yaml file: \"src\"") }
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a clip has no fill, stroke, points or shapes inside: change them in its own file, or colour it with \"tint\"") }
         }
         if self.kind != Kind::Clip && (self.press.is_some() || self.says.is_some() || self.off) { return bad("only an instance of a clip has \"press\", \"says\" and \"off\": make a clip of it") }
@@ -848,7 +849,7 @@ mod tests {
     #[test]
     fn mistakes_with_clips_are_explained() {
         let c = |more: &str| shape(&format!(r##"{{"id":"c","kind":"clip","x":0,"y":0,"w":9,"h":9{more}}}"##));
-        for more in ["", r#","src":"library/a.svg""#] { let e = wrong(vec![c(more)]); assert!(e.contains("\"c\"") && e.contains(".clip.json"), "{e}"); }
+        for more in ["", r#","src":"library/a.svg""#] { let e = wrong(vec![c(more)]); assert!(e.contains("\"c\"") && e.contains(".clip.yaml"), "{e}"); }
         for more in [r##""fill":"#ff0000""##, r##""stroke":"#ff0000""##, r#""points":[[0,0],[1,1]]"#, r#""inside":[{"id":"in","kind":"rect","x":0,"y":0,"w":1,"h":1}]"#] {
             let e = wrong(vec![c(&format!(r#","src":"library/A.clip.json",{more}"#))]);
             assert!(e.contains("\"c\"") && e.contains("a clip has no"), "{e}");

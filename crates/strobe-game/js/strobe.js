@@ -332,7 +332,7 @@ export function strobe(host) {
   }
 
   /** What to call a clip in a sentence. */
-  const whoIs = (m) => (m.id === 0 ? "The scene" : m.file.replace(/^.*\/|\.clip\.json$/g, ""));
+  const whoIs = (m) => (m.id === 0 ? "The scene" : m.file.replace(/^.*\/|\.clip\.(yaml|json)$/gi, ""));
 
   // Over time. A move is { o, m, by, resolve, parts, whole, at, wait, long, curve, short }: "at" are the steps since it was
   // asked for, "wait" those before it begins and "long" those that it takes. "by" is the clip whose code asked, if another
@@ -713,7 +713,7 @@ export function strobe(host) {
   /** The file with the class of a clip or scene. */
   const codes = new Map();
   function codeOf(file) {
-    if (!codes.has(file)) codes.set(file, file.replace(/\.(clip|scene)\.json$/, ".ts"));
+    if (!codes.has(file)) codes.set(file, file.replace(/\.(clip|scene)\.(yaml|json)$/i, ".ts"));
     return codes.get(file);
   }
 

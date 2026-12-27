@@ -17,7 +17,8 @@ impl std::fmt::Display for Wrong {
 pub type Change = (Vec<String>, Option<Value>);
 
 const MAX_TEXT: usize = 8 * 1024 * 1024;
-const MAX_DEPTH: usize = 64;
+/// A scene with shapes as deep in each other as they go needs 71.
+const MAX_DEPTH: usize = 96;
 /// How far a new section stands in, when the file does not show it.
 const STEP: usize = 2;
 
@@ -28,6 +29,12 @@ pub fn read(text: &str) -> Result<Value, Wrong> { Ok(value(&tree(&ended(text))?,
 
 /// The same, but what stands there without quotes is always text, as it is written: off, 1, 050, null.
 pub fn read_words(text: &str) -> Result<Value, Wrong> { Ok(value(&tree(&ended(text))?, true)) }
+
+/// The same content as JSON, with every value on the line where it stands in the YAML.
+pub fn as_json(text: &str) -> Result<String, Wrong> {
+    let text = ended(text);
+    json(&text, &tree(&text)?, &|_| None)
+}
 
 /// The line a name stands on. "3" is also the fourth entry of a list.
 pub fn line(text: &str, path: &[&str]) -> Option<usize> {
@@ -121,7 +128,7 @@ enum What { One(Style, String), Many { list: bool, shape: Shape, entries: Vec<En
 
 /// A value and its bytes in the text.
 #[derive(Debug)]
-struct Node { start: usize, end: usize, what: What }
+pub(crate) struct Node { start: usize, end: usize, what: What }
 
 /// One of a section or a list.
 #[derive(Debug)]
@@ -159,7 +166,7 @@ impl Node {
 fn place(name: &str) -> Option<usize> { name.parse().ok().filter(|i: &usize| i.to_string() == name) }
 
 /// The text with an end to its last line.
-fn ended(text: &str) -> Cow<'_, str> {
+pub(crate) fn ended(text: &str) -> Cow<'_, str> {
     if text.is_empty() || text.ends_with('\n') { Cow::Borrowed(text) } else { Cow::Owned(format!("{text}{}", line_end(text))) }
 }
 
@@ -191,7 +198,7 @@ struct Open { list: bool, shape: Shape, start: usize, line: usize, entries: Vec<
     /// A name that waits for its value: itself, its bytes and what is after the colon.
     name: Option<(String, usize, usize, Option<usize>)> }
 
-fn tree(text: &str) -> Result<Node, Wrong> {
+pub(crate) fn tree(text: &str) -> Result<Node, Wrong> {
     if text.len() > MAX_TEXT { return wrong(1, "This file is larger than 8 MB.") }
     // The lines between them would be read as something else.
     if text.contains("<<<<<<<") && let Some(i) = text.lines().position(|l| l.starts_with("<<<<<<<")) {
@@ -311,7 +318,11 @@ fn explained(text: &str, e: &ScanError, open: &[Open]) -> Wrong {
     let (line, info) = (e.marker().line().min(text.lines().count().max(1)), e.info());
     let has = |s: &str| info.contains(s);
     let says = match open.last() {
-        _ if has("tab") => TAB.into(),
+        _ if has("tab") => {
+            // The parser may stop at the end of the line before.
+            let is = |l: &str| l[..l.len() - l.trim_start().len()].contains('\t');
+            return Wrong { line: text.lines().skip(line - 1).position(is).map_or(line, |i| line + i), says: TAB.into() }
+        }
         _ if has("quote") && has("escape") => "After a \\ in double quotes comes one of n, t, \", \\ or u with four digits. In single quotes a \\ is just a \\.".into(),
         _ if has("trailing content") => "There is something after the closing quote. Put quotes around all of it.".into(),
         _ if has("quote") => "A quote that begins here is never closed.".into(),
@@ -351,8 +362,73 @@ fn value(node: &Node, words: bool) -> Value {
     if node.nothing() { Value::Object(Map::new()) } else { inner(node, words) }
 }
 
+/// A name with its value, for whoever looks for slips.
+pub(crate) struct Met<'a> {
+    /// The name of the section it is in. Empty on the outside and in a list.
+    pub around: &'a str,
+    pub name: &'a str,
+    /// The value as it is written, if it is a word without quotes. Empty when nothing is written.
+    pub word: Option<&'a str>,
+    /// What stands on the line after the colon.
+    pub rest: &'a str }
+
+/// What was read from a text as JSON, as `as_json` gives it. `slip` may say of any name what is wrong with it.
+pub(crate) fn json(text: &str, tree: &Node, slip: &dyn Fn(&Met) -> Option<String>) -> Result<String, Wrong> {
+    let mut j = Json { text, slip, out: String::with_capacity(text.len() + text.len() / 4), at: 0, line: 1 };
+    if tree.nothing() { return Ok("{}".into()) }
+    j.put(tree, "")?;
+    Ok(j.out)
+}
+
+struct Json<'a> { text: &'a str, slip: &'a dyn Fn(&Met) -> Option<String>, out: String,
+    /// How far the text was followed, and the line of it.
+    at: usize, line: usize }
+
+impl Json<'_> {
+    /// Goes on to the line of a place.
+    fn follow(&mut self, to: usize) {
+        if to <= self.at { return }
+        let lines = self.text.as_bytes()[self.at..to].iter().filter(|b| **b == b'\n').count();
+        self.out.extend(std::iter::repeat_n('\n', lines));
+        (self.at, self.line) = (to, self.line + lines);
+    }
+
+    fn word(&mut self, word: &str) { self.out += &serde_json::to_string(word).unwrap_or_default(); }
+
+    fn put(&mut self, node: &Node, around: &str) -> Result<(), Wrong> {
+        self.follow(node.start);
+        match &node.what {
+            What::One(Style::Nothing, _) => self.out += "null",
+            What::One(Style::Plain, w) => match plain(w) {
+                Value::String(w) => self.word(&w),
+                // As it is written, so that no digit changes.
+                Value::Number(_) => self.out += w,
+                v => self.out += &v.to_string(),
+            },
+            What::One(_, w) => self.word(w),
+            What::Many { list, entries, .. } => {
+                self.out.push(if *list { '[' } else { '{' });
+                for (i, e) in entries.iter().enumerate() {
+                    if i > 0 { self.out.push(','); }
+                    if !list {
+                        self.follow(e.start);
+                        self.word(&e.name);
+                        self.out.push(':');
+                        let after = e.after.unwrap_or(e.named);
+                        let word = match &e.node.what { What::One(Style::Nothing, _) => Some(""), What::One(Style::Plain, w) => Some(w.as_str()), _ => None };
+                        if let Some(says) = (self.slip)(&Met { around, name: &e.name, word, rest: &self.text[after..line_stop(self.text, after)] }) { return wrong(self.line, says) }
+                    }
+                    self.put(&e.node, &e.name)?;
+                }
+                self.out.push(if *list { ']' } else { '}' });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// What a word without quotes is.
-fn plain(word: &str) -> Value {
+pub(crate) fn plain(word: &str) -> Value {
     match word { "true" => return true.into(), "false" => return false.into(), "null" | "~" => return Value::Null, _ => {} }
     number(word).map_or_else(|| word.into(), Value::Number)
 }

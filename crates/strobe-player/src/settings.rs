@@ -1,5 +1,6 @@
 //! What a clip lets each of its instances fill in, and where its shapes go when it is shown at another size.
 use crate::format::{Edge, Kind, Scene, Shape, color, hex};
+use crate::names;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -38,8 +39,9 @@ impl Type {
 
     /// Whether a file's name is one for a setting of this type.
     pub(crate) fn names(self, file: &str) -> bool {
+        if self == Type::Clip { return names::is_clip(file) }
         let file = file.to_lowercase();
-        let ends: &[&str] = match self { Type::Picture => &[".png"], Type::Clip => &[".clip.json"], Type::Sound => &[".wav", ".mp3", ".ogg", ".flac"], _ => &[] };
+        let ends: &[&str] = match self { Type::Picture => &[".png"], Type::Sound => &[".wav", ".mp3", ".ogg", ".flac"], _ => &[] };
         ends.iter().any(|e| file.ends_with(e))
     }
 }
@@ -89,7 +91,7 @@ impl Setting {
             Type::Color => "a colour like #ff8800".into(),
             Type::Choice => format!("one of: {}", self.options.join(", ")),
             Type::Picture => "a .png file or null".into(),
-            Type::Clip => "a .clip.json file or null".into(),
+            Type::Clip => "a .clip.yaml file or null".into(),
             Type::Sound => "a .wav, .mp3, .ogg or .flac file, or null".into(),
         }
     }
@@ -311,7 +313,7 @@ mod tests {
             (r#","options":["calm","angry"]"#, "", "at least one of its options"),
             (r#""value":"Button""#, r#""value":"Button","options":["a"]"#, "only a choice"),
             (r#""value":"Button""#, r#""value":"Button","max":3"#, "only a number"),
-            (r#""value":null"#, r#""value":"library/a.png""#, ".clip.json file"),
+            (r#""value":null"#, r#""value":"library/a.png""#, ".clip.yaml file"),
             (r#""src":"icon""#, r#""src":"picture""#, "no such setting"),
             (r#""src":"icon""#, r#""src":"color""#, "is a color and not a clip"),
             (r#""show":"badge""#, r#""show":"mood""#, "mood=calm"),

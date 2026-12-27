@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use strobe_player::play::{self, DEPTH, Since};
-use strobe_player::{Kind, Layer, Library, Living, Painter, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, point, settings};
+use strobe_player::{Kind, Layer, Library, Living, Painter, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, names, point, settings};
 
 /// An instance that is on the stage. 0 is the scene itself. Numbers are not used again while a scene is open.
 pub type Id = u32;
@@ -21,6 +21,9 @@ pub type Id = u32;
 pub trait Files {
     /// A scene or clip, read and checked. Err says why not.
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String>;
+    /// The file that a name stands for. `stem` is its path without the ending, and `what` is "scene" or "clip". When there
+    /// are two, it is the first of `names::both`.
+    fn find(&mut self, stem: &str, what: &str) -> Option<String>;
     /// What is needed to draw it, now or as soon as it is there.
     fn library(&mut self, path: &str) -> &Library;
     /// The files of all clips there are, to say which one somebody may have meant. None: nobody knows.
@@ -122,7 +125,7 @@ fn gather<'a>(s: Cow<Shape>, layer: &'a Layer, key: usize, list: u32, way: Trans
 fn stem(file: &str) -> &str { let name = file.rsplit('/').next().unwrap_or(file); name.split('.').next().unwrap_or(name) }
 
 /// What code calls a clip: its path in library/ without its ending.
-fn called(file: &str) -> &str { file.strip_prefix("library/").unwrap_or(file).trim_end_matches(".clip.json") }
+fn called(file: &str) -> &str { names::stem(file.strip_prefix("library/").unwrap_or(file)) }
 
 /// What is wrong with a value for one of these settings.
 fn refused(clip: &str, all: &[Setting], name: &str, to: &Value) -> Result<(), String> {
@@ -160,7 +163,7 @@ impl World {
 
     /// Opens another scene in place of this one, which stays when the other cannot be read. Whether it did.
     fn change(&mut self, name: &str) -> bool {
-        let path = format!("scenes/{name}.scene.json");
+        let path = self.path_of(name, "scene");
         let mut shelf = Shelf::default();
         match shelf.get(&mut *self.files, &path) {
             Err(e) => { self.news.extend(e.map(News::Trouble)); false }
@@ -174,6 +177,12 @@ impl World {
                 true
             }
         }
+    }
+
+    /// The file of a "scene" or "clip", as code calls it. When there is none, a path that says so when it is read.
+    pub fn path_of(&mut self, name: &str, what: &str) -> String {
+        let stem = format!("{}/{name}", if what == "clip" { "library" } else { "scenes" });
+        self.files.find(&stem, what).unwrap_or_else(|| { let [_, json] = names::both(&stem, what); json })
     }
 
     /// The scene that is open, for its size and background.
@@ -219,7 +228,7 @@ impl World {
     pub(crate) fn has_label(&self, name: &str) -> bool { self.scene().labels.iter().any(|l| l.name == name) }
 
     /// What code calls the scene that is open: its path in scenes/ without its ending.
-    pub fn name(&self) -> &str { let f = self.file(); f.strip_prefix("scenes/").unwrap_or(f).trim_end_matches(".scene.json") }
+    pub fn name(&self) -> &str { let f = self.file(); names::stem(f.strip_prefix("scenes/").unwrap_or(f)) }
 
     /// Paused, nothing moves or reacts but an open menu and what is in it. Another scene is never paused.
     pub fn pause(&mut self, on: bool) {

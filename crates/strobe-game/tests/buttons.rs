@@ -3,13 +3,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use strobe_game::{Files, Finger, From, How, Id, Input, Key as Press, News, Pad, Prop, World};
 use strobe_player::format::{Label, hex};
-use strobe_player::{Action, Art, FrameCall, Key, Kind, Layer, Library, Painter, Play, Scene, Shape};
+use strobe_player::{names, Action, Art, FrameCall, Key, Kind, Layer, Library, Painter, Play, Scene, Shape};
 
 const MAIN: &str = "scenes/main.scene.json";
 
 struct Memory { files: BTreeMap<String, Arc<Scene>>, library: Library }
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
+    fn find(&mut self, stem: &str, what: &str) -> Option<String> { names::both(stem, what).into_iter().find(|p| self.files.contains_key(p)) }
     fn library(&mut self, _: &str) -> &Library { &self.library }
     fn text(&mut self, path: &str) -> Result<String, String> { Err(format!("{path} is not there.")) }
 }

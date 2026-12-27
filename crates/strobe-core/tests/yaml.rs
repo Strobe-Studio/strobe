@@ -159,8 +159,8 @@ fn mistakes_have_their_line() {
 #[test]
 fn strange_files_get_an_answer() {
     let deep = |n: usize| "[".repeat(n) + &"]".repeat(n);
-    assert!(read(&deep(64)).is_ok());
-    assert!(read(&deep(65)).unwrap_err().says.contains("64 levels"));
+    assert!(read(&deep(96)).is_ok());
+    assert!(read(&deep(97)).unwrap_err().says.contains("96 levels"));
     for t in ["[".repeat(100_000), "- ".repeat(100_000), "{a: ".repeat(5000), "? ".repeat(5000), (0..200).map(|n| " ".repeat(n) + "a:\n").collect(), " ".repeat(8 * 1024 * 1024 + 1)] { assert!(read(&t).is_err()); }
     let mut c = Chance(7);
     let parts = ["a", "b: ", ":", "- ", "\n", "\n  ", "\n ", "\t", "{", "}", "[", "]", ", ", "\"", "'", "#", " # x", "|", ">", "|+\n", "&", "*", "!", "%", "---", "...", "é", "😀", "\\", "\\ud83d", "\\ude00", "\r\n", "\r", "\u{feff}", "\u{85}", "? ", "<<", "~", "1", "\0", "\u{2028}"];

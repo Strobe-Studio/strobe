@@ -410,3 +410,20 @@ test("a key that is held moves the ball, and no longer", async () => {
   expect(said(app, "then ")).toEqual(["then 0"]);
   await app.screenshot(".nsh/shots/play-key.png");
 }, 60000);
+
+test("a YAML scene is shown and played, and not changed", async () => {
+  const app = await start(large, "hill");
+  await app.wait(500);
+  await app.screenshot(".nsh/shots/yaml.png");
+  expect(app.count("role:button[Dismiss]")).toBe(0);
+  await app.press("role:button[Rectangle (R)]");
+  await app.drag("id:stage", { x: 90, y: 70 });
+  await app.waitUntil(() => app.texts().some((t) => t.includes("This scene is YAML. This version of Strobe can show it but not save it.")));
+  await app.screenshot(".nsh/shots/yaml-refused.png");
+  await app.press("role:button[Dismiss]");
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => step(app) > 5);
+  const s = await state(app);
+  expect([s.scene, s.trouble, s.error]).toEqual(["scenes/hill.scene.yaml", null, null]);
+  await app.screenshot(".nsh/shots/yaml-game.png");
+}, 60000);

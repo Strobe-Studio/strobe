@@ -102,9 +102,10 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Goto { id, to } => world.play(id, to.from(), How::default())?,
         Ask::Child { id, name } => return Ok(json!(world.child(id, &name))),
         Ask::Children { id } => return Ok(json!(world.children(id))),
-        Ask::All { id, clip } => return Ok(json!(world.all(id, clip.map(|c| file(&c)).as_deref()))),
+        Ask::All { id, clip } => { let file = clip.map(|c| world.path_of(&c, "clip")); return Ok(json!(world.all(id, file.as_deref()))) }
         Ask::Add { id, clip, name, pivot, set, nums } => {
-            let new = world.add(id, &file(&clip), Shape { name, pivot, set, ..Shape::new("", Kind::Clip, 0.0, 0.0, 0.0, 0.0) })?;
+            let file = world.path_of(&clip, "clip");
+            let new = world.add(id, &file, Shape { name, pivot, set, ..Shape::new("", Kind::Clip, 0.0, 0.0, 0.0, 0.0) })?;
             for (prop, value) in nums { world.set(new, prop_of(prop).ok_or("There is no such number.")?, value)?; }
             return Ok(json!(world.tree(new)))
         }
@@ -141,9 +142,6 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
     }
     Ok(Value::Null)
 }
-
-/// The file of a clip, as code calls it.
-fn file(clip: &str) -> String { format!("library/{clip}.clip.json") }
 
 fn way(world: &World, id: Id) -> Value {
     let middle = world.recall(id).map_or([0.0; 2], |n| n.inner().map(|v| v / 2.0));

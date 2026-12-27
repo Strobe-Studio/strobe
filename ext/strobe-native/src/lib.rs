@@ -83,6 +83,9 @@ impl Studio {
         Ok(json!({ "full": full, "bytes": bytes }).to_string())
     }
 
+    /// How wide and high a scene or clip is in its file, as [w, h].
+    pub fn scene_size(path: String) -> Result<String, String> { Ok(json!(project()?.scene(&path)?.0.size).to_string()) }
+
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {
         let path = format!("docs/{}.md", strobe_core::project::slug(&name)?);
@@ -140,7 +143,7 @@ impl Studio {
         let mut last = EXPORT.lock().unwrap_or_else(|e| e.into_inner());
         if last.as_ref().is_some_and(|e| e.state().busy) { return Err("An export is still running. Wait for it, or cancel it first.".into()) }
         let (project, copy) = { let s = open(); let s = s.as_ref().ok_or(CLOSED)?; (s.project().clone(), s.get(&o.path).map(|e| (e.scene.clone(), Some(e.art.clone())))) };
-        let (scene, art) = match copy { Some(c) => c, None => (Scene::parse(&project.read(&o.path)?.0)?, None) };
+        let (scene, art) = match copy { Some(c) => c, None => (project.scene(&o.path)?.0, None) };
         let out = project.root().join(&o.out);
         *last = Some(Export::start(Job { project, scene, art, out, from: o.from.unwrap_or(1), to: o.to, width: o.width, gentle: true })?);
         Ok(())
@@ -230,6 +233,7 @@ mod tests {
         assert_eq!(json(Studio::check().unwrap()), json!({ "busy": true, "findings": null }));
         const ONE: &str = "scenes/scene-1.scene.json";
         Studio::open_scene(ONE.into()).unwrap();
+        assert_eq!(json(Studio::scene_size(ONE.into()).unwrap()), json!([1280.0, 720.0]));
         // Not saved, and still in the picture.
         Studio::run(r##"{"do":"set_background","color":"#ff0000"}"##.into()).unwrap();
         for (options, says) in [(r#"{"path":"X","out":"a.gif"}"#, ".mp4"), (r#"{"path":"gone.json","out":"a.png"}"#, "gone.json"), (r#"{"path":"X","out":"a.png","form":1}"#, "form"), (r#"{"path":"X","out":"a.png","from":99}"#, "48 frames")] {

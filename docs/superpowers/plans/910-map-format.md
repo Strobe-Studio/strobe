@@ -1,6 +1,6 @@
 # The map file and the strobe-map crate
 
-<!-- dangle: depends=545 -->
+<!-- dangle: depends=564 -->
 
 Carries out "Maps" and "Where the code lives" of `docs/design/maps.md`: the file, the tile set, and the sums between tiles and the screen. Nothing is drawn or edited yet.
 

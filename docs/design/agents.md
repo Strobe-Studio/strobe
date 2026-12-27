@@ -49,7 +49,7 @@ An agent can be set to **Keep by itself**; then its change goes in at once, and 
 - What you said, with a yellow line at its left and where it was said.
 - What the agent answers, as Markdown, as it comes in.
 - What it did, one dim line for each step, folded to **12 steps** once it is done.
-- The change: **2 files changed**, Drop, Keep. One row per file: a scene with its frames and **Compare**, a text with its lines added and removed.
+- The change: **2 files changed**, Drop, Keep. One row per file: a scene with its frames and **Compare**, a text with its lines added and removed. After a change of code, levels or tables one quiet line says how the project's tests went in the agent's copy, with **Send back** when some failed. It never stands in the way of Keep.
 - A question from the agent, with the agent's own answers as buttons.
 - At the bottom a box to reply in. Files, clips, frames and pictures can be dropped in. Under it the agent and model at the left, Send or Stop at the right.
 

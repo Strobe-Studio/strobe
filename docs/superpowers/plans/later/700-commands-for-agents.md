@@ -43,6 +43,7 @@ pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, String>;
 | `change` | `path`, `commands` | runs editing commands in order, saves, says what is different |
 | `picture` | `path`, `frames`, `width` | a PNG: one frame, or several in rows with their numbers |
 | `check` | `path` | the findings of `strobe check`, for all or one file |
+| `test` | `words`, `only`, `seed` | what `strobe test` (566) says, for all or for the tests the words choose |
 | `commands` | `about` | the editing commands, each with an example |
 
 ## In the shell
@@ -59,7 +60,8 @@ strobe commands
 
 - `--json` after any of them prints `data` in place of `text`. Without `--out`, a picture goes to the system's temporary folder and its path is printed.
 - They work from anywhere inside a project, as `strobe check` does. Paths count from the project's folder or from where one stands.
-- `strobe render`, `new`, `check` and `import-swf` stay as they are.
+- `strobe render`, `new`, `check`, `test`, `play` and `import-swf` stay as they are. The tool `test` calls the same `strobe_code::tests::run` and prints nothing itself.
+- **`test` answers shortly,** since an agent reads it after every change: all well is one line; else the sum and at most 10 failures of at most 4 lines each, then "and 12 more. Choose with words." `data` has all of them. It takes at most 120 seconds, and then says what did not run. Its `about`: "Run the project's tests. Do this after changing code, a level or a table." It changes nothing (`changes: false`), and it has no way to accept a kept picture (568): that is a command in the shell.
 - Exit code 0, or 1 with one line on stderr that says what to do.
 
 ## look
@@ -99,8 +101,9 @@ A text shape (200) is shown as `words, style Title, "Press Play…"` with at mos
 4. `look` on a scene with 5,000 keys gives under 60 lines and takes under half a second.
 5. `picture` with `11-16` gives a picture 3 frames wide and 2 high. Look at it: the numbers can be read.
 6. Every tool refuses an unknown field, and says which are known.
+7. `test` on a copy with 30 failing tests: under 60 lines, and `data` has 30. On one that passes: one line.
 
-In the skills: `strobe look` comes before reading a scene file, and show `change` and `picture --frames`.
+In the skills (`game-testing` names the tool `test` beside the command): `strobe look` comes before reading a scene file, and show `change` and `picture --frames`.
 
 ## Left out
 

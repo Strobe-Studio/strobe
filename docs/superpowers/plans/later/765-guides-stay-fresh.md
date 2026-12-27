@@ -12,6 +12,8 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.m
 
 New `crates/strobe-core/src/guides.rs` and `template/history.txt`; `project.rs`; `crates/strobe-cli/src/main.rs`; `scripts/guides.sh`; `src/files.tsx` or where notices show; `ext/strobe-native/src/lib.rs`; tests; the template itself.
 
+`strobe guides` and `--add` are there since 564: they put in what is missing and the rule about tests into an `AGENTS.md` without it, and never write over anything. This plan adds making old ones new. The rule about tests stays within the first 15 lines of `AGENTS.md`, whatever else is moved.
+
 ## How one knows what was changed
 
 `template/history.txt` holds one line for each version of each guide that was ever shipped: hash (blake3, 16 letters), a space, the path. `scripts/guides.sh` adds the present ones; a test fails when a guide's present hash is missing and says to run the script. Fill in the past once from the repository's history (`git log --format=%H -- crates/strobe-core/template` and `git show`; reading only).
@@ -23,7 +25,8 @@ For each guide in a project:
 | same as today's | nothing |
 | its hash is in the history | write today's: nobody changed it |
 | not there, and the project has the others | add it if the guide is new since then (its first line in the history is younger than any version in the project), else the person removed it: leave it |
-| anything else | the person changed it: leave it, and offer the difference |
+| `AGENTS.md`, changed only by the paragraph that `--add` put in (take it out, then its hash is in the history) | write today's |
+| anything else | the person changed it: leave it, and offer the difference. For an `AGENTS.md` that does not name `strobe test`, offer **Add the rule about tests** as well, which does what `--add` does |
 
 Line ends do not count: hash with `\n`.
 
@@ -47,7 +50,7 @@ Go through all skills once, now that commands, MCP, comments and copies exist:
 ## Tests
 
 1. Each row of the table, with a project made from an old version (keep one old skill's text in the test).
-2. A changed guide is never written. Twice in a row changes nothing the second time.
+2. A changed guide is never written, except for the paragraph about tests, and only when the person asks for it. Twice in a row changes nothing the second time.
 3. The code blocks of all skills run.
 4. The line in Files, once, with a picture (`scripts/hidden.sh`).
 

@@ -123,7 +123,7 @@ One step, always in this order:
 
 ## Playing without a screen
 
-`strobe play my-game --script tests/first-level.play.json` plays as fast as it can and answers with what happened. For agents, and for a test run:
+`strobe play my-game --script tests/first-level.play.json` plays as fast as it can and answers with what happened. For agents, and as one of the three kinds of test that `strobe test` runs (`testing.md`):
 
 ```json
 { "scene": "level-1", "seed": 7, "steps": [

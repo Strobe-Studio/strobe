@@ -30,7 +30,7 @@ strobe mcp --project /copy --home /path --agent bounce-timing     # how Strobe s
 - Marks: `readOnlyHint` for tools that do not change anything (`changes: false`), `openWorldHint: false` for all.
 - `text` is a text block. Each picture is an image block (PNG, base64) of at most 1568 pixels on the longer side; larger ones are made smaller before sending. `data` is `structuredContent`.
 - Something the agent can fix, such as a wrong id, is a tool result with `isError: true` and our sentence. Only an unknown tool or a broken request is a protocol error.
-- The instructions sent with the server's info, at most 8 lines: what Strobe is, start with `strobe_project`, read `AGENTS.md`, use `strobe_change` for scenes and ordinary editing for text, look at `strobe_picture` before saying it is done.
+- The instructions sent with the server's info, at most 8 lines: what Strobe is, start with `strobe_project`, read `AGENTS.md`, use `strobe_change` for scenes and ordinary editing for text, look at `strobe_picture` before saying it is done, and run `strobe_test` after changing code, a level or a table.
 - Work runs in `spawn_blocking`, one call at a time for each file. A panic becomes an error result; the server lives on.
 - **Nothing but the protocol goes to stdout.** Search `tools.rs` and `render.rs` for `println!` and turn what is reached from tools into `text` or `eprintln!`.
 - The graphics card is opened at the first picture, not at the start, so the server starts in under 100 ms.
@@ -60,7 +60,7 @@ Add both files to `GUIDES` and update the copy in `examples/first-bounce` (`crat
 `crates/strobe-cli/tests/mcp.rs` starts the real program with `env!("CARGO_BIN_EXE_strobe")` in a copy of the example:
 
 1. With `rmcp`'s client (dev-dependency, features `client` and `transport-child-process`), once with the old handshake and once in `Discover` mode: the tools are listed, each has a description under 400 characters and a schema of type object.
-2. `strobe_look` gives the text `strobe look` gives.
+2. `strobe_look` gives the text `strobe look` gives. `strobe_test` passes on the example, and with a test that fails gives its file and line; a failed test is an ordinary result, not `isError`.
 3. `strobe_change` changes the file; a wrong id gives `isError` and leaves it.
 4. `strobe_picture` gives a PNG that opens and is no larger than asked.
 5. Twenty calls at once all come back, and stdout holds only lines that are JSON.

@@ -14,7 +14,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.m
 
 ## Files
 
-New crate `crates/strobe-agents` (AGPL-3.0, depends on `strobe-core`): `lib.rs` (`Agents`), `run.rs` (one agent's thread), `talk.rs` (what was said), `known.rs` (how to start the known ones), `src/bin/fake-agent.rs` (for tests), `tests/agents.rs`. `crates/strobe-cli/src/main.rs`: `strobe agent`.
+New crate `crates/strobe-agents` (AGPL-3.0, depends on `strobe-core` and `strobe-code`): `lib.rs` (`Agents`), `run.rs` (one agent's thread), `talk.rs` (what was said), `known.rs` (how to start the known ones), `src/bin/fake-agent.rs` (for tests), `tests/agents.rs`. `crates/strobe-cli/src/main.rs`: `strobe agent`.
 
 ## From outside
 
@@ -69,6 +69,7 @@ Any other: a name and a command, kept in `<config folder>/strobe/agents.json`. `
 - `session/request_permission`: the state is `Asks`; the answer goes back with the option's id, or `cancelled` on Stop. Strobe adds no questions of its own.
 - Config options (model, mode) are passed through as they are.
 - At the end of a turn: `work.change()`. If it is not empty, a `Change` entry. `refusal`, `max_tokens` and the like become a `Note` in plain words.
+- **Tests after a change.** When the change holds code (`logic/`, `library/**/*.ts`, `scenes/*.ts`), something in `levels/`, `data/` or `tests/`, and the project has tests, `strobe_code::tests::run` (566) runs **in the agent's copy**, on a thread of its own with one processor left free, for at most 120 seconds. The entry is there at once and is told anew when the answer comes: `Change { files, state, tests: Option<Tests> }`, `enum Tests { Running, Passed(u32), Failed { count: u32, of: u32, says: String }, Stopped(String) }`; `says` is the short answer of the tool `test` (700). It informs only: the state stays `Done`, and `keep` never waits for it. A new message, Keep or Drop: a run that is still going is ended; what was found stays. The next message tells the agent nothing by itself. `pub fn send_failures(&mut self, id: &str)` sends `says` with the sentence "These tests failed after your change. Mend the game, not the tests, unless the rule was meant to change."
 - An agent set to keep by itself: `keep` at once if nothing clashes.
 
 **After a restart:** `talk.jsonl` in the work folder holds the entries, one a line, written as they are finished. The program starts again only at the next message: with `session/load` if `loadSession` is there (throw away the replayed entries), else a new session with a summary: the task, the last 20 entries.
@@ -91,7 +92,8 @@ Speaks real ACP and does what the message says: `say hello`, `write docs/a.md te
 4. Two at once on one scene, both kept.
 5. Open `Agents` anew: the talk is there, and a message goes on.
 6. `since` gives each entry once, and a growing one again with its new length.
-7. By hand with one real agent, if one is installed. Say which, and what did not work.
+7. The fake agent changes a rule: `Running`, then `Failed` with the test's name; the person's project is untouched by the run; `send_failures` reaches it; it mends the rule: `Passed`. It changes a document only: no tests. `keep` while they run works.
+8. By hand with one real agent, if one is installed. Say which, and what did not work.
 
 ## Left out
 

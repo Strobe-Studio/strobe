@@ -7,14 +7,13 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 What 565 left out because gamepads (537), saved values (547) and the list of tools (700) were not there yet.
 
-Files: `crates/strobe-code/src/play.rs`; `crates/strobe-cli/src/tools.rs`, `tests/play.rs`; the template's `check-your-work` and `game-code` skills.
+Files: `crates/strobe-code/src/play.rs`; `crates/strobe-cli/src/tools.rs`, `tests/play.rs`; the template's `game-testing` skill (the new steps).
 
 ## What is new
 
 - `hold` takes `pad:a` for the first gamepad's button and `pad:left` for its stick, with `"to": [1, 0]`.
 - `"saves": { "progress": { "level": 2 } }` in a script: what the game finds saved. Saves are in memory; what the game saved is in the answer as `saved`.
 - Agents reach it over MCP: `play` in the list in `tools.rs`, with the script as its input and pictures as pictures.
-- `check-your-work` gets the two sentences about `strobe check` and `strobe play --all` that `game-code` has.
 
 ## Tests
 

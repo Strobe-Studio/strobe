@@ -37,7 +37,7 @@ A column of at most 720, in the middle, the newest at the bottom. It stays at th
 | Did | one dim line: a small sign for its kind, and the title. Three or more in a row fold to **12 steps** when the turn is over |
 | Plan | a list with ticks, replaced in place |
 | Asks | the question in a plate with its options as buttons; `1` to `9` press them while the page has the focus |
-| Change | a plate: **2 files changed**, at its right Drop and Keep. One row for each file: its kind's icon, name, and dim `says` ("frames 12 to 15", "+4 −1"). A press opens the file as the agent has it (755) |
+| Change | a plate: **2 files changed**, at its right Drop and Keep. One row for each file: its kind's icon, name, and dim `says` ("frames 12 to 15", "+4 −1"). A press opens the file as the agent has it (755). Below the rows one quiet line about the tests, if there are any (740): "Running the tests", "41 tests passed", or "2 of 41 tests failed" with **Send back**. A press on the words folds out which. Send back gives them to the agent as the next message. Keep looks and works the same in every case |
 | Note | dim and small |
 
 After Keep the plate shows **Kept** and **Undo** (`take_back`); after Drop, **Dropped** and **Bring back** as long as the copy has it. Clashes: under the file's row, "You both changed frame 13, ball, height" with Yours, Theirs, and, for whole files, Theirs as a new file. Keep is off until each is decided.
@@ -54,7 +54,8 @@ After Keep the plate shows **Kept** and **Undo** (`take_back`); after Drop, **Dr
 2. `ask`: the row turns yellow; press an answer; it goes on.
 3. A scene is open and has unsaved work while a change to it is kept: both are there.
 4. `crash`: red, with a sentence and **Try again**.
-5. The page beside a scene, at 1500 by 920 and 1000 by 640. Look at the pictures: nothing is cut off, and the column stays readable at 380 wide.
+5. A change that breaks a test: the line says so, Send back shows as what you said, the agent mends it, "passed". Another with Keep pressed at once: it is kept, and nothing asks.
+6. The page beside a scene, at 1500 by 920 and 1000 by 640. Look at the pictures: nothing is cut off, and the column stays readable at 380 wide.
 
 Run it with `scripts/hidden.sh nsh test --target linux Agents.test.tsx`. Also type in a document while a fake agent talks for 30 seconds: no key may be late or lost.
 

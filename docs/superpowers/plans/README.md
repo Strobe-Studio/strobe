@@ -27,7 +27,9 @@ It runs in this order. The numbers are not in order, since the plans kept the na
 | 535 | Keys and pointer in code | Steer something with the arrow keys or the mouse | 550 |
 | 565 | `strobe play`: a game played by script | Agents play and check by themselves; the skill `game-code` | 550, 535 |
 | 545 | Repeatable chance, tables of numbers | Change a number in `data/guns.csv` and the game follows | 565 |
-| 910 | The map file | `strobe check` reads a map | 545 |
+| 566 | `strobe test`: one command, and tests for rules | Write `logic/rules.test.ts`, run `strobe test`, see file, line, expected and came | 545, 565 |
+| 564 | Hundreds of games, and agents who know the tests | 300 games by the computer with the seed that failed; the skill `game-testing`; the rule in `AGENTS.md` | 566 |
+| 910 | The map file | `strobe check` reads a map | 545; order |
 | 912 | What can be reached | Tests only | 910 |
 | 920 | Drawing maps | See an isometric map with things in front and behind | 910 |
 | 570 | Maps in code: places, standing, walking | Press a tile and a character walks there | 920, 520, 522, 535 |
@@ -75,7 +77,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 700 to 790 | Agents |
 | 220 to 390 | Text, boards, sound and tables in the window; formulas |
 | 400 to 490 | Games for browsers and programs |
-| 507 to 567 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page |
+| 507 to 569 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page, kept pictures and tests in the window |
 | 574, 915 to 950 | More maps in code; the map editor |
 | 579 to 590 | The rest of old Flash games: fewer keys, levels, lists of numbers, newer `.fla` files |
 | 600 to 690, 800 to 990 | Pixels, and everything else |
@@ -88,6 +90,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 535, 536 | 537: gamepads, browsers, programs, `.mid` |
 | 545 | 547: saving, named values; 370: formulas |
 | 565 | 567: gamepads, saved values, the tool over MCP |
+| 566, 564 | 568: kept pictures; 569: tests in the window; 700 to 750: the tool over MCP, tests after an agent's change |
 | 570, 572 | 574: other maps, changed tiles, the camera, types |
 | 576, 584 | 579: pictures, buttons' words and areas, masks, data |
 | 910, 912, 920 | 915: changing maps |

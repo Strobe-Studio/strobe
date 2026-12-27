@@ -40,7 +40,7 @@ Files: new `crates/strobe-code/src/play.rs`; `crates/strobe-cli/Cargo.toml`, `sr
 
 A text with a comparison is `<value> <== != < <= > >=> <value>`. Values: numbers, words in quotes or without, `true`, `false`; `scene` (its name), `time`, `step`, `count(Enemy)`; or a path of names from the scene: `hero.x`, `dialog.title.label`, and the user's own fields: `hero.lives`. Read it with a small parser and look the names up; **it is never run as code**. An unknown name is a failure with a hint. Numbers are equal within 0.001.
 
-Unknown fields are errors, with the number of the step: "Step 4 has \"pres\". Did you mean press?"
+`line` is the line of the file on which the step begins (`play.rs` keeps it while reading). Unknown fields are errors, with the number of the step: "Step 4 has \"pres\". Did you mean press?"
 
 ## The command
 
@@ -48,14 +48,14 @@ Unknown fields are errors, with the number of the step: "Step 4 has \"pres\". Di
 
 ```
 level-1, 900 steps, 15.0 seconds of play in 0.4 seconds
-  step 8  expect hero.x > 400   it is 312.5
+  tests/first.play.json:10  step 8  expect hero.x > 400   it is 312.5
 Console:
   step 211  library/Coin.ts:9  taken 3
 ```
 
 - Exit code 0 when all went well, 1 for a failure or an error in the code (a published game would go on; here it stops), 2 when it could not start.
-- `--json`: `{ ok, steps, seconds, failed: [{step, says}], errors: [{path,line,column,says}], console, said, pictures }`.
-- `strobe play [folder] --all` runs every `tests/**/*.play.json`, several at once, and prints one line each and a sum. `strobe check --play` does it too, so one command checks everything.
+- `--json`: `{ ok, steps, seconds, failed: [{step, line, says}], errors: [{path,line,column,says}], console, said, pictures }`.
+- `strobe play [folder] --all` runs every `tests/**/*.play.json`, several at once, and prints one line each and a sum. (566 puts it together with the rest into `strobe test`.)
 - `tests/` in a project becomes a known folder: "Play scripts, as `name.play.json`", in `check.rs` and the template's table. `strobe check` reads each one and says what does not fit, without playing.
 
 If `strobe play` means something else by now, keep that under its own option and report it.
@@ -67,6 +67,7 @@ If `strobe play` means something else by now, keep that under its own option and
 ## Tests
 
 - The example's script: the ball is on the ground at step so-and-so.
+- The line of a failed step, also when a step goes over several lines.
 - Each kind of step; `press` on something covered, off, hidden, gone.
 - The same script 20 times, also with 8 at once: the whole report is equal.
 - The comparison reader: precedence is not needed, but words with spaces in quotes, negative numbers and rubbish are.

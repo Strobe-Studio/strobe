@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/settings.md`, `docs/design/agents.md`, `.a
 
 An agent can see and steer the window that is open: open a file, go to a frame, select, play, change the layout, run any menu entry, take a picture. And a test fails when the window can do something that has no command. Preferences gets **Connect an agent**.
 
-Files: new `ext/strobe-native/src/door.rs`, `lib.rs`, `Cargo.toml`; new `src/door.ts`, `src/commands.ts`, `src/preferences.tsx`, `App.tsx`; new `crates/strobe-cli/src/window.rs`, `tools.rs`, `mcp.rs`; `crates/strobe-core/src/window.json`; `scripts/test.sh`; new `Door.test.tsx`; the template's skill `settings` or `check-your-work` (a short part).
+Files: new `ext/strobe-native/src/door.rs`, `lib.rs`, `Cargo.toml`; new `src/door.ts`, `src/commands.ts`, `src/preferences.tsx`, `App.tsx`; new `crates/strobe-cli/src/window.rs`, `tools.rs`, `mcp.rs`; `crates/strobe-core/src/window.json`; `bin/test`; new `Door.test.tsx`; the template's skill `settings` or `check-your-work` (a short part).
 
 ## The door
 
@@ -65,7 +65,7 @@ Add to the skill `nsh-window` one line: a new entry needs `outside`, a new nativ
 
 A part of Preferences, after Agents: a sentence, "Any agent that speaks MCP or can run a command can use Strobe.", then one row for each of `strobe mcp --setup --json` with its lines and **Copy**, and "Another agent" with command `strobe` and argument `mcp`. If `strobe` is not on the PATH, say so, with the full path in the lines. Ask `connect.rs` through the native module; do not write the lines twice.
 
-## Tests (`Door.test.tsx`, through `scripts/hidden.sh`)
+## Tests (`Door.test.tsx`, through `bin/hidden`)
 
 - The app runs; the test starts the real `strobe` program and goes through every row of the table; pictures of the window after it. `picture` of the window opens and is not empty.
 - Type in a document while 200 `state` calls come in: no letter is lost or late. A drag on the stage goes on.
@@ -83,8 +83,8 @@ Other computers, pressing buttons by place, several windows steered by one call,
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-cli && scripts/hidden.sh nsh test --target linux Door.test.tsx`.
+- Quick check while working: `cargo test -q -p strobe-cli && bin/hidden nsh test --target linux Door.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

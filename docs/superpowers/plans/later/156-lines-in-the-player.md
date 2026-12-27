@@ -128,4 +128,4 @@ Properties (157), inside and outside edges and single sides (166), the graph (16
 - Every new test above exists and passes, and you have looked at the pictures made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

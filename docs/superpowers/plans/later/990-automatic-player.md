@@ -63,10 +63,10 @@ Three tiny levels in `crates/strobe-cli/tests/levels/`:
 3. A room seen from the side with a jump over a gap that needs a run-up. Write down how long it took.
 4. The keys kept for 1 finish it again in `strobe play`, and in a second run with the same seed the answer is the same.
 5. A level with an error in one corner: found, and the way to it can be played.
-6. One picture each of the answer in the window, with `scripts/hidden.sh`.
+6. One picture each of the answer in the window, with `bin/hidden`.
 
 ## Left out
 
 Learning from many games, judging whether a level is fun or hard, enemies that must be fought cleverly, playing games made elsewhere.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

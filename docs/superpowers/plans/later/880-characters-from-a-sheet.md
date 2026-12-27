@@ -57,11 +57,11 @@ New `crates/strobe-core/src/figure.rs` and `tests/figure.rs`; `crates/strobe-cli
 2. The poses' picture; look at it.
 3. A pose kept and set again gives the same turns; `undo` takes it back.
 4. Dragging the hand's group with joints shown turns only the hand; dragging the upper arm takes the hand along.
-5. The window: from a board's frame to a take with the fake agent; pictures with `scripts/hidden.sh`.
+5. The window: from a board's frame to a take with the fake agent; pictures with `bin/hidden`.
 6. Your three figures, made the way that won: pictures of the poses in the report, with an honest judgement.
 
 ## Left out
 
 Bending shapes smoothly at a joint, dragging a hand so that the arm follows (inverse movement), making a walk by itself, 3D.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

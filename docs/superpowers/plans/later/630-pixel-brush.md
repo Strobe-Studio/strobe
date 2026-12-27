@@ -79,4 +79,4 @@ Say in your report whether you tried a real pen tablet. If there was none, say s
 
 Brush tips from pictures, tilt, wet paint, brush presets.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

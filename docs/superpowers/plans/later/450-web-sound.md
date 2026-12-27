@@ -29,7 +29,7 @@ export class Sounds {
 - Decoded sound is 10 MB a minute. Keep the ones of the open scene and at most 100 MB of others, letting go of the oldest.
 - When, from where, how fast, how loud, fades, repeats and end come from **`cues(scene, frame)`** in `strobe-sound` (plan 300), the one set of rules for the editor, videos, programs and this. `scene()` of 420 gives them as JSON. Each cue becomes an `AudioBufferSourceNode` (`playbackRate`, `loopStart`, `loopEnd`, `start(when, offset, duration)`) and a `GainNode`. Fades are `t * t`: `setValueCurveAtTime` with 32 points. An `event` sound (310) starts only when the picture reaches its frame, and goes on over a repeat, 8 at once at most. `x / (1 + |x|^8)^(1/8)` over all of it: a `WaveShaperNode`.
 - **`.mid` files** do not play yet: no browser plays them, and 355 brings our own way, a little at a time. Until then they are left out of the list before anything else looks at it, so nothing waits for them, and a scene with nothing but a song counts as one without sound. One clear message, once for a game: "This game has MIDI music. The web player cannot play it yet; everything else plays." `strobe publish` prints it for `web` and `html`, and the page writes it to the console. Keep it in one place in each, so that 355 can take it out.
-- `strobe-sound` gets a Cargo feature `speaker`, on by default, which holds everything that needs `kira` or `cpal`. `strobe-web` uses it without. `cargo tree -p strobe-web`, with and without `text`, then shows neither; add that to `scripts/web.sh --check`.
+- `strobe-sound` gets a Cargo feature `speaker`, on by default, which holds everything that needs `kira` or `cpal`. `strobe-web` uses it without. `cargo tree -p strobe-web`, with and without `text`, then shows neither; add that to `bin/web --check`.
 - **Late sounds.** `look` starts a sound that has been decoded since: at the place in its middle where it should be by now, with a fade in of 20 ms so it does not click.
 
 ## In step
@@ -78,8 +78,8 @@ MIDI songs (355), sounds from code (537), sounds within clips unless the format 
 
 ## When you are done
 
-- Quick check while working: `scripts/web.sh --check && node --test crates/strobe-web/tests/sound.mjs`.
+- Quick check while working: `bin/web --check && node --test crates/strobe-web/tests/sound.mjs`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/web.sh --check && node --test crates/strobe-web/tests/`
+Done when: `bin/web --check && node --test crates/strobe-web/tests/`

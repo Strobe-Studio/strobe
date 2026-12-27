@@ -94,4 +94,4 @@ With `STROBE_WORK` in a temporary folder:
 
 Starting agents (740), the window (750, 755), copies on other computers.
 
-Done when: `cargo test -q -p strobe-core` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-core` and `bin/test`

@@ -52,11 +52,11 @@ The names in game code are settled by the plans of the 500s; look there first. W
 1. Round trips of the three lines above; `@@`; a link to nothing is a finding, not a failure to load.
 2. Moving, doubling (new id, same settings; links between two doubled objects go to the doubles), removing, each with undo.
 3. Pointer on an object that stands behind a house: the house covers it, so a press takes the house's tile only with the Pick tool; the Object tool takes the object.
-4. Put a clip with settings on the map in `Map.test.tsx`, change its color in Properties, see it in the picture, and find it in the file. Run it with `scripts/hidden.sh`.
+4. Put a clip with settings on the map in `Map.test.tsx`, change its color in Properties, see it in the picture, and find it in the file. Run it with `bin/hidden`.
 5. The largest case: 5,000 objects; selecting and dragging stays under 8 ms for each move in a release build.
 
 ## Left out
 
 Paths for guards to walk (an ordered row of areas linked to each other does it for now), objects that are drawn by code, templates.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

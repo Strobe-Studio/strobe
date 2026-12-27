@@ -101,7 +101,7 @@ strobe settings files                   # where each file lies, and whether it i
 - Order: default, mine, project; one wrong value beside a good one; a broken file after a good one, then mended; a broken file is not written.
 - Two threads with 200 changes each to one file, none lost. A link stays a link.
 - `cargo tree -p strobe-player -p strobe-gpu -p strobe-sound -e normal` names no `saphyr` and no `strobe-core`: a test that runs cargo, and holds for every crate that ships in games.
-- The command: each line above, with `STROBE_CONFIG` in a temporary folder. `scripts/test.sh` sets `STROBE_CONFIG` and `STROBE_STATE` to folders in its `$work` before anything runs, so no test ever reads or writes the person's own files; say so in `AGENTS.md` under "Commands".
+- The command: each line above, with `STROBE_CONFIG` in a temporary folder. `bin/test` sets `STROBE_CONFIG` and `STROBE_STATE` to folders in its `$work` before anything runs, so no test ever reads or writes the person's own files; say so in `AGENTS.md` under "Commands".
 
 ## Left out
 
@@ -113,4 +113,4 @@ strobe settings files                   # where each file lies, and whether it i
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

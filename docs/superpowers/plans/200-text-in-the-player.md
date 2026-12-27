@@ -130,4 +130,4 @@ If `crates/strobe-core/src/summary.rs` is there (067): a text shape is shown as 
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

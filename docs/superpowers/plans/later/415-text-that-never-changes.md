@@ -48,7 +48,7 @@ The report of 410 gets `text: "none" | "fixed" | "live"` and, for live, up to th
 ## Tests
 
 - A project with a title, a wrapped paragraph, an outlined and a turned text, one with `shrink`, one with a second font, and a title whose size grows in a tween over 20 frames: `needs` is empty, no font is in the pack.
-- **The same picture:** every frame of it painted from the pack by a player built **without** `text`, and from the project with it: vertices and indices equal byte for byte. Test the first in a small crate or a second `cargo test --no-default-features` in `scripts/test.sh`; look at how 200 tests without the feature.
+- **The same picture:** every frame of it painted from the pack by a player built **without** `text`, and from the project with it: vertices and indices equal byte for byte. Test the first in a small crate or a second `cargo test --no-default-features` in `bin/test`; look at how 200 tests without the feature.
 - Each reason alone makes it live: `{score}`, a button with `{label}`, a clip that grows, a text pinned left and right, a tween of 700 frames. A text with `{{` is fixed. A tie of `fill` is fixed.
 - A clip nobody shows, in a project with a `.ts` file, has `{x}`: live, since code can add it.
 - `key` of three texts is written into the test as numbers.
@@ -64,4 +64,4 @@ The two web players (420, 440), captions (they are the page's own text), making 
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -7,11 +7,11 @@ Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.
 
 One file, `strobe.js`, that a page adds to show games: `<strobe-player src="game.strobe">`. It loads, shows the first picture early, plays, fits its place, and works on sites that strip unknown tags. `strobe publish --to web` writes the folder. Sound comes in 450.
 
-Files: new `crates/strobe-web/js/player.js`, `js/tag.js`, `js/looks.css.js`; `scripts/web.sh` (puts it together); new `crates/strobe-publish/src/web.rs`, `src/index.html`; `crates/strobe-cli/src/main.rs`; `crates/strobe-web/size.json`; new `crates/strobe-web/tests/page.mjs`.
+Files: new `crates/strobe-web/js/player.js`, `js/tag.js`, `js/looks.css.js`; `bin/web` (puts it together); new `crates/strobe-publish/src/web.rs`, `src/index.html`; `crates/strobe-cli/src/main.rs`; `crates/strobe-web/size.json`; new `crates/strobe-web/tests/page.mjs`.
 
 ## One file
 
-`scripts/web.sh` makes `dist/web/strobe.js`: a classic script (no `type="module"` needed), one function around everything, holding the JavaScript files, the shaders, and the WebAssembly packed with raw deflate and written as base64. There is no bundler: the files are written as plain modules that import only each other; the script (a few lines of Python or Node are fine, both only for our build) puts them in order, and takes out the `import` and `export` words. Keep to `export class`, `export function`, `export const` and `import { a, b } from "./x.js"`, so that this stays simple. No minifier: comments and leading spaces are removed, no more.
+`bin/web` makes `dist/web/strobe.js`: a classic script (no `type="module"` needed), one function around everything, holding the JavaScript files, the shaders, and the WebAssembly packed with raw deflate and written as base64. There is no bundler: the files are written as plain modules that import only each other; the script (a few lines of Python or Node are fine, both only for our build) puts them in order, and takes out the `import` and `export` words. Keep to `export class`, `export function`, `export const` and `import { a, b } from "./x.js"`, so that this stays simple. No minifier: comments and leading spaces are removed, no more.
 
 **Two of them:** `dist/web/strobe.js` around `strobe.wasm`, and `dist/web/strobe-text.js` around `strobe-text.wasm` (420). All else in them is the same.
 
@@ -19,7 +19,7 @@ At start: base64 to bytes, `DecompressionStream("deflate-raw")`, `WebAssembly.co
 
 Give `size.json` an entry for each (packed with gzip, as a server sends it), with the same limits: 450,000 for `strobe.js`, 1,000,000 for `strobe-text.js`. Base64 of packed bytes grows by about 1 % after gzip.
 
-How `strobe-publish` gets the file: `fn player(name: &str) -> Result<Vec<u8>, String>` looks in the folder `STROBE_PLAYERS`, then in `players/` beside the running program, then in `dist/web` of the source folder (`env!("CARGO_MANIFEST_DIR")`, debug and tests only). Not found: "The web player is missing. Build it with scripts/web.sh, or install Strobe again."
+How `strobe-publish` gets the file: `fn player(name: &str) -> Result<Vec<u8>, String>` looks in the folder `STROBE_PLAYERS`, then in `players/` beside the running program, then in `dist/web` of the source folder (`env!("CARGO_MANIFEST_DIR")`, debug and tests only). Not found: "The web player is missing. Build it with bin/web, or install Strobe again."
 
 **Which one:** `pub fn web_player(index: &Index) -> Result<Vec<u8>, String>` takes `strobe-text.js` when `needs` has `"text"`, else `strobe.js`. In what is published it is **always called `strobe.js`**, so pages, guides and links are the same for every game. Never ask, no option. The output says it with 415's reason: "Player: 160 KB" or "Player: 770 KB, because score in scenes/level.scene.json changes while it plays."
 
@@ -88,8 +88,8 @@ Sound, one single file (460), code and keys for games (525), WebGPU, old browser
 
 ## When you are done
 
-- Quick check while working: `scripts/web.sh --check && node --test crates/strobe-web/tests/`.
+- Quick check while working: `bin/web --check && node --test crates/strobe-web/tests/`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -10,13 +10,13 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.m
 
 ## Files
 
-New `crates/strobe-core/src/guides.rs` and `template/history.txt`; `project.rs`; `crates/strobe-cli/src/main.rs`; `scripts/guides.sh`; `src/files.tsx` or where notices show; `ext/strobe-native/src/lib.rs`; tests; the template itself.
+New `crates/strobe-core/src/guides.rs` and `template/history.txt`; `project.rs`; `crates/strobe-cli/src/main.rs`; `bin/guides`; `src/files.tsx` or where notices show; `ext/strobe-native/src/lib.rs`; tests; the template itself.
 
 `strobe guides` and `--add` are there since 564: they put in what is missing and the rule about tests into an `AGENTS.md` without it, and never write over anything. This plan adds making old ones new. The rule about tests stays within the first 15 lines of `AGENTS.md`, whatever else is moved.
 
 ## How one knows what was changed
 
-`template/history.txt` holds one line for each version of each guide that was ever shipped: hash (blake3, 16 letters), a space, the path. `scripts/guides.sh` adds the present ones; a test fails when a guide's present hash is missing and says to run the script. Fill in the past once from the repository's history (`git log --format=%H -- crates/strobe-core/template` and `git show`; reading only).
+`template/history.txt` holds one line for each version of each guide that was ever shipped: hash (blake3, 16 letters), a space, the path. `bin/guides` adds the present ones; a test fails when a guide's present hash is missing and says to run the script. Fill in the past once from the repository's history (`git log --format=%H -- crates/strobe-core/template` and `git show`; reading only).
 
 For each guide in a project:
 
@@ -52,10 +52,10 @@ Go through all skills once, now that commands, MCP, comments and copies exist:
 1. Each row of the table, with a project made from an old version (keep one old skill's text in the test).
 2. A changed guide is never written, except for the paragraph about tests, and only when the person asks for it. Twice in a row changes nothing the second time.
 3. The code blocks of all skills run.
-4. The line in Files, once, with a picture (`scripts/hidden.sh`).
+4. The line in Files, once, with a picture (`bin/hidden`).
 
 ## Left out
 
 Guides made for one project by an agent, skills from the internet, languages other than English.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

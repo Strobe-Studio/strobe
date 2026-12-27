@@ -56,10 +56,10 @@ In the template's skill for game code: a part "Saves" with `logic/saves.ts` as a
 3. Broken bytes in the newest: the one before is loaded.
 4. A full store: false, and the game runs on.
 5. A clip in `games.now`: the error names the place.
-6. The page: play the example, save, change a number, Play from here, see it. Pictures at both sizes with `scripts/hidden.sh`.
+6. The page: play the example, save, change a number, Play from here, see it. Pictures at both sizes with `bin/hidden`.
 
 ## Left out
 
 Saves on a server or shared between computers, hiding saves from cheating, keeping the whole stage.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -97,10 +97,10 @@ A map in a scene: a double press on it opens the map in a tab. Play in the map's
 3. `Map.test.tsx`: open the example map, pick water, draw three cells, undo, fill, save, and read the file. A screenshot at 1500 by 920 and at 1000 by 640; look at both.
 4. The same map turned to square in Properties: the rows in the file are the same.
 
-Run the window test with `scripts/hidden.sh nsh test --target linux Map.test.tsx`.
+Run the window test with `bin/hidden nsh test --target linux Map.test.tsx`.
 
 ## Left out
 
 Edges (935), objects (940), filling by an agent (950), several maps side by side as one world.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

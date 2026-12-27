@@ -114,4 +114,4 @@ The window (270), arrows on the page (280), playing (290), comments, "Make scene
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

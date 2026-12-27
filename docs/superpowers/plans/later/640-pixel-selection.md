@@ -88,4 +88,4 @@ Copy keeps the pixels in the engine for exact pasting between pictures, and puts
 
 Soft selections, free turning, bending, selections saved with the file.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

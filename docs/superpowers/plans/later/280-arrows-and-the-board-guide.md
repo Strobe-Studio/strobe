@@ -89,8 +89,8 @@ Arrows between loose things on the open page, bends set by hand, trying the scre
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `scripts/hidden.sh nsh test --target linux Arrow.test.tsx`.
+- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Arrow.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

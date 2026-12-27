@@ -79,4 +79,4 @@ If `strobe` has no call yet for the clipboard or for choosing a file, leave out 
 
 Putting maps on a server, playing them together, votes, code or new tiles made by players.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

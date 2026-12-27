@@ -75,8 +75,8 @@ Text styles (245), making or changing fonts, comparing two fonts side by side, f
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `scripts/hidden.sh nsh test --target linux Font.test.tsx`.
+- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Font.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

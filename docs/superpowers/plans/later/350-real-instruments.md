@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 MIDI plays with recorded instruments, and an export carries only those its songs use. It carries out the table in "Music" of `docs/design/sound-and-tables.md`.
 
-Files: `crates/strobe-sound/Cargo.toml`, new `src/bank.rs`, new `src/sampled.rs`, `src/song.rs`; new `scripts/instruments.sh`; `crates/strobe-core/src/project.rs`; `crates/strobe-cli/src/tools.rs`, `src/main.rs`; `README.md` or the file that lists what Strobe uses.
+Files: `crates/strobe-sound/Cargo.toml`, new `src/bank.rs`, new `src/sampled.rs`, `src/song.rs`; new `bin/instruments`; `crates/strobe-core/src/project.rs`; `crates/strobe-cli/src/tools.rs`, `src/main.rs`; `README.md` or the file that lists what Strobe uses.
 
 ## The instruments
 
@@ -16,9 +16,9 @@ Files: `crates/strobe-sound/Cargo.toml`, new `src/bank.rs`, new `src/sampled.rs`
 - From: `https://raw.githubusercontent.com/beicause/soundfont/a117f6b4ec0ac9482ed3eff8e674e89557386625/FluidR3Mono_GM.sf3`
 - sha256 `bac3363e097d182d2659db2e84a00f1c68d6c712181addc77c9f51da23a24897`
 
-`scripts/instruments.sh` fetches it to `${XDG_DATA_HOME:-~/.local/share}/strobe/instruments/FluidR3Mono_GM.sf3` (on a Mac `~/Library/Application Support/Strobe/instruments/`), checks the hash, and leaves it when it is there and right. It is not in the repository. Packages for people will include it; that belongs to the release step.
+`bin/instruments` fetches it to `${XDG_DATA_HOME:-~/.local/share}/strobe/instruments/FluidR3Mono_GM.sf3` (on a Mac `~/Library/Application Support/Strobe/instruments/`), checks the hash, and leaves it when it is there and right. It is not in the repository. Packages for people will include it; that belongs to the release step.
 
-It is found at `STROBE_INSTRUMENTS` (a file), else at that place, else beside the program in `instruments/`. When there is none, nothing fails: 340's waves play, and `pub fn instruments() -> Result<&'static Bank, String>` answers "The recorded instruments are not installed. Run scripts/instruments.sh." for the page (360) to show.
+It is found at `STROBE_INSTRUMENTS` (a file), else at that place, else beside the program in `instruments/`. When there is none, nothing fails: 340's waves play, and `pub fn instruments() -> Result<&'static Bank, String>` answers "The recorded instruments are not installed. Run bin/instruments." for the page (360) to show.
 
 **The MIT notice has to travel** with the instruments and with anything cut from them. Put its text in `crates/strobe-sound/instruments-LICENSE.txt` (take the wording and the names from the licence file that belongs to the font; it is `https://raw.githubusercontent.com/musescore/MuseScore/v2.1.0/share/sound/FluidR3Mono_License.md` (for version 2.312; it also names Ethan Winer and Michael Schorsch and holds the README and COPYING; later versions of that file belong to another font), and do not write it from memory). `bank.rs` exports it as a constant, and says in a comment that every export with recorded instruments must add it to the game's notices.
 
@@ -74,7 +74,7 @@ The player of a finished game reads that SF2 in place of the whole bank, through
 
 ## Tests
 
-Tests that need the instruments are skipped with a printed line when they are not installed, and `scripts/test.sh` must pass both ways. Everything else uses a tiny SF2 that the test writes itself (one preset, one instrument, a sample of a sine with a loop).
+Tests that need the instruments are skipped with a printed line when they are not installed, and `bin/test` must pass both ways. Everything else uses a tiny SF2 that the test writes itself (one preset, one instrument, a sample of a sine with a loop).
 
 - `cut`: only the kept preset is left; the tiny bank before and after sounds the same sample for sample.
 - The odd chunk without padding; SF3 loops (with a tiny packed sample in `tests/data/`, under 10 KB).
@@ -93,4 +93,4 @@ Packing instruments smaller in exports (step 7 decides), echo and hall, SFZ, cho
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

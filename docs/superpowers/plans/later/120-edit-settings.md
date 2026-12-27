@@ -71,8 +71,8 @@ Showing `{label}` and growing with the text (step 3), playing sounds, code prope
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-core` and `scripts/hidden.sh nsh test --target linux Settings.test.tsx`.
+- Quick check while working: `cargo test -q -p strobe-core` and `bin/hidden nsh test --target linux Settings.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

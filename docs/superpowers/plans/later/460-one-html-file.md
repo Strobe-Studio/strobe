@@ -33,7 +33,7 @@ Tried in Chromium 159 on a `file://` page: `WebAssembly.instantiate` with bytes 
 
 - `src="#name"` means: the bytes are in the element with that id, as base64. Decode them in pieces of 1 MB of text with `atob`, giving the engine each piece and letting the page breathe in between (`await new Promise(requestAnimationFrame)`), so that the first picture of a 9 MB page shows before all is decoded. Free the text afterwards (`element.remove()`).
 - The game comes before the player's script in the file, so the script finds it complete.
-- Inside a script element the text `</script` and `<!--` would end or change it. Base64 has neither. In `strobe.js` itself make sure of it: `html.rs` replaces `</script` by `<\/script`, and a test in `scripts/web.sh --check` fails if `strobe.js` contains `<!--`.
+- Inside a script element the text `</script` and `<!--` would end or change it. Base64 has neither. In `strobe.js` itself make sure of it: `html.rs` replaces `</script` by `<\/script`, and a test in `bin/web --check` fails if `strobe.js` contains `<!--`.
 - The page's language: `lang` only when `strobe.yaml` has one (an entry in `SETTINGS`, 062, only for the project); the example shows the default.
 - The icon, when the project has one, as a `data:` address in `<link rel="icon">`.
 - File name: the project's name without `\ / : * ? " < > |` and control characters, trimmed, at most 80 characters, not ending in a dot; "Game" when nothing is left.
@@ -75,4 +75,4 @@ Splitting a page over several files, code in the page (525 adds it and its own t
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/web.sh --check && node --test crates/strobe-web/tests/`
+Done when: `bin/web --check && node --test crates/strobe-web/tests/`

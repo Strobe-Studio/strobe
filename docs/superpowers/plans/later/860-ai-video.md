@@ -47,10 +47,10 @@ In the Library's **Make with a model…** (790): `video` with words, seconds, a 
 3. `Find a loop` on a made video of a circle that goes around in 0.8 seconds: finds 0.8.
 4. The foot stays on one row over 8 frames of a figure that was moved by hand.
 5. The pixel way gives at most 32 colors and only full or empty pixels.
-6. The page and the strip, with `scripts/hidden.sh`. The walk in a scene: watch it, and say how it looks.
+6. The page and the strip, with `bin/hidden`. The walk in a scene: watch it, and say how it looks.
 
 ## Left out
 
 Editing videos (cuts, effects), several videos at once in one web scene (allowed, not tested), finding poses and putting them on a figure.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Starts Strobe with hot reload.
+#   bin/dev              on a copy of the example that is kept between starts
+#   bin/dev <folder>     on a project of your own: changes in it are real
+#   bin/dev --fresh      begins the copy and the settings anew
+#   bin/dev --mute       without sound
+#   bin/dev --empty      with no project, as on the first start
+# The settings are those of development, never your own. Other words go to nsh run, such as --fps.
+set -euo pipefail
+from=$PWD
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+place="${XDG_CACHE_HOME:-$HOME/.cache}/strobe-dev"
+project="" fresh="" empty="" more=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --fresh) fresh=1 ;;
+    --mute) export STROBE_MUTE=1 ;;
+    --empty) empty=1 ;;
+    --) shift; more+=("$@"); break ;;
+    -*) more+=("$1") ;;
+    *) [ -z "$project" ] || { echo "Only one project can be opened." >&2; exit 1; }
+       project=$(cd "$from" && cd "$1" 2>/dev/null && pwd) || { echo "There is no folder $1" >&2; exit 1; } ;;
+  esac
+  shift
+done
+case "$(uname)" in Darwin) target=macos ;; Linux) target=linux ;; *) target=windows ;; esac
+[ -z "$fresh" ] || rm -rf "$place"
+mkdir -p "$place/config" "$place/state"
+if [ -n "$empty" ]; then unset STROBE_PROJECT
+elif [ -n "$project" ]; then export STROBE_PROJECT="$project"
+else
+  [ -d "$place/first-bounce" ] || cp -R examples/first-bounce "$place/first-bounce"
+  export STROBE_PROJECT="$place/first-bounce"
+fi
+# Plan 062 reads these two.
+export STROBE_CONFIG="$place/config" STROBE_STATE="$place/state"
+echo "Project: ${STROBE_PROJECT:-none}"
+exec nsh run --target "$target" ${more[@]+"${more[@]}"}

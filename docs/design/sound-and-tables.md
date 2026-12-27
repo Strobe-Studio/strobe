@@ -54,7 +54,7 @@ music/theme.mid.json
 | Playing real instruments | `rustysynth` 1.3 | MIT | with kira about 56 KB compressed in WebAssembly |
 | The instruments | FluidR3 Mono GM, the 128 of General MIDI and its drum kits, by Frank Wen and Michael Cowgill | MIT; its notice must go along | 14.5 MB (SF3) |
 
-- The instruments come with the editor, not with the project and not in the repository. `scripts/instruments.sh` fetches them once and checks their hash. Without them, music plays with waves and the view says so.
+- The instruments come with the editor, not with the project and not in the repository. `bin/instruments` fetches them once and checks their hash. Without them, music plays with waves and the view says so.
 - **A finished game gets only the instruments its songs use,** unpacked and cut out: a flute is 0.6 MB, a piano 3.8 MB, a drum kit 6.3 MB. A game with only waves gets none. Packing them smaller belongs to publishing.
 - **In a browser** our own code plays the song, since no browser plays MIDI. It is worked out half a second at a time, a few seconds ahead, by the same code as in the editor, so music starts at once and stays small in memory (355). The cut instruments and their notice are packed with the game.
 - `plays` may also name a SoundFont of the project, `"plays":"music/my-piano.sf2"`, with `"program":0` for the instrument in it.

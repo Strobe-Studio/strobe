@@ -82,10 +82,10 @@ In the Library's Add menu: **Make with a model…**: slot, words, references tha
 3. `make --again` repeats the request with a new seed.
 4. `models.yaml` with an unknown slot or field: a sentence, and the other slots work.
 5. Nothing of `models.yaml` but an entry's name, and no key, gets into the project: search the copy of the project for the program's path and the key after a run.
-6. The page, with one filled slot, with `scripts/hidden.sh`.
+6. The page, with one filled slot, with `bin/hidden`.
 
 ## Left out
 
 Shipping or downloading models, prices, choosing the best model by itself.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

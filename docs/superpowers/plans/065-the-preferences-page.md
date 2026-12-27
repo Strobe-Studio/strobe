@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/settings.md`, `docs/design/window.md`, `.a
 
 Ctrl+, opens a tab where every setting can be found, understood and changed, and each shows where its value comes from. Shortcuts can be changed there too. The page is made from the list of settings: a new entry in the list is on the page by itself.
 
-Files: new `src/preferences.tsx`; `src/settings.ts`, `src/tabs.ts`, `src/panes.tsx`, `src/pages.tsx`, `src/commands.ts`, `src/icons.tsx`; `crates/strobe-core/src/settings.rs`, new `src/window.json`; `ext/strobe-native/src/lib.rs`; `scripts/test.sh`; `docs/design/window.md`; new `Preferences.test.tsx`.
+Files: new `src/preferences.tsx`; `src/settings.ts`, `src/tabs.ts`, `src/panes.tsx`, `src/pages.tsx`, `src/commands.ts`, `src/icons.tsx`; `crates/strobe-core/src/settings.rs`, new `src/window.json`; `ext/strobe-native/src/lib.rs`; `bin/test`; `docs/design/window.md`; new `Preferences.test.tsx`.
 
 ## A tab that is not a file
 
@@ -43,13 +43,13 @@ One row for each setting: its `about` as a sentence, the control, and dim behind
 
 `SETTINGS` gets `shortcuts.*` with the new kind `Keys`: a stroke, a list of at most 3, or `none`. The engine checks the form: `ctrl`, `shift`, `alt`, then one key by its name; `mod` is read as `ctrl`. **f1 to f24 are refused:** "Strobe does not use function keys. Pick another."
 
-It has to know the commands. `crates/strobe-core/src/window.json` is a kept copy of the window's list: `[{ "id", "label", "menu", "keys" }]`. The window makes it: with `STROBE_COMMANDS_OUT=<file>` it writes its list there at the start. `scripts/test.sh` does that in its hidden run and compares; when they differ it fails and says which line to run to copy it. An id that is not in it is told with the nearest known one. 069 builds on this file.
+It has to know the commands. `crates/strobe-core/src/window.json` is a kept copy of the window's list: `[{ "id", "label", "menu", "keys" }]`. The window makes it: with `STROBE_COMMANDS_OUT=<file>` it writes its list there at the start. `bin/test` does that in its hidden run and compares; when they differ it fails and says which line to run to copy it. An id that is not in it is told with the nearest known one. 069 builds on this file.
 
 - `bindKeys` binds from default and setting together, and again when a setting changes; take the old bindings away with the functions `keymap.bind` gives back. Menus, tooltips, the finder and the list under Help show the keys as they are now: read them through one function `keysOf(id)`.
 - **On the page:** the commands by menu, each with its keys. A press on the keys says "Press the new keys", takes the next stroke, Escape leaves, Backspace makes it none. Record it with `captureKeys` of nsh so that nothing else runs meanwhile. Taken already: "Ctrl+D is Split. Use it here?" and then the other has none. A plain letter is allowed and does not work while writing, which the page says.
 - The Help list stays and gets **Change…**, which opens the page there.
 
-## Tests (`Preferences.test.tsx`, through `scripts/hidden.sh`)
+## Tests (`Preferences.test.tsx`, through `bin/hidden`)
 
 - Ctrl+, opens it, and again brings it to the front. It comes back after a restart. It stands beside a scene.
 - Change `drawing.width`: the file has the line and its comments, the dot is there, a new line on the stage is that wide; put back: the line is gone. The same for this project.
@@ -65,8 +65,8 @@ Grids (132), agents, models and keys (066), a language, a light look, sharing se
 
 ## When you are done
 
-- Quick check while working: `scripts/hidden.sh nsh test --target linux Preferences.test.tsx`.
+- Quick check while working: `bin/hidden nsh test --target linux Preferences.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

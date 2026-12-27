@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The fast checks while working: the window's types, and that all the Rust code compiles. It runs no tests.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+for f in bin/*; do bash -n "$f"; done
+cargo check -q --workspace --all-targets
+nsh check

@@ -68,4 +68,4 @@ Working out expressions, guessing names without a sign in the scripts, formulas 
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

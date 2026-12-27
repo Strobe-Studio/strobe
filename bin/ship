@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Ships a new version of Strobe for Linux.
+#   bin/ship 0.2.0            tests, builds, shows everything, and asks before anything is published
+#   bin/ship 0.2.0 --dry-run  stops before the question and puts the version back
+# After your yes: a commit with the version on next, main moves up to it, a tag, a push, and a release on GitHub.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+dangle_runs() {
+  local f
+  for f in "$(git rev-parse --git-common-dir)"/dangle/started.*; do [ -e "$f" ] && kill -0 "${f##*.}" 2>/dev/null && return 0; done
+  return 1
+}
+if [ "${1:-}" = --is-dangle-running ]; then dangle_runs; exit; fi
+stop() { echo "$1" >&2; exit 1; }
+version="" dry=""
+for a in "$@"; do case "$a" in --dry-run) dry=1 ;; -*) stop "Unknown: $a" ;; *) version=$a ;; esac; done
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Say which version: bin/ship 0.2.0"
+
+# 1. Is everything as it should be?
+[ "$(uname)" = Linux ] || stop "This builds the Linux version, so it has to run on Linux."
+branch=$(git branch --show-current)
+[ -z "$(git status --porcelain)" ] || stop "There are changes that are not committed. See git status."
+# dangle changes next while it runs. A trial in a worktree of its own is in nobody's way.
+if [ "$branch" = next ] || [ -z "$dry" ]; then ! dangle_runs || stop "dangle is running. Let it finish or stop it first."; fi
+now=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+[ "$(printf '%s\n' "$now" "$version" | sort -V | tail -1)" = "$version" ] || stop "$version is older than $now."
+[ "v$version" != "$last" ] || stop "$version is out already."
+if [ -z "$dry" ]; then
+  [ "$branch" = next ] || stop "Ship from the branch next. This is $branch."
+  [ -t 0 ] || stop "Run it in a terminal: it asks before it publishes."
+  gh auth status >/dev/null 2>&1 || stop "Sign in to GitHub first: gh auth login"
+  git fetch -q --tags origin
+  ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || stop "There is a tag v$version already."
+  git merge-base --is-ancestor origin/main next || stop "main on GitHub has commits that next has not. Merge them into next first."
+  git merge-base --is-ancestor main next || stop "main has commits that next has not. Merge them into next first."
+fi
+
+# 2. Tests
+bin/check
+bin/test
+
+# 3. The version, in every file that holds it
+files=(Cargo.toml Cargo.lock nsh.json nsh.lock ext/strobe-native/Cargo.toml ext/strobe-native/Cargo.lock)
+trap 'git checkout -q -- "${files[@]}"' EXIT
+sed -i "0,/^version = .*/s//version = \"$version\"/" Cargo.toml ext/strobe-native/Cargo.toml
+build=$(( $(sed -n 's/.*"build": *\([0-9]*\).*/\1/p' nsh.json) + 1 ))
+sed -i "s/^\(  \"version\": \)\"[^\"]*\"/\1\"$version\"/; s/^\(  \"build\": \)[0-9]*/\1$build/" nsh.json
+cargo update -q --offline --workspace
+cargo update -q --offline --workspace --manifest-path ext/strobe-native/Cargo.toml
+out="$PWD/target/ship/$version"
+rm -rf "$out"; mkdir -p "$out/app" "$out/files"
+notes="$out/notes.md"
+{
+  echo "For Linux. Strobe is at an early stage: keep copies of your work."
+  echo
+  git log --no-merges --reverse --format='- %s' "${last:+$last..}HEAD" | grep -viE '^- (dangle:|plans?\b|proof:)' || true
+} >"$notes"
+
+# 4. Build, and see that what was built starts
+nsh package --target linux -o "$out/app"
+cargo build -q --release -p strobe-cli
+name="strobe-$version-linux-$(uname -m)"
+find "$out/app" -maxdepth 2 -name '*.tar.gz' -exec cp {} "$out/files/$name.tar.gz" \;
+[ -f "$out/files/$name.tar.gz" ] || stop "nsh made no .tar.gz in $out/app"
+mkdir "$out/cli"; cp target/release/strobe LICENSE "$out/cli/"
+tar -C "$out/cli" -czf "$out/files/strobe-cli-$version-linux-$(uname -m).tar.gz" strobe LICENSE
+(cd "$out/files" && sha256sum ./*.tar.gz >SHA256SUMS)
+bin/try-start "$out/files/$name.tar.gz"
+(cd examples/first-bounce && "$out/cli/strobe" check) || stop "The packed strobe command does not work."
+
+# 5. Show, ask, publish
+show() { echo; echo "Version $version (build $build), after ${last:-the first version}"; echo; cat "$notes"; echo; ls -lh "$out/files" | awk 'NR > 1 { print "  " $5 "  " $9 }'; echo; }
+show
+if [ -n "$dry" ]; then echo "A trial: nothing was published, and the version is $now again. The files are in $out"; exit 0; fi
+while true; do
+  read -rp "Publish $version on GitHub for everyone? [yes / edit the notes / no] " answer
+  case "$answer" in yes) break ;; e|edit) "${EDITOR:-nano}" "$notes"; show ;; n|no|"") echo "Nothing was published."; exit 0 ;; esac
+done
+trap - EXIT
+git commit -qm "Version $version" -- "${files[@]}"
+git tag -a "v$version" -m "Strobe $version"
+git fetch -q . next:main
+again="Nothing is lost. To go on: git push --atomic origin main v$version && gh release create v$version --title 'Strobe $version' --notes-file '$notes' '$out/files/'*"
+git push --atomic origin main "v$version" || stop "The push failed. $again"
+gh release create "v$version" --title "Strobe $version" --notes-file "$notes" "$out/files/"* || stop "The release failed. $again"

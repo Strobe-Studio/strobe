@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 `strobe publish --to web` and `--to html` work for a project with TypeScript. The browser runs the code itself, over the same `strobe.js` library and the same `World` as QuickJS, with mouse, touch and keys.
 
-Files: `crates/strobe-publish/src/collect.rs`, new `src/code.rs`, `Cargo.toml`; `crates/strobe-web/Cargo.toml`, `src/lib.rs`, new `src/game.rs`, new `js/game.js`, `js/player.js`; `crates/strobe-web/size.json`; new `crates/strobe-web/tests/game.mjs`; `scripts/web.sh`.
+Files: `crates/strobe-publish/src/collect.rs`, new `src/code.rs`, `Cargo.toml`; `crates/strobe-web/Cargo.toml`, `src/lib.rs`, new `src/game.rs`, new `js/game.js`, `js/player.js`; `crates/strobe-web/size.json`; new `crates/strobe-web/tests/game.mjs`; `bin/web`.
 
 ## In game.strobe
 
@@ -44,7 +44,7 @@ export class Game {
 }
 ```
 
-- `crates/strobe-game/js/strobe.js` is put into the published `strobe.js` by `scripts/web.sh`: one source, two engines. `host` is made from the functions above.
+- `crates/strobe-game/js/strobe.js` is put into the published `strobe.js` by `bin/web`: one source, two engines. `host` is made from the functions above.
 - **Loading modules.** `"strobe"` first: a small module text that takes the library's `api` from `globalThis[key]` with a random key for this player and exports each name (`export const { Clip, Scene, … } = …`). Make a `blob:` address of it. Then the modules in order: replace `"strobe:x"` by the address of `x` (they are there already, that is why 510 forbids rings), add `\n//# sourceURL=library/Ball.ts` at the end so errors name the file, make a blob, `import()` it. The replacing goes by the exact words with quotes that 510 wrote.
 - A site's rules (CSP) may forbid `blob:` scripts: "This site does not let the game's code run. Show it in an iframe from its own address."
 - Free the addresses after loading.
@@ -82,7 +82,7 @@ After a step in which `World::buttons` changed: one real `<button>` for each, in
 
 ## Size
 
-The browser runs the code itself, so **no QuickJS** comes along: `cargo tree -p strobe-web` must show no `rquickjs` and no `strobe-code`; add both to `scripts/web.sh --check`. New are only `World` with its calls and the library `strobe.js` of `strobe-game`. Expect 25 to 45 KB in all, packed (a guess, nothing was measured); over 60 KB find out why. A game's own code is in `game.strobe` and does not count. Whether a project has code does not choose the player: only text does. 415's rule for text that code can reach must still hold; go through it with what code can do now.
+The browser runs the code itself, so **no QuickJS** comes along: `cargo tree -p strobe-web` must show no `rquickjs` and no `strobe-code`; add both to `bin/web --check`. New are only `World` with its calls and the library `strobe.js` of `strobe-game`. Expect 25 to 45 KB in all, packed (a guess, nothing was measured); over 60 KB find out why. A game's own code is in `game.strobe` and does not count. Whether a project has code does not choose the player: only text does. 415's rule for text that code can reach must still hold; go through it with what code can do now.
 
 The larger player has little room: 760 KB, 60 for songs (355), and this. If it goes over its limit, do not raise it: stop and say by how much.
 
@@ -92,8 +92,8 @@ Code in programs (527), gamepads and sound from code (537), saving (547), shrink
 
 ## When you are done
 
-- Quick check while working: `scripts/web.sh --check && node --test crates/strobe-web/tests/game.mjs`.
+- Quick check while working: `bin/web --check && node --test crates/strobe-web/tests/game.mjs`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Starts a packed Strobe on the hidden screen, as somebody who has just downloaded it, and sees that it stays open:
+#   bin/try-start strobe-0.2.0-linux-x86_64.tar.gz
+set -euo pipefail
+file=$(realpath "$1")
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [ -z "${STROBE_HIDDEN:-}" ]; then unset STROBE_SHOW; exec bin/hidden bin/try-start "$file"; fi
+work=$(mktemp -d)
+trap 'kill "${app:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
+mkdir "$work/app"; tar -C "$work/app" -xzf "$file"
+program=$(find "$work/app" -maxdepth 3 -type f -perm -u+x ! -name '*.so*' ! -name '*.sh' | head -1)
+[ -n "$program" ] || { echo "There is no program in $file" >&2; exit 1; }
+XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" STROBE_PROJECT="" STROBE_MUTE=1 \
+  "$program" >"$work/log" 2>&1 &
+app=$!
+for _ in $(seq 80); do
+  kill -0 $app 2>/dev/null || { echo "The packed Strobe ended by itself:" >&2; cat "$work/log" >&2; exit 1; }
+  sleep 0.1
+done
+[ -z "${SHOT:-}" ] || grim "$SHOT"
+echo "The packed Strobe starts."

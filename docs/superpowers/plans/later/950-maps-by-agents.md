@@ -90,4 +90,4 @@ Add to `maps`, in this order, in under 60 lines:
 
 Generating with fixed recipes (caves, mazes), agents inside the window, making the tiles themselves.
 
-Done when: `cargo test -q -p strobe-cli` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-cli` and `bin/test`

@@ -63,4 +63,4 @@ Shapes are drawn **again from the picture as it was** on every pointer move, so 
 
 Stars and other shapes, gradients of more than two colors, fills with a pattern.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

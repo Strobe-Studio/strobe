@@ -57,10 +57,10 @@ Dropping a video on the stage asks nothing: it becomes a guide layer.
 3. `strobe render` and a published game: no guide in the picture, no video in the file.
 4. `that_apply`: project, file, clip in it, shot.
 5. Scrubbing quickly over 10 seconds of 1080p: the stage never waits longer than 20 ms. Playing at 24: at least 9 of 10 frames show their own picture on the second time round.
-6. The window: drop a video, see it under a drawing, move it by a second. Pictures with `scripts/hidden.sh`.
+6. The window: drop a video, see it under a drawing, move it by a second. Pictures with `bin/hidden`.
 
 ## Left out
 
 Finding poses in a video by a model, video in finished work (860), downloading from links, sound of the video.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

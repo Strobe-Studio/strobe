@@ -7,13 +7,13 @@ Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.
 
 `strobe publish <folder> --to windows|mac|linux` makes a program from a ready-built player by adding the game to it. It works on any of the three systems for all three, needs no compiler and no internet, and takes seconds.
 
-Files: new `crates/strobe-publish/src/native.rs`, `src/mac.rs`, `src/windows.rs`; `crates/strobe-publish/Cargo.toml`, `src/lib.rs`; `crates/strobe-desktop/src/lib.rs` (`inside`); `crates/strobe-pack/src/lib.rs` (the tail); `crates/strobe-cli/src/main.rs`; new `scripts/players.sh`, `.github/workflows/players.yml`; `README.md`.
+Files: new `crates/strobe-publish/src/native.rs`, `src/mac.rs`, `src/windows.rs`; `crates/strobe-publish/Cargo.toml`, `src/lib.rs`; `crates/strobe-desktop/src/lib.rs` (`inside`); `crates/strobe-pack/src/lib.rs` (the tail); `crates/strobe-cli/src/main.rs`; new `bin/players`, `.github/workflows/players.yml`; `README.md`.
 
 ## Players
 
-Named `strobe-player-windows-x64.exe`, `strobe-player-macos-arm64`, `strobe-player-macos-x64`, `strobe-player-linux-x64`, `strobe-player-linux-arm64`. Found by `player(name)` of 440: `STROBE_PLAYERS`, then `players/` beside the program, then `target/players` in our own source folder. They always lay out text; there is no second kind, since 600 KB does not matter in a program. Missing: "The Windows player is missing. Install Strobe again, or build it with scripts/players.sh."
+Named `strobe-player-windows-x64.exe`, `strobe-player-macos-arm64`, `strobe-player-macos-x64`, `strobe-player-linux-x64`, `strobe-player-linux-arm64`. Found by `player(name)` of 440: `STROBE_PLAYERS`, then `players/` beside the program, then `target/players` in our own source folder. They always lay out text; there is no second kind, since 600 KB does not matter in a program. Missing: "The Windows player is missing. Install Strobe again, or build it with bin/players."
 
-`scripts/players.sh` builds the one for this computer with `--profile player` and copies it to `target/players`. `.github/workflows/players.yml`, started by hand (`workflow_dispatch`) and for version tags, builds all five on GitHub's own Windows, Mac and Linux machines and keeps them as artifacts. Linux on the oldest Ubuntu that GitHub offers, so that older systems can run it too. Do not start it; you cannot test it, so say so. Only actions from `actions/` with a fixed version.
+`bin/players` builds the one for this computer with `--profile player` and copies it to `target/players`. `.github/workflows/players.yml`, started by hand (`workflow_dispatch`) and for version tags, builds all five on GitHub's own Windows, Mac and Linux machines and keeps them as artifacts. Linux on the oldest Ubuntu that GitHub offers, so that older systems can run it too. Do not start it; you cannot test it, so say so. Only actions from `actions/` with a fixed version.
 
 ## The tail: Windows and Linux
 
@@ -55,7 +55,7 @@ A game whose `needs` has something the player cannot do must fail while publishi
 ## Tests
 
 - `attach` and `attached`: with, without, twice, cut off, a length that is too large, and a made-up PE with a certificate behind the tail.
-- On Linux: build the debug player, publish a copy of `first-bounce`, move the program to another folder, and run it with `scripts/hidden.sh` and `--shot`: the picture is the game's. Run with `env -i` plus what `hidden.sh` sets, to see that nothing from our source folder is needed.
+- On Linux: build the debug player, publish a copy of `first-bounce`, move the program to another folder, and run it with `bin/hidden` and `--shot`: the picture is the game's. Run with `env -i` plus what `hidden.sh` sets, to see that nothing from our source folder is needed.
 - Mac, on any system: unzip and check names and permissions; the plist of a game called `Tom & Jerry`; the universal file's header read back; `icns` read back. The signature: read it with `apple-codesign`'s own reader and check that it covers `game.strobe` (change a byte and the check fails). For this use a small Mach-O file as the player: if there is none, take one from `apple-codesign`'s way of making test files, or mark that test `#[ignore]` and say so.
 - Windows: with a small PE made in the test, icon and name are read back.
 - A game whose song has a piano: the notice is in the pack and in each of the three outputs. A song of waves only, and one with the project's own instruments: no notice.
@@ -71,4 +71,4 @@ Installers, stores, certificates, updates, phones, a 32-bit Windows player, savi
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

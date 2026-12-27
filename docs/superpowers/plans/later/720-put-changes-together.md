@@ -79,4 +79,4 @@ In `tests/merge.rs`, with small scenes built in the test:
 
 The window, copying projects, asking the user (755), three or more sides at once.
 
-Done when: `cargo test -q -p strobe-core` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-core` and `bin/test`

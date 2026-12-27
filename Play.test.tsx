@@ -204,7 +204,7 @@ test("it fits a large window, and closing the window ends it", async () => {
   await app.keyboard.press("mod+enter");
   await app.waitUntil(() => step(app) > 20);
   await app.screenshot(".nsh/shots/play.png");
-  // The program ends. Its exit code cannot be read here: scripts/try-play.sh reads that of the built one.
+  // The program ends. Its exit code cannot be read here: bin/try-play reads that of the built one.
   await expect(app.window("main").pressClose()).rejects.toThrow("the host left");
 }, 60000);
 

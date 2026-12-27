@@ -9,7 +9,7 @@ Game code can paint a map with undo, check it against the maker's rules, save it
 
 **Not needed for the first game.** No other plan but 960 waits for this one.
 
-Files: `crates/strobe-game/Cargo.toml` (feature `edit`), new `src/map_edit.rs`, `src/host.rs`, `js/strobe.js`, new `tests/map_edit.rs`; `crates/strobe-code/types/strobe.d.ts`, `src/modules.rs` (finding the use); `crates/strobe-publish/src/code.rs`, `src/lib.rs`; `scripts/web.sh`, `scripts/players.sh`, `crates/strobe-web/size.json`; the workflow of 480.
+Files: `crates/strobe-game/Cargo.toml` (feature `edit`), new `src/map_edit.rs`, `src/host.rs`, `js/strobe.js`, new `tests/map_edit.rs`; `crates/strobe-code/types/strobe.d.ts`, `src/modules.rs` (finding the use); `crates/strobe-publish/src/code.rs`, `src/lib.rs`; `bin/web`, `bin/players`, `crates/strobe-web/size.json`; the workflow of 480.
 
 ## In code
 
@@ -50,7 +50,7 @@ Work through this list, one test each:
 
 ## A player with and one without
 
-- `strobe-game` gets the feature `edit` (= `strobe-map/edit`), `strobe-web` and `strobe-desktop` hand it on. `scripts/web.sh` builds `strobe.js` and `strobe-maps.js`; `scripts/players.sh` also `strobe-player-maps-…`. The part of the library for editing is in `js/maps.js`, beside `strobe.js`, and only goes into those builds.
+- `strobe-game` gets the feature `edit` (= `strobe-map/edit`), `strobe-web` and `strobe-desktop` hand it on. `bin/web` builds `strobe.js` and `strobe-maps.js`; `bin/players` also `strobe-player-maps-…`. The part of the library for editing is in `js/maps.js`, beside `strobe.js`, and only goes into those builds.
 - Who needs it: `strobe_code::program` gives `uses: BTreeSet<Ability>`; `map-edit` when any packed code has a call `.edit(` or `map.read(` or `save.map` on something from "strobe". When in doubt (`x["edit"]`), it counts. `needs` gets `map-edit`, and publishing takes the other player. **Editor and `strobe play` always have it.**
 - The player without it, given such a game: 400's sentence about `needs`.
 - `size.json` has numbers for both. The one without must be the same size as before this plan, within 200 bytes.
@@ -73,4 +73,4 @@ Buttons and panels (960), sharing over a server, rules for what is fun, code or 
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

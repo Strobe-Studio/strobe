@@ -61,11 +61,11 @@ Changes are heard without a stop: playing goes on, and the new notes count from 
 2. Each command and its undo; 1,000 random commands, then undo all: the first song.
 3. Overlapping notes of one pitch; a note without an end; format 0 with a new track.
 4. Play the changed song to a wave: the moved note sounds at its new time (the energy at its frequency).
-5. `Music.test.tsx`: draw four notes, move one, save, read the file. Pictures at both sizes with `scripts/hidden.sh`.
+5. `Music.test.tsx`: draw four notes, move one, save, read the file. Pictures at both sizes with `bin/hidden`.
 6. A file with 20,000 notes: dragging a note stays above 50 pictures a second.
 
 ## Left out
 
 Recording from a keyboard, controllers as curves, scores with real notation, humming to notes, effects.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

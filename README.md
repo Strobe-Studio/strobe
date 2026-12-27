@@ -1,6 +1,10 @@
 # Strobe
 
-A free, open-source desktop app for making 2D animations and games by directing them: write what should happen, draw the start and the end, and let the app or an AI agent make the middle. It keeps the spirit of Flash 8: vector shapes, a timeline, tweens.
+### Flash for the AI era
+
+An AI-native creative environment where anyone can create animations, cartoons, interactive websites, games, and experiences through a combination of natural language and traditional visual editing.
+
+Write what should happen, draw the start and the end, and let the app or an AI agent make the middle. It keeps what made Flash 8 good: vector shapes, a timeline, tweens. It is a free, open-source desktop app, and everything is 2D.
 
 ![Strobe: playing the example, then drawing a ball, changing it on a later frame and letting the app make the middle](docs/media/app.webp)
 
@@ -12,7 +16,7 @@ A free, open-source desktop app for making 2D animations and games by directing 
 - play the scene, with its sound files and captions. Everything saves itself;
 - turn an old Flash film (`.swf`) into a project, or a Flash game into a library of clips, and a scene into an MP4 video, from the command line.
 
-AI agents, adding sound inside the app, levels, game logic and web and native exports are planned and not built yet: see [the plan](docs/plan.md).
+AI agents, interactive websites, adding sound inside the app, levels, and web and native exports are planned and not built yet: see [the plan](docs/plan.md). Games with code can be tried in the window, but not given to others yet.
 
 ## An old Flash film, opened in Strobe
 
@@ -27,10 +31,21 @@ The film is by Altf4 (animation) and Lemon Demon (music). It is shown here as a 
 Strobe needs [Rust](https://rustup.rs) and [nsh](https://nsh.dev) 0.11. It has only been tried on Linux so far. The first build takes about 15 minutes; later ones take seconds.
 
 ```sh
-nsh run --target linux
-STROBE_PROJECT=examples/first-bounce nsh run --target linux   # with the example open
-scripts/test.sh                                               # engine tests, then the real window
+bin/setup              # says what is missing, and does the first build
+bin/dev                # starts Strobe with hot reload, on a copy of the example
+bin/dev my-project     # on a project of your own
 ```
+
+| Command | Does |
+|---|---|
+| `bin/test` | All tests. `bin/test engine` is the quick part, `bin/test Play` one window test |
+| `bin/check` | Only sees that everything compiles |
+| `bin/strobe` | The command line below, from the code as it is now |
+| `bin/shot` | A picture of the window, without a window on the screen |
+| `bin/clean` | Shows how much room the builds take, and clears what you name |
+| `bin/ship 0.2.0` | Tests, builds and, after you say yes, publishes a version |
+
+Each file in `bin/` says at its top what else it can do.
 
 ## Command line
 

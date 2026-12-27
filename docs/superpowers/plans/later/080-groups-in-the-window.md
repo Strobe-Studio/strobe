@@ -56,8 +56,8 @@ The layer list (183), filters, tint fields for groups (110), painting on a pictu
 
 ## When you are done
 
-- Quick check while working: `nsh check` and `scripts/hidden.sh nsh test --target linux Groups.test.tsx`.
+- Quick check while working: `nsh check` and `bin/hidden nsh test --target linux Groups.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

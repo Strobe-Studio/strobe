@@ -63,8 +63,8 @@ Blending from one shot to the next, camera moves in a shot, recording a voice ov
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `scripts/hidden.sh nsh test --target linux Film.test.tsx`.
+- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Film.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

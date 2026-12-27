@@ -45,11 +45,11 @@ Both sides are only looked at. **Open mine** and **Open theirs** in the dots men
 1. `frames()`: a recoloured shape between two keys; a moved key; 7 frames put in; a clip that changed inside.
 2. With the fake agent: a change on frame 13, open the row, the page stands at that frame, both pictures are there and differ (read a pixel on each side, as other tests of the stage do).
 3. One of two files kept: the other still waits.
-4. A document with one changed word. Pictures at both sizes with `scripts/hidden.sh`; look at them.
+4. A document with one changed word. Pictures at both sizes with `bin/hidden`; look at them.
 5. A scene of 5,000 frames opens in under a second.
 
 ## Left out
 
 Choosing single changes within a file, comparing three versions, comparing with older days.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

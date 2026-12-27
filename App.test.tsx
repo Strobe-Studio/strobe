@@ -1,4 +1,4 @@
-// Run with scripts/test.sh: it gives the app a fresh copy of the example to work on.
+// Run with bin/test: it gives the app a fresh copy of the example to work on.
 import { type App, expect, open, test } from "nsh/test";
 
 const large = { width: 1500, height: 920 };

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Tests Strobe. No window opens on the screen, and nothing makes a sound.
+#   bin/test             the engine, then the real window on a throwaway copy of the example
+#   bin/test engine      only the engine
+#   bin/test window      only the window
+#   bin/test Play        only the window tests in Play.test.tsx; several names work too
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+engine=1 window=1 files=()
+for a in "$@"; do
+  case "$a" in
+    engine) window="" ;;
+    window) engine="" ;;
+    *) a=${a%.test.tsx}
+       [ -f "$a.test.tsx" ] || { echo "There is no $a.test.tsx. There are: engine, window, $(ls ./*.test.tsx | sed 's|^\./||; s|\.test\.tsx$||' | paste -sd, | sed 's/,/, /g')" >&2; exit 1; }
+       engine="" files+=("$a.test.tsx") ;;
+  esac
+done
+if [ -n "$engine" ]; then
+  cargo test -q
+  # The code of games runs in an engine that only this feature brings.
+  cargo test -q -p strobe-game --features quick
+fi
+[ -n "$window" ] || exit 0
+mkdir -p .nsh/shots
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -r examples/first-bounce "$work/project"
+STROBE_MUTE=1 STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
+case " ${files[*]-} " in "  "|*" App.test.tsx "*) ;; *) exit 0 ;; esac
+# The window saved what it drew: two drawings with a smooth in-between.
+grep -q '"at": 21' "$work/project/scenes/test-ride.scene.json"
+grep -q '"tween": "smooth"' "$work/project/scenes/test-ride.scene.json"
+grep -q '# Written in the test' "$work/project/docs/game-design.md"
+echo "Saved scene and document are right."

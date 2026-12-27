@@ -1,4 +1,4 @@
-// Strobe's window with files and keys of its own, for Play.test.tsx and scripts/try-play.sh only: a test can neither
+// Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
 // game with code: a title with a button, a level with a ball and two clips that make mistakes, and a scene for the keys.
 import { effect, keymap, untracked } from "nsh";
@@ -84,7 +84,7 @@ async function rounds(n: number) {
   endGame();
 }
 
-/** For scripts/try-play.sh: a hundred games one after the other, then a thousand clips with code at once. It says how the
+/** For bin/try-play: a hundred games one after the other, then a thousand clips with code at once. It says how the
  * game does while it goes on. */
 async function many() {
   await rounds(20);
@@ -110,6 +110,6 @@ keymap.bind("mod+shift+2", () => (look(), tell(`The game: ${JSON.stringify(game(
 // Code that no game can start with, and then the same file whole again.
 keymap.bind("mod+shift+4", () => (Studio.write(WORDS, 'enum Mood { Calm }\nexport const words: string[] = [];\nnamespace Far { export const away = 1; }\n'), playGame()), { when: "always", overFocused: true });
 keymap.bind("mod+shift+6", () => void Studio.write(WORDS, files[WORDS]), { when: "always", overFocused: true });
-// A key that is really held, for most of a second: scripts/hidden.sh waits for this file.
+// A key that is really held, for most of a second: bin/hidden waits for this file.
 keymap.bind("mod+shift+7", () => void Studio.write("hold-a-key.txt", ""), { when: "always", overFocused: true });
 keymap.bind("mod+shift+5", () => void rounds(100).then(() => tell("A hundred games")), { when: "always", overFocused: true });

@@ -10,7 +10,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.m
 
 ## Files
 
-`ext/strobe-native/src/agents.rs` and `lib.rs`; new `src/agents.ts` (state) and `src/agents.tsx` (row and page); `src/tabs.ts`, `src/panes.tsx`, `src/pages.tsx`, `src/commands.ts`, `src/icons.tsx`, `src/markdown.tsx` if the text page's Markdown is not yet shared; `Agents.test.tsx`; `docs/design/window.md`; `scripts/test.sh` (build the fake agent, set `STROBE_AGENT` and `STROBE_WORK`).
+`ext/strobe-native/src/agents.rs` and `lib.rs`; new `src/agents.ts` (state) and `src/agents.tsx` (row and page); `src/tabs.ts`, `src/panes.tsx`, `src/pages.tsx`, `src/commands.ts`, `src/icons.tsx`, `src/markdown.tsx` if the text page's Markdown is not yet shared; `Agents.test.tsx`; `docs/design/window.md`; `bin/test` (build the fake agent, set `STROBE_AGENT` and `STROBE_WORK`).
 
 ## Joining the engine
 
@@ -57,10 +57,10 @@ After Keep the plate shows **Kept** and **Undo** (`take_back`); after Drop, **Dr
 5. A change that breaks a test: the line says so, Send back shows as what you said, the agent mends it, "passed". Another with Keep pressed at once: it is kept, and nothing asks.
 6. The page beside a scene, at 1500 by 920 and 1000 by 640. Look at the pictures: nothing is cut off, and the column stays readable at 380 wide.
 
-Run it with `scripts/hidden.sh nsh test --target linux Agents.test.tsx`. Also type in a document while a fake agent talks for 30 seconds: no key may be late or lost.
+Run it with `bin/hidden nsh test --target linux Agents.test.tsx`. Also type in a document while a fake agent talks for 30 seconds: no key may be late or lost.
 
 ## Left out
 
 Compare (755), comments (760), takes (770), sound or system messages when an agent is done.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

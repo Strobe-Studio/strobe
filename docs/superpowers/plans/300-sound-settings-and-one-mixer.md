@@ -94,4 +94,4 @@ New fields in scenes (310), the sound page (320), effects, changing pitch withou
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

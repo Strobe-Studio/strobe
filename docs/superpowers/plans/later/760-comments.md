@@ -57,10 +57,10 @@ Put into the template's `AGENTS.md`: open comments are requests; answer each wit
 3. The window: select words in the example's document, comment, send to the fake agent (`say Done`), see the answer in the box and the underline; Done; the underline is gone and the document is the same, byte for byte.
 4. Hold C and drag on the stage; the picture that is sent has the outline (read a pixel).
 5. `strobe comments` and `strobe answer` on a project without a window; an open window shows the answer within 2 seconds.
-6. Pictures of a comment on words, a frame, an area and a shot, with `scripts/hidden.sh`. Look at them: the box never covers what it is about.
+6. Pictures of a comment on words, a frame, an area and a shot, with `bin/hidden`. Look at them: the box never covers what it is about.
 
 ## Left out
 
 Comments by several people with names and faces, drawings as comments, sending many at once by one button (an agent can take the list).
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

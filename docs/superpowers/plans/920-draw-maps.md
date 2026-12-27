@@ -92,4 +92,4 @@ pub struct Mark { pub map: String /* shape id */, pub cells: Vec<[i32; 2]>, pub 
 
 Changing maps, picking tiles with the pointer in the window (930), light and shadow, seeing through what stands in front of the hero (a game can fade a tile itself).
 
-Done when: `cargo test -q -p strobe-map -p strobe-player -p strobe-gpu` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-map -p strobe-player -p strobe-gpu` and `bin/test`

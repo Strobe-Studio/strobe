@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The strobe command, built from the code as it is now:
+#   bin/strobe render my-film/scenes/main.scene.json film.mp4
+# Paths count from where you are.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+exec cargo run -q --release --manifest-path "$root/Cargo.toml" -p strobe-cli -- "$@"

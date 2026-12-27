@@ -74,12 +74,12 @@ As the mockup without Palette, AI and the timeline: the picture in the middle of
 ## Tests
 
 - `cargo test -p strobe-core`: `Bitmaps` keeps the undo steps of a picture that is not in front.
-- A window test in `App.test.tsx`: put a 16 by 16 PNG into the project copy (`scripts/test.sh` can write it with `printf` from a small file in `examples/first-bounce/library/ball.png`; add that file, drawn like the mockup's ball). Open it, find the toolbar with Pencil, draw a stroke with the test's pointer functions, see that Undo is possible and that the file on disk changed within 2 seconds.
-- Run it by hand with `scripts/hidden.sh nsh test --target linux App.test.tsx`; never open a window on the screen.
+- A window test in `App.test.tsx`: put a 16 by 16 PNG into the project copy (`bin/test` can write it with `printf` from a small file in `examples/first-bounce/library/ball.png`; add that file, drawn like the mockup's ball). Open it, find the toolbar with Pencil, draw a stroke with the test's pointer functions, see that Undo is possible and that the file on disk changed within 2 seconds.
+- Run it by hand with `bin/hidden nsh test --target linux App.test.tsx`; never open a window on the screen.
 - Look at a screenshot at 1500 by 920 and at 1000 by 640: pixels are square and sharp, and nothing is cut off.
 
 ## Left out
 
 Every other tool, palettes, layers, frames, painting inside a scene.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

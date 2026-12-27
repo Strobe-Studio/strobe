@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Gets this computer ready to work on Strobe: says what is missing, then does the slow first build.
+#   bin/setup            look, build, and take a picture of the window to see that it starts
+#   bin/setup --check    only look
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+bad=0
+need() { if command -v "$1" >/dev/null; then echo "  ok       $1"; else echo "  missing  $1: $2"; bad=1; fi; }
+want() { if command -v "$1" >/dev/null; then echo "  ok       $1"; else echo "  without  $1: $2"; fi; }
+echo "Needed:"
+need cargo "Rust, from https://rustup.rs"
+need nsh "from https://nsh.dev, version 0.11"
+echo "Good to have:"
+want sway "tests and pictures open windows on your screen without it"
+want wtype "one window test cannot hold a real key without it"
+want ffmpeg "Strobe cannot export videos without it"
+want gh "only for bin/ship"
+[ $bad = 0 ] || { echo "Install what is missing, then run bin/setup again." >&2; exit 1; }
+case "$(nsh --version)" in *" 0.11."*) ;; *) echo "Strobe is made with nsh 0.11, and this is $(nsh --version). It may not build." ;; esac
+[ "${1:-}" != --check ] || exit 0
+echo "Building. The first time takes about 15 minutes."
+cargo build -q --workspace
+cargo build -q --release -p strobe-cli
+bin/shot .nsh/shots/setup.png
+echo "Ready. Start Strobe with bin/dev"

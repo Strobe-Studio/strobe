@@ -102,4 +102,4 @@ Real instruments (350), the page (360), changing notes (800s), echo, MIDI keyboa
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

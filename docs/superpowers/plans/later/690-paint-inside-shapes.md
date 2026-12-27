@@ -69,4 +69,4 @@ Add to the template's drawing skill: hand-painted shading is a `pixels` shape in
 
 Painting straight onto a vector shape without a pixel layer, painting on SVG art, masks painted by hand.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

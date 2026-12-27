@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 People place text and type it directly on the stage, in place, with a cursor and a selection drawn there, as in Flash. It carries out "Typing on the stage" in `docs/design/text-and-boards.md`. How the text looks, and the panel for it, is 235.
 
-Files: `crates/strobe-player/src/text.rs`; new `crates/strobe-core/src/writing.rs`, `editor.rs`, new `tests/text.rs`; `src/studio.ts`, `src/tools.tsx`, `src/stage.tsx`, new `src/writing.tsx`, `src/icons.tsx`; `docs/design/window.md`; new `scripts/typing.sh`, `scripts/test.sh`.
+Files: `crates/strobe-player/src/text.rs`; new `crates/strobe-core/src/writing.rs`, `editor.rs`, new `tests/text.rs`; `src/studio.ts`, `src/tools.tsx`, `src/stage.tsx`, new `src/writing.tsx`, `src/icons.tsx`; `docs/design/window.md`; new `bin/typing`, `bin/test`.
 
 ## First: a short trial
 
@@ -31,7 +31,7 @@ nsh has no text field that could lie turned and zoomed on our stage, so a view o
 
 Not known: a real input method, macOS and Windows (their code in nsh has the same two events), a keyboard with a layout other than US.
 
-**The trial, before anything else.** Write `src/writing.tsx` with only the listening view (below), on the stage of the real app, printing what it gets, and `scripts/typing.sh` that types into it. Type `vA é漢`, the keys of the table, Ctrl+C and Ctrl+V, an accent key with `GTK_IM_MODULE=gtk-im-context-simple`, and hold a letter for 1.5 seconds. Do it while the state changes with each letter, as it will in earnest.
+**The trial, before anything else.** Write `src/writing.tsx` with only the listening view (below), on the stage of the real app, printing what it gets, and `bin/typing` that types into it. Type `vA é漢`, the keys of the table, Ctrl+C and Ctrl+V, an accent key with `GTK_IM_MODULE=gtk-im-context-simple`, and hold a letter for 1.5 seconds. Do it while the state changes with each letter, as it will in earnest.
 
 **Fall back to the field of the last section only if, after a repeat, one of these is true on Linux:**
 
@@ -109,13 +109,13 @@ Inside the stage's own view: 2 points wide, as high as the cursor (at least 12, 
 - `tests/text.rs`, through commands: type "Hello", erase one, undo by words, done: one undo removes all of it. An empty text leaves no step. Selecting with `keep` and typing replaces. `é` from two parts and an emoji of several parts go with one erase. Up and down over a wrapped text. Compose, then `type`, in both orders of the table; compose and stop. `{label}` is shown raw while writing.
 - For `left`, `center`, `right`, `shrink`, turned by 30 and in a group: a press on the middle of a letter's right half puts the cursor after it, and `caret` is within 0.5 of the letter's edge in `lay`.
 - Arabic and English in one line: going right 20 times reaches the end, without a loop. (Use a font of the test's own only if Inter lacks the letters; else test the places of the empty boxes.)
-- **Real keys:** `scripts/typing.sh` starts the app on the hidden screen with a copy of the example, types with `wtype`, and compares the saved scene with what it should be: T, press, `v r Hello`, arrows with Shift, copy, paste, Ctrl+Z, Escape. Traps of `wtype`: put `-s 300` before the first key, and `-s 60` between keys, or the first ones are lost. `scripts/test.sh` runs it when `wtype` is there, and prints one line when not. Pressing on the stage: with the app's own start-up test hook if there is one, else begin writing by a command.
+- **Real keys:** `bin/typing` starts the app on the hidden screen with a copy of the example, types with `wtype`, and compares the saved scene with what it should be: T, press, `v r Hello`, arrows with Shift, copy, paste, Ctrl+Z, Escape. Traps of `wtype`: put `-s 300` before the first key, and `-s 60` between keys, or the first ones are lost. `bin/test` runs it when `wtype` is there, and prints one line when not. Pressing on the stage: with the app's own start-up test hook if there is one, else begin writing by a command.
 - `Text.test.tsx` cannot type into the stage (see the table). It tests what the pointer does, and takes pictures with words set by commands: the cursor, a selection over 3 lines, a composed part, at 25 % and 400 %, turned.
 - Cost: typing in a text of 2,000 characters takes under 8 ms a letter in a release build. Print it.
 
 ## The way out: a small field
 
-Only when the trial says so. A field of nsh (`Input`, several lines) opens just under the text, above when there is no room, as wide as the text but at least 260 and at most 480 points, one line high and growing to 8. `bg-popover`, `border-border`, `rounded-md`, 14 points. The stage shows each letter at once in its real font. All words are selected when an existing text opens. Enter makes a new line; Escape, Ctrl+Enter and a press outside end it. `write` with `"done": false` while typing makes it one undo step. Then `writing.rs`, `Placed` and `scripts/typing.sh` are not built, `app.type` tests it, and `docs/design/text-and-boards.md` is changed to say so.
+Only when the trial says so. A field of nsh (`Input`, several lines) opens just under the text, above when there is no room, as wide as the text but at least 260 and at most 480 points, one line high and growing to 8. `bg-popover`, `border-border`, `rounded-md`, 14 points. The stage shows each letter at once in its real font. All words are selected when an existing text opens. Enter makes a new line; Escape, Ctrl+Enter and a press outside end it. `write` with `"done": false` while typing makes it one undo step. Then `writing.rs`, `Placed` and `bin/typing` are not built, `app.type` tests it, and `docs/design/text-and-boards.md` is changed to say so.
 
 ## Left out
 
@@ -123,8 +123,8 @@ The Text section of Properties, sizes and styles, settings that hold words (235)
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-core --test text` and `scripts/typing.sh`.
+- Quick check while working: `cargo test -q -p strobe-core --test text` and `bin/typing`.
 - Every new test above exists and passes, and you have looked at the pictures in `.nsh/shots/`.
 - Say plainly what you did not test. A real input method and a Mac or Windows keyboard need a person: say so. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

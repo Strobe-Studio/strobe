@@ -62,11 +62,11 @@ Kept scenes play one after another by the project's own means (`goto` of the 500
 1. `jobs.rs` as a table: every step, a shot added in `rest`, one removed, one changed after its timing, the first one dropped twice.
 2. A scripted fake agent does a job of three shots on the example's board from start to end; the approvals come from the test.
 3. A timing take of the wrong length is refused, with the right length in the sentence.
-4. The window: start, approve, keep, go on after closing and opening the project. Pictures of the board in each step with `scripts/hidden.sh`.
+4. The window: start, approve, keep, go on after closing and opening the project. Pictures of the board in each step with `bin/hidden`.
 5. By hand with a real agent, if one is there: two shots of the example. Put the pictures in the report and say honestly how good they are.
 
 ## Left out
 
 Making the board itself from a script (782), screens as game screens, characters from character sheets (880), several agents sharing one job.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

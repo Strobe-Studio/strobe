@@ -17,7 +17,7 @@ Files: `crates/strobe-cli/src/flash/` and `old_map.rs` where something is wrong,
 
 1. **Import:** `strobe import-fla main.fla <project> --swf main.swf`. Write down time, sizes, and all notes with their counts: clips with the maker's own keys, in part, and worked out from the frames; names proven; choices sure and unsure. Every movement of the characters should be in the first group; look into each that is not. Aim: under 60 seconds, no crash, `strobe check` quiet. Then fill in what is left in `names.csv` and `choices.csv` for the characters, the guns, the tiles and the effects, and import again.
 2. **Look:** a sheet of pictures of every clip in the library (`strobe picture`, 8 to a row), and go through it. For the 20 most used clips, every effect, and all movements of one character, compare with the `.swf` played in Ruffle, a free player, if it can be had; else ask the person for pictures. Sort what is wrong: ours and frequent (mend), ours and rare (note), not possible in Strobe (note).
-3. **Parts:** open a character in the editor (`scripts/hidden.sh`), change the colour of one body part, and see it in every movement. This is what the import is for. If parts were flattened anywhere, mend that before anything else.
+3. **Parts:** open a character in the editor (`bin/hidden`), change the colour of one body part, and see it in every movement. This is what the import is for. If parts were flattened anywhere, mend that before anything else.
 4. **Levels and lists:** recipes for all levels (587) and for guns, ranks and extras (589). Count: as many levels, cells, starting places and guns as the script has. Compare two with pictures of the old game: tiles, what is in front, where characters stand.
 5. **Scripts:** the guide `references/flash/scripts/README.md`: do its first page and the list of functions give a stranger the idea of the game?
 6. **A trial,** unless 592 has built it (then go on from there, and only check it against the skill): by the skill, one level in which a unit is chosen, walks on the map by `m.path`, shoots with the old formula, and an enemy falls. One day of an agent's work at most. It shows whether the material is enough. It is not the remaster: that begins with the person's wishes.
@@ -39,4 +39,4 @@ The whole game, better graphics, the old level editor, high scores and adverts, 
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

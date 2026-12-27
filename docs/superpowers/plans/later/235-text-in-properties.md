@@ -49,7 +49,7 @@ A scene's own settings (210) get the same list as a clip's: with nothing selecte
 
 - Engine: setting the size of the style stores nothing. `wrap` to `line` and back keeps the place within 0.5. Pulling a corner of a one-line text by 2 doubles its size. "Make it a setting" and undo. Two texts with other sizes: the state says `null`; setting 30 sets both. `letters` while writing keeps the cursor's place and is one undo step with the words.
 - Window: give a scene the value `score`, write "Score {score:,}" with the `{ }` button in the Words field, change the value and see it on the stage. Change the size and take it back with the dot. Change a button's label in its settings and see the stage follow with each letter.
-- By hand, with `scripts/typing.sh` as the pattern: write on the stage, press `{ }`, go on typing without pressing the stage again.
+- By hand, with `bin/typing` as the pattern: write on the stage, press `{ }`, go on typing without pressing the stage again.
 - Look at pictures of the section in both themes, with a long style name and with mixed values.
 
 ## Left out
@@ -58,8 +58,8 @@ The styles panel (245), several looks in one text, a colour for single words.
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-core --test text` and `scripts/hidden.sh nsh test --target linux Letters.test.tsx`.
+- Quick check while working: `cargo test -q -p strobe-core --test text` and `bin/hidden nsh test --target linux Letters.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

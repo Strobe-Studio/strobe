@@ -80,10 +80,10 @@ Numbers are fields that can be dragged. **While the game plays in another tab, a
 2. Played without a screen: the coin rule adds once and not at every step of the touch.
 3. `wait` in the middle; a clip removed while it waits: nothing more happens and there is no error.
 4. A number changed during play counts from the next step.
-5. The page: make the coin rule with the mouse only, save, play, see the number go up. Pictures at both sizes. Use `scripts/hidden.sh`.
+5. The page: make the coin rule with the mouse only, save, play, see the number go up. Pictures at both sizes. Use `bin/hidden`.
 
 ## Left out
 
 Rules inside rules, either-or (use two cards), drawing lines between boxes, turning code back into cards.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

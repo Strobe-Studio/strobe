@@ -67,7 +67,7 @@ strip = true
 
 `tests/play.rs`, without a window: open a packed `first-bounce` (use `strobe-publish` only as a dev-dependency); `pass(0.5)` gives frame 13; the bounce starts there once; after 2 seconds it repeats and the bounce comes again; `paint` gives what `Painter::scene` gives for the frame; a broken file gives the sentence.
 
-With a window, by a flag for tests: `--shot <file.png> --after <seconds>` draws into its real window, saves what was drawn, and ends. Run it as `STROBE_MUTE=1 scripts/hidden.sh target/debug/strobe-player game.strobe --shot .nsh/shots/native.png --after 1` and compare the picture with `strobe render` of the same frame. **Never open a window without `scripts/hidden.sh`.** `STROBE_MUTE=1` works as in the editor. Add this to `scripts/test.sh`, so the gate opens the real thing.
+With a window, by a flag for tests: `--shot <file.png> --after <seconds>` draws into its real window, saves what was drawn, and ends. Run it as `STROBE_MUTE=1 bin/hidden target/debug/strobe-player game.strobe --shot .nsh/shots/native.png --after 1` and compare the picture with `strobe render` of the same frame. **Never open a window without `bin/hidden`.** `STROBE_MUTE=1` works as in the editor. Add this to `bin/test`, so the gate opens the real thing.
 
 `cargo tree -p strobe-desktop` shows no `strobe-core` and no `gtk`.
 
@@ -83,4 +83,4 @@ Putting the game into the program, icons, signing (480), code, gamepads (515, 53
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

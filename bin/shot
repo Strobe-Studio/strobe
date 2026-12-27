@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Takes a picture of the window, without a window on the screen.
+#   bin/shot                          of the example, in .nsh/shots/shot.png
+#   bin/shot out.png --project my-game --open level-1 --size 1000x640
+# --open types a file's name into Find. The project is copied first, so nothing in it changes. --empty opens none.
+set -euo pipefail
+from=$PWD
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+out="$PWD/.nsh/shots/shot.png" project=examples/first-bounce open="" size=1500x920
+whole() { case "$1" in /*) echo "$1" ;; *) echo "$from/$1" ;; esac; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project) project=$(whole "$2"); shift ;;
+    --open) open=$2; shift ;;
+    --size) size=$2; shift ;;
+    --empty) project="" ;;
+    -*) sed -n '2,5s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
+    *) out=$(whole "$1") ;;
+  esac
+  shift
+done
+[[ "$size" =~ ^[0-9]+x[0-9]+$ ]] || { echo "The size is written like 1500x920." >&2; exit 1; }
+[ -z "$project" ] || [ -d "$project" ] || { echo "There is no folder $project" >&2; exit 1; }
+mkdir -p "$(dirname "$out")" .nsh
+work=$(mktemp -d)
+# nsh looks for the app beside the test, so it lies in the top folder for a moment.
+trap 'rm -rf "$work" "shot-$$.test.tsx"' EXIT
+export STROBE_MUTE=1 STROBE_CONFIG="$work/config" STROBE_STATE="$work/state" STROBE_PROJECT=""
+if [ -n "$project" ]; then cp -R "$project" "$work/$(basename "$project")"; STROBE_PROJECT="$work/$(basename "$project")"; fi
+text() { printf '%s\n' "$1" | sed 's/[\\"]/\\&/g; s/.*/"&"/'; }
+cat >"shot-$$.test.tsx" <<END
+import { open, test } from "nsh/test";
+test("a picture", async () => {
+  const app = await open("./App.tsx", { width: ${size%x*}, height: ${size#*x} });
+  await app.wait(1000);
+  const name = $(text "$open");
+  if (name) {
+    await app.keyboard.press("mod+k");
+    await app.waitFor("label:Find");
+    await app.type("label:Find", name);
+    await app.wait(300);
+    await app.keyboard.press("enter");
+    await app.wait(1000);
+  }
+  await app.screenshot($(text "$work/shot.png"));
+}, 60000);
+END
+bin/hidden nsh test --target linux "shot-$$.test.tsx" >"$work/log" 2>&1 || { cat "$work/log" >&2; exit 1; }
+cp "$work/shot.png" "$out"
+echo "$out"

@@ -52,10 +52,10 @@ The players: the packaged app must carry `players/`, `strobe.js` and `strobe-tex
 
 ## Tests (`Publish.test.tsx`)
 
-Run with `scripts/hidden.sh nsh test --target linux Publish.test.tsx`, on a copy of the example.
+Run with `bin/hidden nsh test --target linux Publish.test.tsx`, on a copy of the example.
 
 - File > Publish by its menu, and by the finder.
-- Choose Web page and One file, change the name to "Bounce!", press Publish, wait for both rows. `scripts/test.sh` checks afterwards that `published/Bounce!.html` and `published/web/game.strobe` exist and `strobe.yaml` has the name and the id.
+- Choose Web page and One file, change the name to "Bounce!", press Publish, wait for both rows. `bin/test` checks afterwards that `published/Bounce!.html` and `published/web/game.strobe` exist and `strobe.yaml` has the name and the id.
 - Pressing Publish twice quickly starts it once. Cancel gives "Cancelled" and leaves no half files.
 - A project whose start scene is broken: the sentence names the file, and Open opens it.
 - Pictures before, during and after, at 1500 by 920 and 1000 by 640. Nothing is cut off, and the page looks calm: compare it with `docs/design/ui-mockup.html`.
@@ -67,8 +67,8 @@ Uploading to a site, video, choosing another folder for the result, remembering 
 
 ## When you are done
 
-- Quick check while working: `nsh check && scripts/hidden.sh nsh test --target linux Publish.test.tsx`.
+- Quick check while working: `nsh check && bin/hidden nsh test --target linux Publish.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

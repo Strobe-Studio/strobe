@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Shows how much room the builds take, and clears what you name.
+#   bin/clean                 only shows
+#   bin/clean engine          target: Rust builds of the engine and the command
+#   bin/clean window          what nsh built for the window; the next start takes about 10 minutes
+#   bin/clean dev             the copy of the example and the settings of bin/dev
+#   bin/clean all             all three
+# The folders of dangle in .worktrees stay as they are.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PATH="$HOME/.local/bin:$PATH"
+place="${XDG_CACHE_HOME:-$HOME/.cache}/strobe-dev"
+size() { if [ -e "$1" ]; then du -sh "$1" | cut -f1; else echo 0; fi; }
+if [ $# = 0 ]; then
+  echo "engine  $(size target)"
+  echo "window  $(size ext/strobe-native/target), $(size .nsh)"
+  echo "dev     $(size "$place")"
+  [ ! -d .worktrees ] || echo "(.worktrees $(size .worktrees), partly the same bytes as above; dangle looks after them)"
+  exit 0
+fi
+for a in "$@"; do case "$a" in engine|window|dev|all) ;; *) sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;; esac; done
+for a in "$@"; do
+  # dangle copies these builds for every plan it starts.
+  if [ "$a" != dev ] && bin/ship --is-dangle-running; then echo "dangle is running and uses these builds. Stop it first." >&2; exit 1; fi
+  case "$a" in engine|all) rm -rf target ;; esac
+  case "$a" in window|all) rm -rf ext/strobe-native/target .nsh ;; esac
+  case "$a" in dev|all) rm -rf "$place" ;; esac
+  echo "Cleared: $a"
+done

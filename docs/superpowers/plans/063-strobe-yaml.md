@@ -58,4 +58,4 @@ The settings of games (410), using `scene.*` in the window (064).
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

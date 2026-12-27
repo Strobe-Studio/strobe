@@ -38,7 +38,7 @@ Notes cannot be changed here. Pressing one plays it. No words about what is miss
 
 **Track,** for the one in front: Name; **Plays as**, a menu: "Simple waves" (Square wave, Pulse, Triangle, Saw, Sine, Noise), then the real instruments by group, each group a part that opens; "A SoundFont from this project". Choosing one plays three notes with it (for drums: four). The menu stays open so several can be tried; Enter keeps, Escape goes back. Volume in %, Silent (a switch), "Only this one" (a switch that is not saved).
 
-When the instruments are not installed the groups are grey, with the line: "The recorded instruments are not installed. Run scripts/instruments.sh." and the button **Get them**, which runs the same download in the background with "4 of 14 MB", checks the hash, and then goes on without a restart. Put the download in `strobe-core` behind a function that `scripts/instruments.sh`'s place and hash agree with; use the HTTP client the workspace has, or `curl` through the system if there is none.
+When the instruments are not installed the groups are grey, with the line: "The recorded instruments are not installed. Run bin/instruments." and the button **Get them**, which runs the same download in the background with "4 of 14 MB", checks the hash, and then goes on without a restart. Put the download in `strobe-core` behind a function that `bin/instruments`'s place and hash agree with; use the HTTP client the workspace has, or `curl` through the system if there is none.
 
 **In a game:** "Adds nothing: waves only." or "Adds 3.8 MB for Piano."
 
@@ -60,8 +60,8 @@ Changing, adding or writing notes (800s), a keyboard one can play, showing the s
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `scripts/hidden.sh nsh test --target linux Music.test.tsx`.
+- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Music.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

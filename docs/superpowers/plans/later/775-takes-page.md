@@ -42,10 +42,10 @@ A small yellow clock at the scene's tab, at its row in Files and at its shot on 
 2. Change the shot; the clock appears on the three places; "It is fine" takes it away.
 3. Do it again with the fake agent: a third take appears by itself in the open page.
 4. Four playing at once at 1500 by 920: the picture stays above 50 a second on this machine; write the number down.
-5. Pictures at both sizes and with one, two and five takes, with `scripts/hidden.sh`. Look at them against the mockup.
+5. Pictures at both sizes and with one, two and five takes, with `bin/hidden`. Look at them against the mockup.
 
 ## Left out
 
 Voting, notes on a take by pointing at it (a comment on its opened scene does that in the project, later), taking the first half of one and the second of another.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

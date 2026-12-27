@@ -102,4 +102,4 @@ Knowing by itself what a number means; levels placed by hand on a timeline (they
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

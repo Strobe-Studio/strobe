@@ -1,7 +1,8 @@
 #!/bin/sh
 # The gate: runs in the worktree before a landing. Exit 0 and the work lands.
-# No window opens on the screen: scripts/test.sh uses scripts/hidden.sh.
+# No window opens on the screen: bin/test uses bin/hidden.
 set -e
 export PATH="$HOME/.local/bin:$PATH"
 nsh check
-scripts/test.sh
+# Work begun before the move to bin/ still has the old name.
+if [ -x bin/test ]; then bin/test; else scripts/test.sh; fi

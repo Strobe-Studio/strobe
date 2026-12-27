@@ -1,8 +1,11 @@
-# Plan: Strobe, an IDE for directing AI to make animations and games
+# Plan: Strobe, Flash for the AI era
+
+An AI-native creative environment where anyone can create animations, cartoons, interactive websites, games, and experiences through a combination of natural language and traditional visual editing.
 
 Status: the first version works. You can write documents, draw shapes, set start and end frames, tween, play and save. The Ultimate Showdown is imported and plays with its music. Next is the new window.
 
 ## The idea
+- **Anyone can use it.** Say what you want, or draw it yourself, and go from one to the other at any time.
 - You are the director. Docs, boards, timing, sound sketches, rules and data are **direction**; the agent turns them into the **result**.
 - Everything can be made by hand, by AI, or by AI and then fixed by hand. Any item can be marked **Use as is**.
 - New app, 2D only, no AniCraft code. Finished projects run on phone, tablet and desktop; the editor is desktop only.

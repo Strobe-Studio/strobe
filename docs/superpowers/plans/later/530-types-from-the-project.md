@@ -111,4 +111,4 @@ Completion and marks in the window (560), types of tables (547), our own type ch
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

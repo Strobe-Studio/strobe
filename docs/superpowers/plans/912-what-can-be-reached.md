@@ -46,4 +46,4 @@ The game's side (570, 572), a way to one goal with a guess (572), changing maps.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

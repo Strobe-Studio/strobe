@@ -1,6 +1,6 @@
 # Strobe
 
-A free desktop editor for directing AI agents to make 2D animations and games, in the spirit of Flash 8. Read this first, whichever agent you are. People read `README.md`; the direction is in `docs/plan.md`.
+**Flash for the AI era:** a free desktop app where anyone can create 2D animations, cartoons, interactive websites, games and experiences, through natural language and traditional visual editing together. Both ways count the same: whatever an agent makes, a person can change by hand. Read this first, whichever agent you are. People read `README.md`; the direction is in `docs/plan.md`.
 
 ## Rules
 
@@ -37,18 +37,21 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 
 ```sh
 export PATH=$HOME/.local/bin:$PATH       # where nsh is
-scripts/test.sh                          # the gate: engine tests, then the real window, silent
-cargo test -q                            # engine only, fast
-cargo test -q -p strobe-game --features quick   # the code of games
-nsh check                                # types of the window
-nsh run --target linux App.tsx           # the app itself
+bin/test                                 # the gate: engine tests, then the real window, silent
+bin/test engine                          # engine only; bin/test Play: only Play.test.tsx
+bin/check                                # everything compiles, types of the window; no tests
+bin/shot out.png --open level-1          # a picture of the window, without showing it
+bin/strobe check                         # the strobe command from the code as it is now
+bin/hidden <command>                     # runs a command whose windows nobody should see
 ```
 
-**Do not open windows on the user's screen.** Put `scripts/hidden.sh` before anything that opens one, such as `scripts/hidden.sh nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`, and `wtype` for a real key), and screenshots work as usual. `scripts/test.sh` does this by itself. `STROBE_SHOW=1` shows the windows.
+`bin/dev` starts the app on the person's screen and `bin/ship` publishes a version: both are for the person. A new script goes into `bin/`, without an ending in its name, and says at its top what it does.
+
+**Do not open windows on the user's screen.** Put `bin/hidden` before anything that opens one, such as `bin/hidden nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`, and `wtype` for a real key), and screenshots work as usual. `bin/test` does this by itself. `STROBE_SHOW=1` shows the windows.
 
 The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.
 
-Work is done when `scripts/test.sh` passes and you have looked at a screenshot of what you changed. Say plainly what you did not test.
+Work is done when `bin/test` passes and you have looked at a screenshot of what you changed. Say plainly what you did not test.
 
 ## Skills
 

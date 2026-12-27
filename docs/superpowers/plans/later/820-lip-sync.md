@@ -69,11 +69,11 @@ Also for agents: `strobe lipsync <scene> --sound … --mouth … [--text …]`.
 3. A mouth with only `A` to `F`.
 4. A small script as the slot; `rhubarb` itself only if it is installed.
 5. In a head clip that moves: the mouth stays on the face on every frame (picture of four frames).
-6. The window: run, change one by hand, run again, look. `scripts/hidden.sh`.
+6. The window: run, change one by hand, run again, look. `bin/hidden`.
 7. A short film with a voice, watched by you. Say honestly how it looks.
 
 ## Left out
 
 Eyes and brows from the voice, making the voice (slot `voice`), mouths that are not clips.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -90,7 +90,7 @@ For the code of 537: a song's `speed` is a singer made for `rate / speed`, whose
 
 `rustysynth`, `midly`, `waves.rs` and `singer.rs` come into the web player with this plan. **Expect 56 to 60 KB more**, packed. Tried: `rustysynth` and `midly`, together with a little of `kira`, are 53 KB with the `web` profile of 420 and `wasm-opt -Os`; our own code comes on top. Over 70 KB: find out why (`wasm-opt --metrics`).
 
-- That is more than the 3 % `scripts/web.sh --check` allows, for `strobe.wasm`, `strobe-text.wasm` and the `.js` file around each. Run `--record` once at the end, and say all numbers before and after.
+- That is more than the 3 % `bin/web --check` allows, for `strobe.wasm`, `strobe-text.wasm` and the `.js` file around each. Run `--record` once at the end, and say all numbers before and after.
 - **No `kira`, `cpal` or Ogg reader may come along.** The browser gets a plain SF2 that `bank::needed` has unpacked already, so the part of `bank.rs` that unpacks SF3 belongs behind `speaker`. The check of 450 (`cargo tree -p strobe-web`) must still pass.
 - **The limits.** There are two web players (420, 440), and songs come into both: without text 450,000 bytes, with room to spare (148 KB for the engine, 60 KB here); with text 1,000,000 bytes, of which about 760 KB are taken before this plan. Do not raise a limit: if a player with songs is over it, stop at that point and say by how much.
 
@@ -122,8 +122,8 @@ Making the instruments smaller (another packing of the samples), echo and hall, 
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-sound` and `scripts/web.sh --check && node --test crates/strobe-web/tests/song.mjs`.
+- Quick check while working: `cargo test -q -p strobe-sound` and `bin/web --check && node --test crates/strobe-web/tests/song.mjs`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Nobody has listened to it: say so, and name a song in a test game that a person can open.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

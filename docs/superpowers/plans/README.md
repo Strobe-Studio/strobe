@@ -75,7 +75,7 @@ dangle reads the plans as they are committed on `next`, so commit a changed plan
 
 ## By hand
 
-Take the next one in the table that is not in `done/`. Give an agent the sentence "Carry out docs/superpowers/plans/061-....md", or do it yourself. When `scripts/test.sh` passes, commit, and move the plan to `done/`. No windows on the screen: `scripts/hidden.sh` goes before anything that opens one.
+Take the next one in the table that is not in `done/`. Give an agent the sentence "Carry out docs/superpowers/plans/061-....md", or do it yourself. When `bin/test` passes, commit, and move the plan to `done/`. No windows on the screen: `bin/hidden` goes before anything that opens one.
 
 If the code no longer fits a plan, the code is right: change the plan, and look whether later plans need the same change.
 

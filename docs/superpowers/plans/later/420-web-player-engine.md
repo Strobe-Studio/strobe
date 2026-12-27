@@ -9,7 +9,7 @@ Read first: `AGENTS.md`, `docs/design/publish.md`, `.agents/skills/verify/SKILL.
 
 **Needs the WebAssembly target.** `rustc --print target-libdir --target wasm32-unknown-unknown` must name a folder that exists. If not: on Arch `sudo pacman -S rust-wasm binaryen`, elsewhere `rustup target add wasm32-unknown-unknown`. You cannot install it yourself; stop and say so.
 
-Files: new `crates/strobe-web/Cargo.toml`, `src/lib.rs`, `LICENSE`, `size.json`, `tests/engine.mjs`; new `scripts/web.sh`; root `Cargo.toml` (a build profile), `scripts/test.sh`, `.gitignore` (`dist/`), `AGENTS.md` (rows and command).
+Files: new `crates/strobe-web/Cargo.toml`, `src/lib.rs`, `LICENSE`, `size.json`, `tests/engine.mjs`; new `bin/web`; root `Cargo.toml` (a build profile), `bin/test`, `.gitignore` (`dist/`), `AGENTS.md` (rows and command).
 
 ## The crate
 
@@ -68,7 +68,7 @@ Positions: turn pixels into the clip space the shaders want, as `Board::draw` do
 
 A panic must not leave the page without an answer: `std::panic::set_hook` stores the message for `said`, and the page treats a WebAssembly trap as "The player stopped: …".
 
-## scripts/web.sh
+## bin/web
 
 1. `cargo build -p strobe-web --profile web --target wasm32-unknown-unknown`, copy the result, then the same with `--features text`: both have the same name in `target`.
 2. If `wasm-opt` exists: `wasm-opt -Os` with `--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-multivalue --enable-reference-types`. If not, say so and copy the file.
@@ -78,9 +78,9 @@ A panic must not leave the page without an answer: `std::panic::set_hook` stores
 
 ## The size test
 
-`crates/strobe-web/size.json`: `{ "strobe.wasm": { "size": 0, "limit": 450000 }, "strobe-text.wasm": { "size": 0, "limit": 1000000 } }`, in bytes after `gzip -9`, filled in by you with what you measure. `scripts/web.sh --check` fails when a file is more than 3 % larger than its number ("strobe.wasm grew from 171,000 to 190,000 bytes. If that is worth it, run scripts/web.sh --record.") or over its `limit`. `--record` writes the new numbers, never a limit. Without `wasm-opt` compare nothing and print "Size not checked: wasm-opt is missing." If the small one is above 200 KB or the large one above 800 KB, find out what fills it (`cargo tree -e normal`, `wasm-opt --metrics`) and say so in your report; do not remove abilities.
+`crates/strobe-web/size.json`: `{ "strobe.wasm": { "size": 0, "limit": 450000 }, "strobe-text.wasm": { "size": 0, "limit": 1000000 } }`, in bytes after `gzip -9`, filled in by you with what you measure. `bin/web --check` fails when a file is more than 3 % larger than its number ("strobe.wasm grew from 171,000 to 190,000 bytes. If that is worth it, run bin/web --record.") or over its `limit`. `--record` writes the new numbers, never a limit. Without `wasm-opt` compare nothing and print "Size not checked: wasm-opt is missing." If the small one is above 200 KB or the large one above 800 KB, find out what fills it (`cargo tree -e normal`, `wasm-opt --metrics`) and say so in your report; do not remove abilities.
 
-`scripts/test.sh` runs `scripts/web.sh --check` and then `node --test crates/strobe-web/tests/` when `node` exists. Node is a tool for our tests only.
+`bin/test` runs `bin/web --check` and then `node --test crates/strobe-web/tests/` when `node` exists. Node is a tool for our tests only.
 
 ## Tests
 
@@ -94,7 +94,7 @@ A panic must not leave the page without an answer: `std::panic::set_hook` stores
 - Text that is no game: -1, and `said` is "This is not a Strobe game."
 - A game cut in the middle: `ready` is there, painting works, nothing traps.
 
-In Rust: the steps list of a scene with a group, a blend mode and a picture, value by value. `cargo tree -p strobe-web` shows neither `wgpu` nor `strobe-core`, and without the feature neither `parley` nor `skrifa`; test it in `scripts/web.sh --check`.
+In Rust: the steps list of a scene with a group, a blend mode and a picture, value by value. `cargo tree -p strobe-web` shows neither `wgpu` nor `strobe-core`, and without the feature neither `parley` nor `skrifa`; test it in `bin/web --check`.
 
 By hand: the Showdown (plan 410 says how to make its `game.strobe`), all frames in a loop at 1920 wide. Tried before: 0.25 ms a frame on average, 24 ms the slowest. Say your numbers.
 
@@ -104,8 +104,8 @@ Anything in a browser, sound, code.
 
 ## When you are done
 
-- Quick check while working: `scripts/web.sh --check && node --test crates/strobe-web/tests/`.
+- Quick check while working: `bin/web --check && node --test crates/strobe-web/tests/`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

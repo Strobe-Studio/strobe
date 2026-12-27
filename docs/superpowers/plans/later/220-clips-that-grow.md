@@ -86,8 +86,8 @@ A clip that grows with something other than text, rows of buttons that push each
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `scripts/hidden.sh nsh test --target linux Grow.test.tsx`.
+- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Grow.test.tsx`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

@@ -65,8 +65,8 @@ Several agents drawing one board, sound and music from the script, drawing by a 
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-core job` and `scripts/hidden.sh nsh test --target linux ScriptJob.test.tsx`.
+- Quick check while working: `cargo test -q -p strobe-core job` and `bin/hidden nsh test --target linux ScriptJob.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

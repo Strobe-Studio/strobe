@@ -84,4 +84,4 @@ Add a section "Pictures with layers" to the template's drawing skill: the three 
 
 Frames, groups of layers, masks, layers that change the ones below.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

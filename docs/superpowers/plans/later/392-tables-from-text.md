@@ -91,8 +91,8 @@ Pictures of things in a table, taking rows out, agents that start by themselves 
 
 ## When you are done
 
-- Quick check while working: `cargo test -q fill` and `scripts/hidden.sh nsh test --target linux Fill.test.tsx`.
+- Quick check while working: `cargo test -q fill` and `bin/hidden nsh test --target linux Fill.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

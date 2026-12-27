@@ -32,7 +32,7 @@ Files: `crates/strobe-desktop/Cargo.toml`, `src/lib.rs`, `src/shell.rs`, new `sr
 
 ## The build
 
-`quickjs-jit` compiles C, so `scripts/players.sh` and the workflow need a C compiler; GitHub's machines have one. For `x86_64-pc-windows-msvc` that is `cl.exe`; say in the workflow which target is built. Program size grows by about 1.5 MB.
+`quickjs-jit` compiles C, so `bin/players` and the workflow need a C compiler; GitHub's machines have one. For `x86_64-pc-windows-msvc` that is `cl.exe`; say in the workflow which target is built. Program size grows by about 1.5 MB.
 
 ## Tests
 
@@ -44,7 +44,7 @@ Files: `crates/strobe-desktop/Cargo.toml`, `src/lib.rs`, `src/shell.rs`, new `sr
 - A file of the game is read only from the pack: a project folder beside it is not looked at.
 - `Key`: every name in `game-code.md` has a `KeyCode`, and the browser's table in `game.js` knows the same names (read `game.js` as text and compare).
 
-With a window, hidden: `strobe-player` gets a test option `--keys "right*60"` that holds keys for a number of steps before `--shot`; compare the picture with the one from the browser test's scene, by eye. Only through `scripts/hidden.sh`.
+With a window, hidden: `strobe-player` gets a test option `--keys "right*60"` that holds keys for a number of steps before `--shot`; compare the picture with the one from the browser test's scene, by eye. Only through `bin/hidden`.
 
 Publish to `linux` and run the result from another folder: the same.
 
@@ -58,4 +58,4 @@ Gamepads, sounds from code (537), saving (547), phones, code protection, reading
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `cargo test -q -p strobe-desktop && scripts/test.sh`
+Done when: `cargo test -q -p strobe-desktop && bin/test`

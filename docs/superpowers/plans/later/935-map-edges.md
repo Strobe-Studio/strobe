@@ -64,10 +64,10 @@ Draw as SVG in the example's tile set: `water` as `blob` with the 13 most used p
 4. The nearest picture with only `none`, `n`, `ns` there.
 5. 10,000 cells with `grass3:0.1`: between 8% and 12%, and the same again.
 6. The rows of the map never hold an edge name, after 1,000 random strokes.
-7. A picture from `strobe render` of a lake, a road with a crossing and a cliff, isometric. Look at it closely: no gaps, no wrong corners. `scripts/hidden.sh nsh test --target linux Map.test.tsx` for the page of edges.
+7. A picture from `strobe render` of a lake, a road with a crossing and a cliff, isometric. Look at it closely: no gaps, no wrong corners. `bin/hidden nsh test --target linux Map.test.tsx` for the page of edges.
 
 ## Left out
 
 Edges between two special tiles (sand to snow without grass between), rules written by hand, drawing the missing pictures by AI (an agent can, with the slots of 790).
 
-Done when: `cargo test -q -p strobe-map --all-features` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-map --all-features` and `bin/test`

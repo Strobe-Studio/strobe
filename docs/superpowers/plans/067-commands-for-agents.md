@@ -113,4 +113,4 @@ MCP (068), the open window (069), tests (566), comments, takes, references and m
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

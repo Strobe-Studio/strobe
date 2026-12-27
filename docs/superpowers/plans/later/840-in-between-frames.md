@@ -54,10 +54,10 @@ With a small program as the slot that gives known pictures:
 3. Colors back: a disc with noise becomes flat, its edge stays soft.
 4. The take kept: frames 13 to 19 show the new ones, 12 and 20 are byte for byte the old.
 5. Two of the frames drawn again.
-6. The window with `scripts/hidden.sh`, and your six pairs again through the whole way with the best model. Pictures in the report.
+6. The window with `bin/hidden`, and your six pairs again through the whole way with the best model. Pictures in the report.
 
 ## Left out
 
 Training a model on a project's style, drawing keys by a model (`image`), sound.
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

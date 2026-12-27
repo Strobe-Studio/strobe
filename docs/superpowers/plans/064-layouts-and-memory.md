@@ -59,7 +59,7 @@ export-to: null
 - The window's place: `state().placement` and `setPlacement` of nsh's `WindowRef`, which fits it to the screens there are. Not in tests.
 - A file that cannot be read is as good as none. It is no setting, so nobody is told.
 - **Taken over once:** no file for a project yet, but `Storage` has `tabs:<path>`: use it, write the file, remove the item. The same for `project`.
-- **Tests:** `STROBE_STATE=fresh` makes a new folder for each start of the app and puts its name into nsh's `Storage` under `state`; a start that finds a name there uses that folder. So `open("./App.tsx", { storage: before.storage() })` goes on where the other stopped, and the tests in `App.test.tsx` stay as they are. `scripts/test.sh` sets it for the window's tests.
+- **Tests:** `STROBE_STATE=fresh` makes a new folder for each start of the app and puts its name into nsh's `Storage` under `state`; a start that finds a name there uses that folder. So `open("./App.tsx", { storage: before.storage() })` goes on where the other stopped, and the tests in `App.test.tsx` stay as they are. `bin/test` sets it for the window's tests.
 
 ## Layouts
 
@@ -78,7 +78,7 @@ export-to: null
 
 Add "Layouts" and "Remembered" to `docs/design/window.md`, and correct its lines "Left: nothing, except the tools" and "Remembered per project".
 
-## Tests (`Settings.test.tsx`, through `scripts/hidden.sh`)
+## Tests (`Settings.test.tsx`, through `bin/hidden`)
 
 - With `preferences.yaml` written from the test: larger text, no loop, another color around the stage. Then written again while the app runs: it follows within 2 seconds. Picture of both.
 - A broken file while it runs: the message with the line, nothing else changes; mended: the new values.
@@ -93,8 +93,8 @@ The Preferences page (065), several windows, layouts in a project.
 
 ## When you are done
 
-- Quick check while working: `scripts/hidden.sh nsh test --target linux Settings.test.tsx`.
+- Quick check while working: `bin/hidden nsh test --target linux Settings.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

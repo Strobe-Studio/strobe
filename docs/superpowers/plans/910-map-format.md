@@ -152,4 +152,4 @@ Skill `maps` in the template: the two files above, how rows line up with columns
 
 Drawing (920), ways and reach (912), changing maps (915), edges (940), maps without end, six-cornered tiles.
 
-Done when: `cargo test -q -p strobe-map -p strobe-core` and `scripts/test.sh`
+Done when: `cargo test -q -p strobe-map -p strobe-core` and `bin/test`

@@ -42,7 +42,7 @@ In `Tests.test.tsx`, on a copy of the example with one rule test and one play sc
 - Press each: the file at its line; the Play tab stands at the step, and `game_state` has the value the row says.
 - Stop during a long run; writing in a document while 300 games run: no key is late.
 - A project without tests: the list looks as it did before.
-- Pictures at 1500 by 920 and 1000 by 640, through `scripts/hidden.sh`. Look at them.
+- Pictures at 1500 by 920 and 1000 by 640, through `bin/hidden`. Look at them.
 
 ## Left out
 
@@ -50,8 +50,8 @@ Running at every change, a page of all tests, writing tests by pressing through 
 
 ## When you are done
 
-- Quick check while working: `nsh check && scripts/hidden.sh nsh test --target linux Tests.test.tsx`.
+- Quick check while working: `nsh check && bin/hidden nsh test --target linux Tests.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

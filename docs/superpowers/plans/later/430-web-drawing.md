@@ -9,7 +9,7 @@ A JavaScript file that draws what the engine of plan 420 prepares, with WebGL 2,
 
 WebGL 2 alone is on purpose: every browser with WebGPU has it too, and a second way to draw would have to be kept the same as this one (`docs/design/publish.md`).
 
-Files: new `crates/strobe-web/js/board.js`; new `crates/strobe-web/shaders/` (a small crate, see below); `scripts/web.sh`; new `crates/strobe-web/tests/pictures.mjs`, `tests/browser.mjs` (a helper), `tests/scenes/` (test scenes); root `Cargo.toml`.
+Files: new `crates/strobe-web/js/board.js`; new `crates/strobe-web/shaders/` (a small crate, see below); `bin/web`; new `crates/strobe-web/tests/pictures.mjs`, `tests/browser.mjs` (a helper), `tests/scenes/` (test scenes); root `Cargo.toml`.
 
 ## Shaders
 
@@ -73,8 +73,8 @@ The page, the tag, time, sound; WebGPU; a fallback without WebGL 2 other than th
 
 ## When you are done
 
-- Quick check while working: `scripts/web.sh && node --test crates/strobe-web/tests/`.
+- Quick check while working: `bin/web && node --test crates/strobe-web/tests/`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `scripts/test.sh`
+Done when: `bin/test`

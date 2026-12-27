@@ -13,6 +13,30 @@ const POINTER = ["over", "out", "release", "press"];
 const method = (event) => `on${event[0].toUpperCase()}${event.slice(1)}`;
 // What add takes besides name, pivot and set. The size first: w and h win over scale.
 const PLACES = ["scale", "w", "h", "x", "y", "turn", "alpha", "visible", "depth"];
+// What "to" moves besides the clip's own numbers.
+const MOVED = ["x", "y", "w", "h", "scale", "turn", "alpha"];
+/** Whether two moves of these would be at the same number. A scale is a width and a height. */
+const meets = (a, b) => a === b || (a === "scale" && (b === "w" || b === "h")) || (b === "scale" && (a === "w" || a === "h"));
+
+// How a move goes, from 0..1 to 0..1. The first four are those of the timeline, in tween.rs of strobe-player.
+const EASES = { linear: (t) => t, in: (t) => t * t, out: (t) => t * (2 - t), smooth: (t) => t * t * (3 - 2 * t) };
+EASES["in-out"] = EASES.smooth;
+/** The same curve backwards, and both one after the other. */
+function eases(name, out) {
+  const into = (t) => 1 - out(1 - t);
+  EASES[`in-${name}`] = into;
+  EASES[`out-${name}`] = out;
+  EASES[`in-out-${name}`] = (t) => (t < 0.5 ? into(2 * t) / 2 : (1 + out(2 * t - 1)) / 2);
+}
+// A tenth too far, and back.
+eases("back", (t) => 1 + (t - 1) ** 2 * (2.70158 * (t - 1) + 1.70158));
+// It falls, and jumps three times, each half as long as the one before.
+eases("bounce", (t) => {
+  for (const [end, middle, high] of [[4, 0, 0], [8, 6, 0.75], [10, 9, 0.9375], [11, 10.5, 0.984375]]) if (t * 11 < end) return 7.5625 * (t - middle / 11) ** 2 + high;
+  return 1;
+});
+/** Less than this part of a step is only rounding. */
+const NEAR = 1e-6;
 
 // The first line of the game's own code in an error's stack: "library/Ball.ts:12".
 const place = (stack) => {
@@ -237,6 +261,188 @@ export function strobe(host) {
   /** What to call a clip in a sentence. */
   const whoIs = (m) => (m.id === 0 ? "The scene" : m.file.replace(/^.*\/|\.clip\.json$/g, ""));
 
+  // Over time. A move is { o, m, by, resolve, parts, whole, at, wait, long, curve, short }: "at" are the steps since it was
+  // asked for, "wait" those before it begins and "long" those that it takes. "by" is the clip whose code asked, if another
+  // one did. One without parts only waits.
+
+  /** All moves of the scene, in the order in which they were asked for. */
+  const moves = [];
+  /** Those whose promise comes at the end of this step, and how many of them have had their turn. */
+  const due = [];
+  let had = 0;
+  /** Counts all steps, paused ones too. */
+  let tick = 0;
+  /** The step is over but for what waits, and whether one of those that are due is on its way. */
+  let open = false, coming = false;
+  /** In a paused step: those that may move. */
+  let awake = null;
+  const { setNum } = host;
+
+  /** Something to wait for. Its promise comes with "comes", or never when one of the two clips goes. */
+  function waiter(o, more) {
+    const m = mine(o), w = { o, m, by: now && now.m !== m ? now.m : null, resolve: null, value: undefined, ...more };
+    w.promise = new Promise((resolve) => { w.resolve = resolve; });
+    return w;
+  }
+  function comes(w, value) {
+    w.value = value;
+    due.push(w);
+    bring();
+  }
+  /** One comes after the other, so that code can still take away the clip of the next. */
+  function bring() {
+    if (had === due.length) due.length = had = 0;
+    if (!open || coming || !due.length) return;
+    coming = true;
+    Promise.resolve().then(() => {
+      coming = false;
+      // Another scene may have opened meanwhile, which forgets them all.
+      const w = had < due.length ? due[had++] : null;
+      if (w && isIn(w.m) && (!w.by || isIn(w.by))) w.resolve(w.value);
+      bring();
+    });
+  }
+
+  function stepsOf(what, seconds) {
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) throw new Error(`${what} takes seconds, such as 0.5, not ${show(seconds)}.`);
+    return seconds * rate;
+  }
+
+  /** Puts something into the list, or does it at once when it takes no time. */
+  function begins(j) {
+    const { m } = j;
+    // What comes after another one goes on from where that ended, which may be between two steps.
+    if (open && m.lateAt === tick) j.at = m.late;
+    if (j.parts) (m.moves ??= []).push(j);
+    try { go(j); } catch (e) { j.over = true; forget(j); throw e; }
+    if (!j.over) moves.push(j);
+    return j.promise;
+  }
+
+  function move(o, call, goal, seconds, options = {}) {
+    if (typeof goal !== "object" || goal === null) throw new Error(`${call} takes numbers such as { x: 400 }, not ${show(goal)}.`);
+    if (typeof options !== "object" || options === null) throw new Error(`${call} takes { ease, wait, short } after the seconds, not ${show(options)}.`);
+    for (const key of Object.keys(options)) if (!["ease", "wait", "short"].includes(key)) throw new Error(`${call} does not take ${key}. It takes ease, wait and short.`);
+    const { ease = "out", wait = 0, short = false } = options, own = typeof ease === "function";
+    if (!own && !(typeof ease === "string" && has(EASES, ease))) throw new Error(`There is no ease ${show(ease)}. There are ${Object.keys(EASES).join(", ")}, or give a function.`);
+    const long = stepsOf(call, seconds), before = stepsOf("wait", wait), m = mine(o);
+    if (m.last) return new Promise(() => {});
+    const parts = Object.keys(goal).map((name) => {
+      const prop = MOVED.includes(name) ? PROPS.indexOf(name) : -1;
+      const is = prop < 0 && name in (m.id === 0 ? Scene : Clip).prototype ? undefined : o[name];
+      if (typeof is !== "number") throw new Error(`${call} cannot move ${name}. It moves ${MOVED.join(", ")} and numbers of the clip's own.`);
+      fits(name, goal[name]);
+      const quiet = QUIET.includes(name);
+      return call === "to" ? { name, prop, quiet, start: undefined, way: 0, end: goal[name] } : { name, prop, quiet, start: goal[name], way: 0, end: is };
+    });
+    // A width or height beside a scale wins, as in add.
+    parts.sort((a, b) => (b.name === "scale") - (a.name === "scale"));
+    const j = waiter(o, { parts, whole: true, begun: false, over: false, at: 0, wait: before, long, curve: own ? ease : EASES[ease], short, call: null, busy: false });
+    // Code of the game may run in it.
+    if (own || parts.some((p) => p.prop < 0)) j.call = { m, name: call, fn: own ? ease : j };
+    return begins(j);
+  }
+
+  /** Brings a move to where it is by now. */
+  function go(j) {
+    const gone = j.at - j.wait;
+    if (gone < -NEAR) return;
+    const ends = gone >= j.long - NEAR;
+    if (j.parts) {
+      if (!j.begun) begun(j);
+      let part = 0;
+      if (gone > 0 && !ends) {
+        part = j.curve(gone / j.long);
+        if (typeof part !== "number" || !Number.isFinite(part)) throw new Error(`The ease of a move gave ${show(part)}. It takes a number from 0 to 1 and gives one.`);
+      }
+      for (const p of j.parts) {
+        if (j.over) return;
+        if (ends) put(j, p, p.end);
+        else if (p.prop >= 0 || (part >= 0 && part <= 1)) put(j, p, p.start + p.way * part);
+        // A setting may refuse what is beyond its end. Then it stays where it is for that moment.
+        else try { put(j, p, p.start + p.way * part); } catch { /* It is on its way back. */ }
+      }
+    }
+    if (!ends || j.over) return;
+    // Of several that end in one step, the last one counts.
+    const { m } = j, late = Math.max(0, gone - j.long);
+    if (j.at > 0) { m.late = m.lateAt === tick ? Math.min(m.late, late) : late; m.lateAt = tick; }
+    finish(j, j.parts ? j.whole : undefined);
+  }
+
+  function put(j, p, value) {
+    if (p.prop < 0) j.o[p.name] = value;
+    else if (!p.quiet || host.setNum(j.m.id, p.prop, value) !== 0) set(j.m, p.name, p.prop, value);
+  }
+
+  /** It begins, and takes its numbers from the moves that had them. */
+  function begun(j) {
+    j.begun = true;
+    for (const p of j.parts) {
+      p.start ??= j.o[p.name];
+      p.way = p.end - p.start;
+      if (j.short && p.name === "turn") { p.way %= 360; if (p.way > 180) p.way -= 360; if (p.way < -180) p.way += 360; }
+      if (j.m.moves.length > 1) for (const other of [...j.m.moves]) if (other !== j && other.begun) take(other, p.name);
+    }
+  }
+
+  /** Ends a move for one number. */
+  function take(j, name) {
+    const left = j.parts.filter((p) => !meets(p.name, name));
+    if (left.length === j.parts.length) return;
+    [j.parts, j.whole] = [left, false];
+    if (!left.length) finish(j, false);
+  }
+
+  function finish(j, value) {
+    if (j.over) return;
+    j.over = true;
+    forget(j);
+    comes(j, value);
+  }
+  function forget(j) { const at = j.parts ? j.m.moves.indexOf(j) : -1; if (at >= 0) j.m.moves.splice(at, 1); }
+
+  /** One step of a move, and of those behind it that run no code of the game: they need no clock of their own. */
+  function advance(j) {
+    pass(j);
+    while (at < moves.length && !moves[at].call) pass(moves[at++]);
+  }
+  function pass(j) {
+    const { m, call } = j;
+    if (j.over || m.last || m.away || (awake && !awake.has(j.o))) return;
+    // The engine has stopped it in the step before.
+    if (j.busy) return finish(j, false);
+    const before = now, gone = ++j.at - j.wait;
+    if (call) { now = call; j.busy = true; }
+    try {
+      // Most are plain ones on their way, and this runs for each of them in every step. The rest is for go.
+      if (call || !j.begun || gone >= j.long - NEAR) go(j);
+      else {
+        const { parts, curve } = j, part = curve(gone / j.long), id = m.id;
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i], value = p.start + p.way * part;
+          if (!p.quiet || setNum(id, p.prop, value) !== 0) set(m, p.name, p.prop, value);
+        }
+      }
+    } catch (e) { fail(e, j.m); finish(j, false); }
+    if (call) { now = before; j.busy = false; }
+  }
+
+  /** Clears away the moves that are over or whose clip has gone. */
+  function sweep() {
+    awake = still ? new Set(all) : null;
+    let n = 0;
+    for (const j of moves) if (!j.over && !j.m.last && !j.m.away) moves[n++] = j;
+    moves.length = n;
+  }
+
+  /** The next time that an event comes. Those of the step "deaf" are not meant. */
+  function nextOf(o, event, deaf, gives) {
+    const w = waiter(o);
+    const off = listen(o, event, (what) => { if (tick === deaf) return; off(); comes(w, gives ? what : undefined); });
+    return w.promise;
+  }
+
   class Clip {
     #me;
     constructor() {
@@ -250,10 +456,11 @@ export function strobe(host) {
     play(what, { once, then } = {}) {
       if (then !== undefined && typeof then !== "string") throw new Error(`then takes a label, not ${show(then)}.`);
       act(this.#me, { do: "play", ...(what === undefined ? {} : from(what, "play")), once: !!once, then });
+      this.#me.played = tick;
     }
     stop() { act(this.#me, { do: "stop" }); }
     /** Goes there and stands still. A scene goes to another scene when it has no such label. */
-    goto(what, data) { if (act(this.#me, { do: "goto", ...from(what, "goto") })) pending = { name: what, data }; }
+    goto(what, data) { this.#me.played = tick; if (act(this.#me, { do: "goto", ...from(what, "goto") })) pending = { name: what, data }; }
     /** Puts a new clip into this one and gives it back. It has started by then. */
     add(clip, options = {}) { return addTo(this, clip, options); }
     remove() { removeFrom(this.#me); }
@@ -262,6 +469,31 @@ export function strobe(host) {
     tell(event, ...args) {
       if (typeof event !== "string" || !event) throw new Error(`tell takes the name of an event, not ${show(event)}.`);
       if (isThere(this)) emit(this, event, args);
+    }
+    /** Goes to these numbers in so many seconds. Its promise gives whether it got there: another move may take over. */
+    to(goal, seconds, options) { return move(this, "to", goal, seconds, options); }
+    /** Goes from these numbers to where it is now. */
+    from(start, seconds, options) { return move(this, "from", start, seconds, options); }
+    wait(seconds) {
+      const long = stepsOf("wait", seconds);
+      return this.#me.last ? new Promise(() => {}) : begins(waiter(this, { parts: null, over: false, at: 0, wait: 0, long }));
+    }
+    /** When the part that plays once is over. */
+    ended() {
+      const m = this.#me;
+      if (!m.last && !this.playing) { const w = waiter(this); comes(w); return w.promise; }
+      // An end in this step is that of what played before.
+      return nextOf(this, "end", m.played === tick ? tick : -1, false);
+    }
+    /** When an event comes the next time. Its promise gives what the event gives. */
+    next(event) {
+      if (typeof event !== "string" || !event) throw new Error(`next takes the name of an event, not ${show(event)}.`);
+      return nextOf(this, event, -1, true);
+    }
+    /** Ends its moves where they are, or only that of one number. */
+    halt(name) {
+      if (name !== undefined && typeof name !== "string") throw new Error(`halt takes the name of a number such as "x", not ${show(name)}.`);
+      for (const j of [...(this.#me.moves ?? [])]) if (name === undefined) finish(j, false); else take(j, name);
     }
     /** Every clip inside, or those of a name or a class. */
     all(what) {
@@ -352,6 +584,7 @@ export function strobe(host) {
     const m = {
       id, owner, file: info.file, name: info.name, parent, scene: id === 0 ? null : objectOf(0), started: false, away: false, last: null,
       data: id === 0 ? data : undefined, heard: null, given: new Set(), attends: false,
+      moves: null, played: -1, late: 0, lateAt: -1,
       stamp: -1, child: null, value: null, give: (o) => { for (const [name, how] of given) give(o, name, how); },
     };
     const Base = id === 0 ? Scene : Clip;
@@ -401,7 +634,7 @@ export function strobe(host) {
   }
   function fail(error, m) {
     const text = error instanceof Error ? error.message || error.name : String(error), at = place(error?.stack);
-    tell(text, at ? error.stack : m.owner, at || text);
+    tell(text, at ? error.stack : m?.owner ?? "", at || text);
   }
 
   /** Calls a method if the object has it. A mistake in it ends this call and nothing else. */
@@ -417,7 +650,8 @@ export function strobe(host) {
     } catch (e) { fail(e, m); }
     now = before;
   }
-  const isThere = (o) => o && !mine(o).last && !mine(o).away;
+  const isIn = (m) => !m.last && !m.away;
+  const isThere = (o) => o && isIn(mine(o));
 
   // A step: these lists one after the other. A call that the engine stops ends step() as well, and the next step() goes
   // on behind it.
@@ -436,9 +670,12 @@ export function strobe(host) {
     [ends, ({ id, label }) => { const o = objects.get(id); if (isThere(o)) emit(o, "end", [label ?? undefined]); }],
     // What is added from here on is updated in the next step.
     [once, gather],
+    [once, sweep],
+    [moves, advance],
     [all, (o) => { const m = mine(o); if (m.started && !m.last && !m.away) call(m, "update", o.update, o, [dt]); }],
     [once, turn],
     [leaving, farewell],
+    [once, () => { open = true; bring(); }],
   ];
   const rate = ask({ do: "rate" }), dt = 1 / rate;
 
@@ -470,6 +707,7 @@ export function strobe(host) {
     if (!was) return;
     data = next?.name === to ? next.data : undefined;
     paused = false;
+    moves.length = due.length = had = 0;
     // Another scene has the number 0 too, so how this one was has to be known before.
     const scene = objects.get(0);
     if (scene) mine(scene).last = was;
@@ -487,6 +725,8 @@ export function strobe(host) {
   }
 
   function begin() {
+    tick++;
+    open = false;
     still = paused;
     if (!still) steps++;
     const { news, points } = JSON.parse(host.step());
@@ -506,7 +746,13 @@ export function strobe(host) {
     list = at = 0;
   }
 
-  /** One step of the game, in the order of docs/design/game-code.md. Promises that wait run after it, by the engine. */
+  /**
+   * One step of the game, in the order of docs/design/game-code.md. What waits for a promise belongs to the step and runs
+   * right after it, in every engine at the same moment, or the same input would not give the same game. QuickJS runs all
+   * waiting jobs after each step (src/quick.rs). A browser runs them only when no code is on the stack: whoever does
+   * several steps for one picture must not call step() in a plain loop, but go on through a message of a MessageChannel
+   * after each one. The picture is drawn after the last of these jobs. A single step needs nothing.
+   */
   function step() {
     if (now) {
       cut.add(now.fn);
@@ -531,5 +777,8 @@ export function strobe(host) {
 
   const gameMath = Object.freeze(Object.defineProperties({}, Object.getOwnPropertyDescriptors(Math)));
   for (const one of [Clip, Scene]) { Object.freeze(one.prototype); Object.freeze(one); }
-  return { api: Object.freeze({ Clip, Scene, game, gameMath }), step, reload };
+  /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
+  const lost = (error) => fail(error, null);
+
+  return { api: Object.freeze({ Clip, Scene, game, gameMath }), step, reload, lost };
 }

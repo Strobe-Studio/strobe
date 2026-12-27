@@ -15,8 +15,8 @@ const MEMORY: usize = 256 << 20;
 const STACK: usize = 1 << 20;
 /// How long one call into the game's code may take.
 const LIMIT: Duration = Duration::from_secs(2);
-/// More waiting promises than this are left for the next step.
-const JOBS: usize = 1000;
+/// How many waiting jobs may run after a step. More than these wait for each other in a circle.
+const JOBS: usize = 10_000;
 
 /// What the engine lacks, and what a game does not get. `say` is the host's.
 const AROUND: &str = r#"(say) => {
@@ -56,7 +56,9 @@ struct Shared { world: RefCell<World>, input: RefCell<Input>, out: RefCell<Vec<O
     /// When the call that runs began. None: just now, and nobody has looked at the clock yet.
     since: Cell<Option<Instant>>,
     /// The engine has stopped a call, and where that was.
-    stopped: Cell<bool>, stopped_at: RefCell<String> }
+    stopped: Cell<bool>, stopped_at: RefCell<String>,
+    /// Promises that failed while nobody caught it, with the error. Empty between two steps, since these lie in the engine.
+    lost: RefCell<Vec<[Persistent<Value<'static>>; 2]>> }
 
 impl Shared {
     /// Whether the call that runs has to stop. The engine asks this now and then.
@@ -88,6 +90,24 @@ impl Shared {
         self.out.borrow_mut().push(out);
     }
 
+    /// A promise has failed and nobody catches it, or somebody does by now.
+    fn lose<'js>(&self, ctx: &Ctx<'js>, promise: Value<'js>, error: Value<'js>, caught: bool) {
+        let mut lost = self.lost.borrow_mut();
+        if caught { lost.retain(|[p, _]| p.clone().restore(ctx).is_ok_and(|p| p != promise)); }
+        else { lost.push([promise, error].map(|v| Persistent::save(ctx, v))); }
+    }
+
+    /// Tells of the promises that nobody caught.
+    fn tell_lost(&self, ctx: &Ctx, tell: &Persistent<Function<'static>>) {
+        let lost = self.lost.take();
+        let Ok(tell) = tell.clone().restore(ctx) else { return };
+        if self.is_halted() { return }
+        for [_, error] in lost {
+            self.begin();
+            let _ = error.restore(ctx).and_then(|e| tell.call::<_, ()>((e,))).catch(ctx);
+        }
+    }
+
     /// What to say of a call that was stopped. The place is that where it was just then.
     fn late(&self, call: &str, file: &str) -> Trouble {
         let (path, line, column) = host::place(&self.stopped_at.take()).unwrap_or((file.into(), 0, 0));
@@ -100,8 +120,10 @@ impl Shared {
 
 /// A running game with its code.
 pub struct Game { shared: Rc<Shared>,
+    /// It was told that jobs wait without end.
+    endless: bool,
     // The engine goes last: these lie in it.
-    step: Persistent<Function<'static>>, context: Context, runtime: Runtime }
+    step: Persistent<Function<'static>>, tell_lost: Persistent<Function<'static>>, context: Context, runtime: Runtime }
 
 impl Game {
     /// Opens a scene and loads the code. `modules` are names such as `library/Ball` with their JavaScript, each after
@@ -114,21 +136,28 @@ impl Game {
     /// The same, for a game that another thread may stop.
     pub fn open_until(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, halt: Halt) -> Result<Game, Trouble> {
         let world = World::open(files, scene, step).map_err(|says| Trouble { path: scene.into(), says, ..Default::default() })?;
-        let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default() });
+        let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default(), lost: Default::default() });
         let engine = |e: rquickjs::Error| Trouble { says: format!("The game's code cannot start: {e}"), ..Default::default() };
         let runtime = Runtime::new().map_err(engine)?;
         runtime.set_memory_limit(MEMORY);
         runtime.set_max_stack_size(STACK);
         let clock = shared.clone();
         runtime.set_interrupt_handler(Some(Box::new(move || clock.is_over())));
+        let failed = shared.clone();
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(move |ctx, promise, error, caught| failed.lose(&ctx, promise, error, caught))));
         // Every module is there before one that needs it, so nothing is ever left to load.
         let mut names = BuiltinResolver::default();
         names.add_module("strobe");
         for (name, _) in &modules { names.add_module(format!("strobe:{name}")); }
         runtime.set_loader(names, BuiltinLoader::default());
         let context = Context::full(&runtime).map_err(engine)?;
-        let step = context.with(|ctx| load(&ctx, &shared, modules, classes))?;
-        Ok(Game { shared, step, context, runtime })
+        let loaded = context.with(|ctx| {
+            let loaded = load(&ctx, &shared, modules, classes);
+            match &loaded { Ok([_, tell]) => shared.tell_lost(&ctx, tell), Err(_) => { shared.lost.take(); } }
+            loaded
+        });
+        let [step, tell_lost] = loaded?;
+        Ok(Game { shared, endless: false, step, tell_lost, context, runtime })
     }
 
     /// One step, with the code of all clips and whatever waits for a promise.
@@ -145,8 +174,15 @@ impl Game {
                 return self.shared.out.borrow_mut().push(Out::Trouble(trouble(&e, "")));
             }
         });
-        for _ in 0..JOBS {
+        for done in 0.. {
             if self.shared.is_halted() { break }
+            if done == JOBS {
+                if self.runtime.is_job_pending() && !std::mem::replace(&mut self.endless, true) {
+                    let says = "Something waits for itself without end. Is there a loop that awaits nothing, or 0 seconds?".into();
+                    self.shared.out.borrow_mut().push(Out::Trouble(Trouble { says, ..Default::default() }));
+                }
+                break
+            }
             self.shared.begin();
             match self.runtime.execute_pending_job() {
                 Ok(false) => break,
@@ -158,6 +194,7 @@ impl Game {
                 }),
             }
         }
+        self.context.with(|ctx| self.shared.tell_lost(&ctx, &self.tell_lost));
         self.shared.out.take()
     }
 
@@ -213,11 +250,11 @@ fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>) -
     Ok(host)
 }
 
-/// Loads the library and the game's modules. Gives the library's `step`.
-fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>) -> Result<Persistent<Function<'static>>, Trouble> {
+/// Loads the library and the game's modules. Gives the library's `step` and `lost`.
+fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>) -> Result<[Persistent<Function<'static>>; 2], Trouble> {
     let own = |e: CaughtError| Trouble { says: format!("The game's code cannot start: {}", trouble(&e, "").says), ..Default::default() };
     let known = Object::new(ctx.clone()).catch(ctx).map_err(own)?;
-    let start = || -> rquickjs::Result<Function> {
+    let start = || -> rquickjs::Result<[Function; 2]> {
         let host = host_object(ctx, shared, known.clone())?;
         ctx.eval::<Function, _>(AROUND)?.call::<_, ()>((host.get::<_, Function>("say")?,))?;
         let library = Module::declare(ctx.clone(), "strobe.js", host::LIBRARY)?;
@@ -230,9 +267,9 @@ fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes:
         ctx.globals().set("strobe", api)?;
         Module::evaluate(ctx.clone(), "strobe", format!("export const {{ {} }} = globalThis.strobe;", names.join(", ")))?.finish::<()>()?;
         ctx.globals().remove("strobe")?;
-        library.get("step")
+        Ok([library.get("step")?, library.get("lost")?])
     };
-    let step = start().catch(ctx).map_err(own)?;
+    let calls = start().catch(ctx).map_err(own)?;
     for (name, code) in modules {
         shared.begin();
         let file = format!("{name}.ts");
@@ -247,5 +284,5 @@ fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes:
             trouble(&e, &file)
         })?;
     }
-    Ok(Persistent::save(ctx, step))
+    Ok(calls.map(|f| Persistent::save(ctx, f)))
 }

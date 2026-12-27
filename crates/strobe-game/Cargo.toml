@@ -29,3 +29,7 @@ required-features = ["quick"]
 [[test]]
 name = "clip"
 required-features = ["quick"]
+
+[[test]]
+name = "over_time"
+required-features = ["quick"]

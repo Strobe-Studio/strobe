@@ -48,7 +48,7 @@ export default class Ball extends Clip<"Ball"> {
 | New ones | `add("Ball", { x, y, depth, set: { label: "Hi" } })` puts one inside this one and gives it back. Also `w h scale turn alpha visible name`, and `pivot: [0.5, 1]` for something that stands on its feet. `start()` has run by then, and `update` begins in the next step at the latest. It stays until `remove()`, whatever the timeline does. `toFront()` and `toBack()` order those that were added. |
 | Asking | `touches(other)`, `contains(x, y)`, `all("Enemy")` (every one inside), `toScene(x, y)`, `fromScene(x, y)` |
 | Moving with walls | `move(dx, dy, walls)` moves until something is in the way, and says what and on which side |
-| Over time | `await this.to({ x: 400, alpha: 0 }, 0.5)` goes there in half a second. `await this.wait(1)`, `await this.ended()` (the part has played), `await this.next("press")`. When the clip goes, what waits in it is forgotten. |
+| Over time | `await this.to({ x: 400, alpha: 0 }, 0.5)` goes there in half a second, and `from` comes from there. `await this.wait(1)`, `await this.ended()` (the part has played), `await this.next("press")`, `halt()`. See "Over time". |
 | Events | `on("press", fn)` gives back a function that ends it. Methods do the same: `onPress`, `onRelease`, `onOver`, `onOut`, `onEnd`, `onRemove`. `press` and `release` get `{ x, y }` in the clip's own coordinates. `tell("hit", 3)` sends an event of your own, to `onHit` and to those who listen. |
 | Sound | `sound("bounce", { volume, pan, speed, loop })` gives back a sound with `stop()` and `volume` |
 | Buttons | `off = true` switches it off |
@@ -64,6 +64,27 @@ A setting or an instance may not take one of these names. `strobe check` says so
 **Who listens.** `on` belongs to the clip whose method the game called (`start`, `update`, an event), and ends when that clip goes. In code after an `await` nobody is known, so end it yourself.
 
 **Depth.** `null` gives a thing back its place. Things on a layer are drawn in their order. Those with a `depth` are sorted by it among all that have one in the same holder, small numbers at the back, and drawn where the first of them would be. For a game seen from the side of the map: `this.depth = this.y`. Maps sort their own tiles and characters (`maps.md`).
+
+## Over time
+
+```ts
+async die() {
+  this.play("fall", { once: true });
+  await this.ended();
+  await this.to({ alpha: 0, y: this.y - 20 }, 0.5, { ease: "in" });
+  this.remove();
+}
+```
+
+- `to(goal, seconds, { ease, wait, short })` moves `x y w h scale turn alpha` and the clip's own settings and fields that are numbers. `from(start, seconds, …)` begins at `start` and ends where it is when it is called. `wait` is in seconds; the move reads or sets its start when it begins. `seconds` 0 is there at once.
+- **Ease:** `linear`, `in`, `out` (when left out), `in-out`, each but the first also with `-back` and `-bounce`, or a function from 0..1 to 0..1. `in-out` is what a timeline calls `smooth`, and that name works too. A setting with a `min` or `max` stays where it is while a curve is beyond it.
+- `turn` goes as the numbers say, from 10 to 370 once around. With `{ short: true }` it takes the shorter way.
+- **Two moves of one number:** the later one takes over when it begins. The promise of the other one comes when it would have, or at once if nothing of it is left. It gives `true` when it got there and `false` when it was replaced or ended by `halt()` or `halt("x")`. `scale` and `w` or `h` are the same number here.
+- `ended()` comes when a part that plays once is over, at once when nothing plays. When another part is played before that, it waits for the end of that one. `next("hit")` gives the first thing that the event gives.
+- **When the clip goes or the scene changes,** its moves end, and what waits for them never goes on. So it is for the clip whose method asked another one, as with `on`.
+- Moves go on at the start of point 6 of the step, in the order in which they were asked for, so `update` sees the new place. Promises come after all `update`s, one by one, and what waits for them runs before the step ends. One that is asked for there goes on in the next step and loses nothing, not even part of a step.
+- Paused, all of it stands still but in an open menu.
+- A step runs at most 10,000 waiting jobs. More are an error: something waits for itself.
 
 ## A scene
 
@@ -122,8 +143,9 @@ One step, always in this order:
 3. Timelines move on, if a frame is due. Each keeps its own frames a second. Instances appear and go.
 4. `start()` of new ones, outer before inner, back to front.
 5. Frame calls.
-6. `update(dt)` of all, in the same order. What is added from here on waits for the next step.
+6. Moves over time go on. Then `update(dt)` of all, in the same order. What is added from here on waits for the next step.
 7. Sounds begin and end. A change of scene happens: `onRemove` for all, and the new one starts in the next step.
+8. What waits for a promise goes on.
 
 **The same input gives the same game.** Steps, random numbers (from a seed) and order are fixed, so a game can be played without a screen and gives the same result every time in the same player. Between two different browsers the last digits of `Math.sin` may differ; do not build a shared contest on it.
 

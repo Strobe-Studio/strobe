@@ -241,9 +241,8 @@ fn code_has_no_way_out() {
 fn async_methods_go_on_at_the_end_of_the_step() {
     let main = scene_class("  async start() { console.log(\"a\"); await null; console.log(\"c\"); for (let i = 0; i < 1500; i++) await i; console.log(\"d\"); null.x; }\n  update() { console.log(\"b\"); }");
     let mut g = game(&[("scenes/main", plain(1))], &[("scenes/main.ts", &main)]);
-    assert_eq!(lines(&steps(&mut g, 1)), ["a", "b", "c"]);
     let out = steps(&mut g, 1);
-    assert_eq!(lines(&out), ["b", "d"]);
+    assert_eq!(lines(&out), ["a", "b", "c", "d"]);
     assert!(troubles(&out)[0].starts_with("scenes/main.ts:3:"), "{out:?}");
 }
 

@@ -6,15 +6,15 @@ const large = { width: 1500, height: 920 };
 const small = { width: 1000, height: 640 };
 
 /** Small, unless it is only to be looked at: reading a picture takes long. */
-async function start(size = small) {
+async function start(size = small, scene = "play-me") {
   const app = await open("./src/try-play.tsx", size);
   await app.waitFor("role:tab[game-design.md]");
   await app.keyboard.press("mod+k");
   await app.waitFor("label:Find");
-  await app.type("label:Find", "play-me");
+  await app.type("label:Find", scene);
   await app.wait(150);
   await app.keyboard.press("enter");
-  await app.waitFor("role:tab[play-me]");
+  await app.waitFor(`role:tab[${scene}]`);
   return app;
 }
 const step = (app: App) => Number(/Step (\d+)/.exec(app.accessibility("id:game")?.value ?? "")?.[1] ?? -1);
@@ -23,7 +23,7 @@ async function state(app: App) {
   await app.keyboard.press("mod+shift+2");
   const said = () => app.texts().find((t) => t.startsWith("The game: "));
   await app.waitUntil(() => !!said());
-  const s = JSON.parse(said()!.slice(10)) as { on: boolean; paused: boolean; step: number; trouble: string | null };
+  const s = JSON.parse(said()!.slice(10)) as { on: boolean; paused: boolean; step: number; trouble: string | null; scene: string; error: { path: string; line: number } | null };
   await app.press("role:button[Dismiss]");
   return s;
 }
@@ -206,4 +206,170 @@ test("it fits a large window, and closing the window ends it", async () => {
   await app.screenshot(".nsh/shots/play.png");
   // The program ends. Its exit code cannot be read here: scripts/try-play.sh reads that of the built one.
   await expect(app.window("main").pressClose()).rejects.toThrow("the host left");
+}, 60000);
+
+/** Presses the game at a place of its scene, which is 1280 by 720. */
+async function pressAt(app: App, x: number, y: number) {
+  const view = app.layout("id:game")!;
+  const scale = Math.min(view.width / 1280, view.height / 720);
+  await app.press("id:game", { position: { x: (view.width - 1280 * scale) / 2 + x * scale, y: (view.height - 720 * scale) / 2 + y * scale } });
+}
+const reads = (app: App, text: string) => app.waitUntil(() => app.texts().some((t) => t.includes(text)));
+async function startGame(size = small) {
+  const app = await start(size, "level");
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => step(app) > 2);
+  return app;
+}
+
+for (const size of [large, small]) {
+  const wide = String(size.width);
+  test(`buttons and code react to presses at ${wide}`, async () => {
+    const app = await start(size, "title");
+    await app.keyboard.press("mod+enter");
+    await app.waitUntil(() => step(app) > 2);
+    // Folded, for the title writes nothing.
+    expect(app.count("id:console")).toBe(0);
+    await pressAt(app, 540, 260);
+    await app.wait(200);
+    expect(app.texts()).toContain("title");
+    await pressAt(app, 640, 360);
+    await reads(app, "words: saved nothing typed");
+    expect((await state(app)).scene).toBe("scenes/level.scene.json");
+    await app.waitFor("text:level");
+    // The console has taken some of the room.
+    await app.wait(200);
+    await pressAt(app, 150, 150);
+    await reads(app, "ball at 450");
+    // It has gone from there.
+    await pressAt(app, 150, 150);
+    await app.wait(200);
+    expect(app.texts().filter((t) => t.startsWith("ball at"))).toEqual(["ball at 450"]);
+    await pressAt(app, 410, 110);
+    await reads(app, "ball at 750");
+    await app.screenshot(`.nsh/shots/play-code-${wide}.png`);
+
+    // A mistake.
+    await pressAt(app, 150, 350);
+    await app.waitFor("role:alert");
+    expect(app.texts()).toContain("library/Oops.ts:7");
+    expect(app.texts()).toContain("speeed is not defined");
+    expect(app.texts()).toContain("this.x += speeed;");
+    await app.screenshot(`.nsh/shots/play-mistake-${wide}.png`);
+    // One size is enough for the rest.
+    if (size === large) return;
+    const still = (await state(app)).step;
+    await app.wait(200);
+    expect((await state(app)).step).toBe(still);
+    await app.press("role:alert >> role:button[Go on]");
+    await app.waitFor("role:alert", { state: "gone" });
+    await app.waitUntil(() => step(app) > still + 5);
+    // The same place is quiet from then on, and the rest goes on.
+    await pressAt(app, 150, 350);
+    await reads(app, "2 times");
+    await pressAt(app, 750, 150);
+    await reads(app, "ball at 1050");
+    expect(app.count("role:alert")).toBe(0);
+    await app.press("role:button[Console]");
+    await app.waitFor("id:console", { state: "gone" });
+    await app.press("role:button[Console]");
+    await app.press("role:button[Clear the console]");
+    await app.waitFor("id:console", { state: "gone" });
+  }, 90000);
+}
+
+test("Open leads to the line of a mistake", async () => {
+  const app = await startGame();
+  await pressAt(app, 150, 350);
+  await app.waitFor("role:alert");
+  await app.press("role:alert >> role:button[Open]");
+  await app.waitFor("role:tab[Oops.ts]");
+  await reads(app, "Line 7, column 15");
+  await app.screenshot(".nsh/shots/play-open.png");
+  // So does a place in the console.
+  await app.press("role:tab[Play]");
+  await app.press("role:button[Open library/Ball.ts:5]");
+  await app.waitFor("role:tab[Ball.ts]");
+  await reads(app, "Line 5, ");
+}, 60000);
+
+test("code that never ends is stopped, and the tab stays alive", async () => {
+  const app = await startGame();
+  await pressAt(app, 150, 550);
+  await app.press("role:button[Console]");
+  await app.waitFor("id:console", { state: "gone" });
+  expect(app.count("role:alert")).toBe(0);
+  await app.waitFor("role:alert");
+  // The engine says the line of the loop or that of its method.
+  expect(app.texts().some((t) => /^library\/Loop\.ts:[56]$/.test(t))).toBe(true);
+  await reads(app, "took longer than 2 seconds");
+  await app.press("role:alert >> role:button[Start again]");
+  await app.waitFor("role:alert", { state: "gone" });
+  await app.waitUntil(() => step(app) > 5);
+  // Nobody has to wait for it.
+  await pressAt(app, 150, 550);
+  await app.press("role:button[Close Play]");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  expect((await state(app)).on).toBe(false);
+}, 60000);
+
+test("what is typed and not saved is what runs, and wrong code is told before", async () => {
+  const app = await start(small, "words.ts");
+  await app.wait(300);
+  // The last scene was none, so the first one would play.
+  await app.keyboard.press("mod+k");
+  await app.type("label:Find", "level");
+  await app.wait(150);
+  await app.keyboard.press("enter");
+  await app.waitFor("role:tab[level]");
+  await app.press("role:tab[words.ts]");
+  await app.wait(300);
+  await app.type("label:File text", "globalThis.typed = 1; ");
+  await app.keyboard.press("mod+enter");
+  await reads(app, "words: saved 1");
+
+  await app.keyboard.press("mod+shift+4");
+  await reads(app, "The game cannot start yet.");
+  expect(app.texts()).toContain("logic/words.ts:1");
+  expect(app.texts()).toContain("logic/words.ts:3");
+  await app.screenshot(".nsh/shots/play-wrong.png");
+  await app.press("role:button[Open logic/words.ts:3]");
+  await app.waitFor("role:tab[words.ts]");
+  await reads(app, "Line 3, column ");
+  await app.keyboard.press("mod+shift+6");
+  // The open text follows.
+  await reads(app, "saved");
+  await app.press("role:tab[Play]");
+  await app.press("role:button[Start again]");
+  await reads(app, "words: saved nothing typed");
+  expect(app.count("role:alert")).toBe(0);
+}, 60000);
+
+test("a hundred games one after the other", async () => {
+  const app = await start(small, "level");
+  await app.keyboard.press("mod+shift+5");
+  await app.waitFor("text:A hundred games", { timeout: 40000 });
+  expect((await state(app)).on).toBe(false);
+  await app.press("role:button[Start again]");
+  await app.waitUntil(() => step(app) > 5);
+  await reads(app, "words: saved nothing typed");
+}, 60000);
+
+test("plain keys belong to the game while it has them", async () => {
+  const app = await startGame();
+  // Escape would leave this, and Space would play the timeline.
+  await app.keyboard.press("mod+.");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.keyboard.press("space");
+  await app.wait(300);
+  expect(app.count("role:tab[Play]")).toBe(0);
+  await app.keyboard.press("mod+.");
+  await app.waitFor("role:tab[Play]");
+  // A press beside the game takes them away.
+  await app.press("role:button[Console]");
+  await app.keyboard.press("mod+.");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.waitFor("role:tab[Play]");
 }, 60000);

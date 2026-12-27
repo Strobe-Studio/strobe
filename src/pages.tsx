@@ -5,7 +5,7 @@ import { openOutside } from "./files";
 import { Icon } from "./icons";
 import { MarkdownEditor } from "./markdown";
 import { infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
-import { closeGone, followLink, kindOf, nameOf, openAsText } from "./tabs";
+import { closeGone, followLink, goal, kindOf, nameOf, openAsText } from "./tabs";
 import { Button, Conflict } from "./ui";
 
 /** Where the cursor is in a code file. */
@@ -21,6 +21,18 @@ function Code(props: { file: OpenText }) {
     const text = t.given();
     if (!first) editor?.setValue(text);
     first = false;
+  });
+  effect(() => {
+    const to = goal();
+    if (to?.path !== t.path) return;
+    // Later, when the text is in front and has its size.
+    setTimeout(() => {
+      goal.set(null);
+      const at = { line: to.line - 1, column: Math.max(0, to.column - 1) };
+      editor?.setSelections([{ anchor: at, head: at }]);
+      editor?.scrollToLine(at.line);
+      editor?.focus();
+    }, 50);
   });
   return (
     <Editor

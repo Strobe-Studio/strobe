@@ -1,6 +1,7 @@
 // Everything the menu, the finder and the keyboard can do. Only what works today is listed.
-import { keymap } from "nsh";
+import { cleanup, effect, type KeyBindingOptions, keymap } from "nsh";
 import { exporting } from "./export";
+import { gameKeys } from "./game";
 import { captionsOn, looping, run, saveAll, scene } from "./studio";
 import {
   canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
@@ -65,13 +66,21 @@ export const COMMANDS: Command[] = [
 export const labelOf = (c: Command) => (typeof c.label === "string" ? c.label : c.label());
 export const command = (id: string) => COMMANDS.find((c) => c.id === id)!;
 
-/** Listens to every shortcut. Plain letters and Undo are left to a text that is being written. */
+/** Binds a key that the game takes while it has the keys. */
+function bindBesideGame(keys: string, act: () => void, options: KeyBindingOptions) {
+  effect(() => {
+    if (!gameKeys()) cleanup(keymap.bind(keys, act, options));
+  });
+}
+
+/** Listens to every shortcut. Plain letters and Undo are left to a text that is being written, and all keys without Ctrl or
+ * Cmd to a game that has the keys. */
 export function bindKeys() {
   for (const c of COMMANDS) {
     const act = () => !c.off?.() && c.run();
     const plain = !c.keys?.includes("+") || c.id === "undo" || c.id === "redo" || c.id === "blank";
     const options = plain ? ({ when: "notEditing", repeat: c.repeat, overFocused: c.keys === "space" ? "pointer" : false } as const) : ({ when: "always", overFocused: true } as const);
-    for (const keys of [c.keys, c.also]) if (keys) keymap.bind(keys, act, options);
+    for (const keys of [c.keys, c.also]) if (keys) /\b(mod|ctrl)\+/.test(keys) ? keymap.bind(keys, act, options) : bindBesideGame(keys, act, options);
   }
-  keymap.bind("escape", () => (menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] })), { when: "notEditing" });
+  bindBesideGame("escape", () => (menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] })), { when: "notEditing" });
 }

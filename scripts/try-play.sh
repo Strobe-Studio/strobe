@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Plays a game in the built program, says how much of a step's time 1,000 clips take ("used"), closes the window while
-# the game runs and sees that the program ends with exit code 0. Needs sway. Build the program first:
+# Plays games in the built program: says how much memory 100 starts and ends of a game with code leave behind, and how much
+# of a step's time 1,000 clips with code take ("used"; 0.48 is 8 ms). Then it closes the window while the game runs and sees that the program ends with exit code 0. Needs sway. Build the program first:
 #   nsh package --target linux --name "Try play" --id dev.strobe.tryplay --app-version 0.1.0 -o .nsh/out/try-play src/try-play.tsx
 #   scripts/try-play.sh .nsh/out/try-play/<folder>/<program>
 set -euo pipefail
@@ -17,6 +17,14 @@ XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/
   STROBE_MUTE=1 STROBE_PROJECT="$work/play-many" "$1" >"$work/log" 2>&1 &
 app=$!
 fail() { echo "$1" >&2; cat "$work/log" >&2; exit 1; }
+memory() {
+  for _ in $(seq 300); do grep -q "Rounds: $1\$" "$work/log" && break; kill -0 $app 2>/dev/null || break; sleep 0.1; done
+  grep -q "Rounds: $1\$" "$work/log" || fail "The game did not start and end $1 times."
+  sleep 1
+  echo "After $1 games: $(awk '/VmRSS/ { print int($2 / 1024) }' /proc/$app/status) MB"
+}
+memory 20
+memory 120
 for _ in $(seq 200); do [ "$(grep -c "The game: " "$work/log")" -ge 10 ] && break; kill -0 $app 2>/dev/null || break; sleep 0.1; done
 last=$(grep "The game: " "$work/log" | tail -1)
 echo "$last"

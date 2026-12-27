@@ -106,6 +106,15 @@ export function open(path: string, pane = focused()) {
   );
 }
 
+/** Where the cursor should go in a text, until its editor has put it there. */
+export const goal = signal<{ path: string; line: number; column: number } | null>(null);
+/** Opens a file with the cursor at a place. Lines and columns count from 1, and line 0 is only the file. */
+export function openAt(path: string, line: number, column = 1) {
+  open(path);
+  // The Markdown page has no lines.
+  if (line && isText(path) && kindOf(path) !== "doc") goal.set({ path, line, column });
+}
+
 /** Opens a file of an unknown kind as text. The message says when it is none. */
 export function openAsText(path: string) {
   if (!openText(path)) return;

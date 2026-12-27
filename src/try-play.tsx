@@ -1,11 +1,13 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and scripts/try-play.sh only: a test can neither
-// write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice.
+// write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
+// game with code: a title with a button, and a level with a ball and two clips that make mistakes.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
 import { command } from "./commands";
+import { endGame, game, look, startGame } from "./game";
 import { project, refreshFiles, run, tell } from "./studio";
-import { open } from "./tabs";
+import { open, playGame } from "./tabs";
 
 const CLIP = "library/Dot.clip.json";
 const SCENE = "scenes/play-me.scene.json";
@@ -23,6 +25,27 @@ const clip = {
 const placed = (id: string, x: number, y: number, more: object = {}) => ({ ...box(id, x, y, 400, 100, more), kind: "clip", src: CLIP });
 const scene = (name: string, shapes: object[]) => ({ strobe: 1, name, size: [1280, 720], fps: 24, length: 48, background: "#fde7c3", layers: [{ id: "layer-1", name: "Clips", keys: [{ at: 1, shapes }] }] });
 
+/** A square that is there for one frame. */
+const square = (name: string, fill: string, more: object = {}) => ({
+  strobe: 1, name, size: [100, 100], fps: 24, length: 1, background: "#ffffff",
+  layers: [{ id: "layer-1", name, keys: [{ at: 1, shapes: [box("square", 0, 0, 100, 100, { fill })] }] }], ...more,
+});
+const put = (name: string, x: number, y: number, more: object = {}) => ({ ...box(name.toLowerCase(), x, y, 100, 100, more), kind: "clip", src: `library/${name}.clip.json`, name: name.toLowerCase() });
+const clipCode = (name: string, body: string, first = "") => `import { Clip } from "strobe";\n${first}\nexport default class ${name} extends Clip {\n${body}\n}\n`;
+const WORDS = "logic/words.ts";
+const files: Record<string, string> = {
+  "library/Go.clip.json": JSON.stringify(square("Go", "#22c55e", { labels: [{ at: 1, name: "up" }] })),
+  "library/Ball.clip.json": JSON.stringify(square("Ball", "#ef4444")),
+  "library/Oops.clip.json": JSON.stringify(square("Oops", "#3b82f6")),
+  "library/Loop.clip.json": JSON.stringify(square("Loop", "#a855f7")),
+  "scenes/title.scene.json": JSON.stringify(scene("Title", [put("Go", 590, 310, { press: { goto: "level" } })])),
+  "scenes/level.scene.json": JSON.stringify(scene("Level", [put("Ball", 100, 100), put("Oops", 100, 300), put("Loop", 100, 500)])),
+  [WORDS]: 'export const words: string[] = ["saved"];\n',
+  "library/Ball.ts": clipCode("Ball", '  jumps = 0;\n  start() { console.log("words:", words.join(" "), globalThis.typed ?? "nothing typed"); }\n  onPress() {\n    this.x += 300;\n    console.log("ball at", this.x);\n  }', 'import { words } from "../logic/words";'),
+  "library/Oops.ts": clipCode("Oops", '  speed = 3;\n  onPress() {\n    console.warn("now it comes");\n    this.x += speeed;\n  }'),
+  "library/Loop.ts": clipCode("Loop", "  turns = 0;\n  onPress() {\n    while (true) this.turns++;\n  }"),
+};
+
 let ready = false;
 effect(() => {
   const p = project();
@@ -31,23 +54,48 @@ effect(() => {
   untracked(() => {
     Studio.write(CLIP, JSON.stringify(clip));
     Studio.write(SCENE, JSON.stringify(scene("Play me", [placed("moving", 440, 150), placed("held", 440, 450, { play: "hold" })])));
+    for (const [path, text] of Object.entries(files)) Studio.write(path, text);
     refreshFiles();
-    if (p.root.endsWith("/play-many")) setTimeout(many, 500);
+    if (p.root.endsWith("/play-many")) setTimeout(() => void many(), 500);
   });
 });
 
-/** A thousand clips at once, for scripts/try-play.sh. It says how the game does while it goes on. */
-function many() {
+const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** Starts and ends the small game again and again. */
+async function rounds(n: number) {
+  // The game stands still while its tab is not there.
+  playGame();
+  for (let i = 0; i < n; i++) {
+    startGame("scenes/level.scene.json");
+    while (game().step < 2) await later(10), look();
+  }
+  endGame();
+}
+
+/** For scripts/try-play.sh: a hundred games one after the other, then a thousand clips with code at once. It says how the
+ * game does while it goes on. */
+async function many() {
+  await rounds(20);
+  console.log("Rounds: 20");
+  await later(1500);
+  await rounds(100);
+  console.log("Rounds: 120");
+  await later(1500);
+  Studio.write("library/Dot.ts", clipCode("Dot", "  speed = 20;\n  update(dt: number) {\n    this.x += this.speed * dt;\n    if (this.x > 1200) this.x = 0;\n  }"));
   const clips = Array.from({ length: 1000 }, (_, i) => ({ ...placed(`c${i}`, (i % 40) * 30, Math.floor(i / 40) * 27), w: 80, h: 20 }));
   Studio.write(MANY, JSON.stringify(scene("Many", clips)));
   refreshFiles();
   open(MANY);
   command("game").run();
-  setInterval(() => console.log(`The game: ${Studio.gameState()}`), 1000);
+  setInterval(() => console.log(`The game: ${JSON.stringify(game())}`), 1000);
 }
 
 // A change and the game in one go, so nothing is saved yet when it starts.
 keymap.bind("mod+shift+1", () => (run({ do: "set_background", color: "#22c55e" }), command("game").run()), { when: "always", overFocused: true });
-// The clip is broken when the game starts, and whole again right after.
-keymap.bind("mod+shift+3", () => (Studio.write(CLIP, "{"), command("game").run(), Studio.write(CLIP, JSON.stringify(clip))), { when: "always", overFocused: true });
-keymap.bind("mod+shift+2", () => tell(`The game: ${Studio.gameState()}`), { when: "always", overFocused: true });
+// The clip is broken when the game starts, and whole again when it has been read.
+keymap.bind("mod+shift+3", () => (Studio.write(CLIP, "{"), command("game").run(), setTimeout(() => Studio.write(CLIP, JSON.stringify(clip)), 300)), { when: "always", overFocused: true });
+keymap.bind("mod+shift+2", () => (look(), tell(`The game: ${JSON.stringify(game())}`)), { when: "always", overFocused: true });
+// Code that no game can start with, and then the same file whole again.
+keymap.bind("mod+shift+4", () => (Studio.write(WORDS, 'enum Mood { Calm }\nexport const words: string[] = [];\nnamespace Far { export const away = 1; }\n'), playGame()), { when: "always", overFocused: true });
+keymap.bind("mod+shift+6", () => void Studio.write(WORDS, files[WORDS]), { when: "always", overFocused: true });
+keymap.bind("mod+shift+5", () => void rounds(100).then(() => tell("A hundred games")), { when: "always", overFocused: true });

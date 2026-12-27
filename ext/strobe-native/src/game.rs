@@ -1,44 +1,56 @@
 //! The running game: one at a time, on a thread of its own, and the view that shows it.
 //!
 //! The thread steps and paints, the view draws the newest finished picture. They meet at the desk, which is never
-//! locked while the game steps or paints.
+//! locked while the game steps or paints. The engine of the game's code lives and ends on the game's thread.
+use crate::console::Console;
+use crate::input::{Waiting, What};
 use crate::stage::{AROUND, Sheet};
 use nsh_core::JsonValue;
 use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, GpuWaker};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::collections::VecDeque;
+use std::sync::atomic::Ordering;
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
+use strobe_code::open::RATE;
+use strobe_code::{Wrong, open_live};
 use strobe_core::{Live, Project};
-use strobe_game::{Files, Input, News, World};
+use strobe_game::quick::{Game, Halt, Kind as Say, Out, Trouble};
+use strobe_game::{Files, Input, World};
 use strobe_player::format::color;
 use strobe_player::{Kind, Painter, Shape};
 
-/// Steps in a second.
-const RATE: u32 = 60;
 /// A gap longer than this is not caught up.
 const GAP: Duration = Duration::from_millis(250);
+/// The engine of the code may use 1 MB of the stack, and what it calls comes on top.
+const STACK: usize = 8 << 20;
 
 /// A finished picture and the colour around it. "of" is the game it belongs to.
 struct Picture { painter: Painter, back: [f32; 3], of: u64 }
 
+#[derive(Default)]
 struct Desk {
     // What the game is asked to do.
     end: bool, paused: bool, again: bool, more: u32, redraw: bool,
+    /// Stops its code wherever that is.
+    halt: Halt,
+    input: Waiting,
     /// The view's size in pixels, once there is one.
     size: Option<(u32, u32)>,
     // What the game tells.
     on: bool, scene: String, step: u64, used: f64, trouble: Option<String>,
+    /// What kept it from starting, and the mistakes in its code that it has to get past. It stands while there are any.
+    wrong: Vec<Wrong>, errors: VecDeque<Trouble>, console: Console,
     // Pictures on their way to the view, and painters on their way back.
     newest: Option<Picture>, spare: Vec<Painter>, waker: Option<GpuWaker>,
     /// Goes up with every start.
     game: u64,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { end: false, paused: false, again: false, more: 0, redraw: false, size: None, on: false, scene: String::new(), step: 0, used: 0.0, trouble: None, newest: None, spare: vec![], waker: None, game: 0 });
+static DESK: LazyLock<Mutex<Desk>> = LazyLock::new(Mutex::default);
 /// Wakes the game's thread when something was asked.
 static ASKED: Condvar = Condvar::new();
 static THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
@@ -47,31 +59,44 @@ fn thread() -> MutexGuard<'static, Option<JoinHandle<()>>> { THREAD.lock().unwra
 
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(tag = "do", rename_all = "lowercase", deny_unknown_fields)]
-pub enum Act { Stop, Pause, Go, Step, Restart }
+pub enum Act { Stop, Pause, Go, Step, Restart, Skip }
 
-/// Starts a game and waits until its scene was read.
+impl Desk {
+    /// Forgets what the last game told and was told.
+    fn clear(&mut self) {
+        (self.step, self.used, self.trouble, self.redraw) = (0, 0.0, None, true);
+        self.wrong.clear();
+        self.errors.clear();
+        (self.input, self.console) = Default::default();
+    }
+}
+
+/// Starts a game on a thread of its own. What is wrong with it is told in the state.
 pub fn start(project: Project, scene: String) -> Result<(), String> {
     let mut thread = thread();
     end(&mut thread);
     let game = {
         let mut d = desk();
-        (d.end, d.paused, d.again, d.more, d.redraw) = (false, false, false, 0, true);
-        (d.on, d.step, d.used, d.trouble, d.newest) = (false, 0, 0.0, None, None);
+        d.clear();
+        // The thread begins as it does when it starts again.
+        (d.end, d.paused, d.again, d.more, d.on, d.newest) = (false, false, true, 0, true, None);
+        d.halt = Halt::default();
         d.scene = scene.clone();
         d.game += 1;
         d.game
     };
-    let (ready, opened) = channel();
     let run = move || {
-        let end = catch_unwind(AssertUnwindSafe(|| play(Live::new(project), &scene, game, ready)));
+        let end = catch_unwind(AssertUnwindSafe(|| play(&project, &scene, game)));
         let mut d = desk();
         d.on = false;
-        if let Err(e) = end { d.trouble = Some(format!("The game crashed: {}", said(&*e))); }
+        match end {
+            Ok(wrong) => d.wrong = wrong,
+            Err(e) => d.trouble = Some(format!("The game crashed: {}", said(&*e))),
+        }
     };
-    let handle = Builder::new().name("strobe-game".into()).spawn(run).map_err(|e| format!("The game's thread did not start: {e}"))?;
-    let answer = opened.recv().unwrap_or_else(|_| Err(desk().trouble.clone().unwrap_or("The game did not start.".into())));
-    if answer.is_ok() { *thread = Some(handle); } else { let _ = handle.join(); }
-    answer
+    let handle = Builder::new().name("strobe-game".into()).stack_size(STACK).spawn(run).map_err(|e| { desk().on = false; format!("The game's thread did not start: {e}") })?;
+    *thread = Some(handle);
+    Ok(())
 }
 
 /// What a panic said.
@@ -82,7 +107,7 @@ pub fn stop() { end(&mut thread()); }
 
 fn end(thread: &mut Option<JoinHandle<()>>) {
     let Some(t) = thread.take() else { return };
-    desk().end = true;
+    { let mut d = desk(); d.end = true; d.halt.store(true, Ordering::Relaxed); }
     ASKED.notify_all();
     let _ = t.join();
     let mut d = desk();
@@ -97,31 +122,46 @@ pub fn act(what: Act) {
         Act::Stop => {}
         Act::Pause => d.paused = true,
         Act::Go => d.paused = false,
-        Act::Step => { d.paused = true; d.more += 1; }
-        Act::Restart => (d.again, d.paused, d.more) = (true, false, 0),
+        // A mistake has to be got past first.
+        Act::Step => if d.errors.is_empty() { d.paused = true; d.more += 1; }
+        Act::Restart => { (d.again, d.paused, d.more) = (true, false, 0); d.halt.store(true, Ordering::Relaxed); }
+        Act::Skip => { d.errors.pop_front(); }
     }
     ASKED.notify_all();
 }
 
+/// Something from the mouse, a finger or a key.
+pub fn input(what: What) {
+    let mut d = desk();
+    if !d.on { return }
+    let still = !d.errors.is_empty();
+    d.input.add(what, still);
+}
+
+fn at(path: &str, line: u32, column: u32, says: &str) -> Value { json!({ "path": path, "line": line, "column": column, "says": says }) }
+
 pub fn state() -> Value {
-    let d = desk();
-    json!({ "on": d.on, "paused": d.paused, "scene": d.scene, "step": d.step, "used": (d.used * 1000.0).round() / 1000.0, "trouble": d.trouble })
+    let mut d = desk();
+    json!({
+        "on": d.on, "paused": d.paused, "scene": d.scene, "step": d.step, "used": (d.used * 1000.0).round() / 1000.0, "trouble": d.trouble,
+        "wrong": d.wrong.iter().map(|w| at(&w.path, w.line, w.column, &w.says)).collect::<Vec<_>>(),
+        "error": d.errors.front().map(|t| at(&t.path, t.line, t.column, &t.says)), "lines": d.console.take(),
+    })
 }
 
 /// What the thread does next.
 enum Next { End, Again, Step, Paint }
 
 /// Waits until there is something to do. "due" is when the next step is, or None after a time without steps.
-fn next(due: &mut Option<Instant>, every: Duration, stuck: bool) -> Next {
+fn next(due: &mut Option<Instant>, every: Duration) -> Next {
     let mut d = desk();
     loop {
         if d.end { return Next::End }
-        if std::mem::take(&mut d.again) { return Next::Again }
-        // Nothing could be opened: only another start helps.
-        if stuck { d = ASKED.wait(d).unwrap_or_else(|e| e.into_inner()); continue }
-        if d.paused {
+        if std::mem::take(&mut d.again) { d.halt.store(false, Ordering::Relaxed); return Next::Again }
+        let wrong = !d.errors.is_empty();
+        if d.paused || wrong {
             *due = None;
-            if d.more > 0 { d.more -= 1; return Next::Step }
+            if d.more > 0 && !wrong { d.more -= 1; return Next::Step }
             if std::mem::take(&mut d.redraw) { return Next::Paint }
             d = ASKED.wait(d).unwrap_or_else(|e| e.into_inner());
             continue
@@ -135,39 +175,39 @@ fn next(due: &mut Option<Instant>, every: Duration, stuck: bool) -> Next {
     }
 }
 
-/// The game itself, until it is asked to end.
-fn play(live: Live, scene: &str, game: u64, ready: Sender<Result<(), String>>) {
-    let open = || {
-        let mut files = live.again();
-        // First, so the pictures are there before time begins to count.
-        files.library(scene);
-        World::open(Box::new(files), scene, RATE)
-    };
+/// The game itself, until it is asked to end. Answers with what kept it from starting.
+fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
+    let live = Live::new(project.clone());
+    let halt = desk().halt.clone();
     let every = Duration::from_secs(1) / RATE;
     let mut due = None;
-    let mut world = match open() {
-        Ok(w) => Some(w),
-        Err(e) => { let _ = ready.send(Err(e)); return }
-    };
-    desk().on = true;
-    let _ = ready.send(Ok(()));
-    if let Some(w) = &mut world { tell(w, &live); }
+    let mut game: Option<Game> = None;
     loop {
-        let next = next(&mut due, every, world.is_none());
+        let next = next(&mut due, every);
         let began = Instant::now();
         match next {
-            Next::End => return,
+            Next::End => return vec![],
             Next::Again => {
-                { let mut d = desk(); (d.step, d.used, d.trouble, d.redraw) = (0, 0.0, None, true); }
+                game = None;
+                { let mut d = desk(); d.clear(); d.scene = scene.into(); }
                 due = None;
-                world = match open() { Ok(w) => Some(w), Err(e) => { desk().trouble = Some(e); None } };
-                if let Some(w) = &mut world { tell(w, &live); }
+                let mut files = live.again();
+                // First, so the pictures are there before time begins to count.
+                files.library(scene);
+                match open_live(project, files, scene, halt.clone()) {
+                    Ok(g) => game = Some(g),
+                    // It was stopped on the way, and is asked to end or to start again.
+                    Err(_) if halt.load(Ordering::Relaxed) => {}
+                    Err(wrong) => return wrong,
+                }
             }
-            Next::Paint => if let Some(w) = &mut world { paint(w, game); }
-            Next::Step => if let Some(w) = &mut world {
-                w.step(&Input::default());
-                tell(w, &live);
-                paint(w, game);
+            Next::Paint => if let Some(g) = &mut game { paint(&mut g.world(), number); }
+            Next::Step => if let Some(g) = &mut game {
+                let input = take(g.world().scene().size);
+                let out = g.step(input);
+                if halt.load(Ordering::Relaxed) { continue }
+                tell(out, g.world().file(), &live);
+                paint(&mut g.world(), number);
                 let used = began.elapsed().as_secs_f64() * RATE as f64;
                 let mut d = desk();
                 d.step += 1;
@@ -178,13 +218,25 @@ fn play(live: Live, scene: &str, game: u64, ready: Sender<Result<(), String>>) {
     }
 }
 
-/// Passes on what went wrong.
-fn tell(world: &mut World, live: &Live) {
-    let last = world.news().into_iter().rev().find_map(|n| if let News::Trouble(t) = n { Some(t) } else { None });
+/// What came in since the last step. Without a view there is no pointer, so its size does not matter.
+fn take(scene: [f32; 2]) -> Input { let mut d = desk(); let view = d.size.unwrap_or((1, 1)); d.input.take(view, scene) }
+
+/// Passes on what a step gave.
+fn tell(out: Vec<Out>, file: &str, live: &Live) {
     let mut d = desk();
-    // An action may have opened another scene.
-    if d.scene != world.file() { d.scene = world.file().into(); }
-    if last.is_some() { d.trouble = last; } else if d.trouble.is_none() { d.trouble = live.problems().into_iter().next(); }
+    // An action or the code may have opened another scene.
+    if d.scene != file { d.scene = file.into(); }
+    for one in out {
+        match one {
+            Out::Line { kind, at } => d.console.add(kind, at),
+            Out::Link(address) => d.console.add(Say::Log, Trouble { says: format!("A link: {address}"), ..Default::default() }),
+            // Something in the files. The game goes on without it.
+            Out::Trouble(t) if t.path.is_empty() => d.trouble = Some(t.says),
+            Out::Trouble(t) => d.errors.push_back(t),
+            Out::Sound { .. } => {}
+        }
+    }
+    if d.trouble.is_none() { d.trouble = live.problems().into_iter().next(); }
 }
 
 fn paint(world: &mut World, game: u64) {
@@ -262,7 +314,7 @@ mod tests {
     }
     impl Drop for Dir { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 
-    fn until(what: impl Fn(&Value) -> bool) -> Value {
+    fn until(mut what: impl FnMut(&Value) -> bool) -> Value {
         let end = Instant::now() + Duration::from_secs(10);
         loop {
             let s = state();
@@ -338,17 +390,94 @@ mod tests {
         let _alone = alone();
         let dir = Dir::new("wrong");
         let p = dir.project();
-        assert!(start(p.clone(), "scenes/none.scene.json".into()).unwrap_err().contains("scenes/none.scene.json"));
-        assert_eq!(state()["on"], false);
+        start(p.clone(), "scenes/none.scene.json".into()).unwrap();
+        let s = until(|s| s["on"] == false);
+        assert!(s["wrong"][0]["says"].as_str().unwrap().contains("scenes/none.scene.json"), "{s}");
         start(p.clone(), SCENE.into()).unwrap();
+        until(|s| step(s) > 2);
         // The scene breaks while it runs, which shows when it starts again. Mended, it goes on.
         let (good, _) = p.read(SCENE).unwrap();
         p.write(SCENE, "{", None).unwrap();
         act(Act::Restart);
-        until(|s| s["trouble"].as_str().is_some_and(|t| t.contains(SCENE)));
+        until(|s| s["on"] == false && s["wrong"][0]["path"] == SCENE);
         p.write(SCENE, &good, None).unwrap();
-        act(Act::Restart);
-        until(|s| s["trouble"].is_null() && step(s) > 2);
+        start(p.clone(), SCENE.into()).unwrap();
+        until(|s| s["wrong"] == json!([]) && step(s) > 2);
         stop();
+    }
+
+    /// Gives the scene a class.
+    fn code(p: &Project, body: &str) { p.write("scenes/scene-1.ts", &format!("import {{ Scene }} from \"strobe\";\nexport default class Scene1 extends Scene {{\n{body}\n}}\n"), None).unwrap(); }
+
+    #[test]
+    fn mistakes_in_the_code_stop_the_game() {
+        let _alone = alone();
+        let dir = Dir::new("code");
+        let p = dir.project();
+        code(&p, "  mood: Mood;\n}\nenum Mood { Calm");
+        start(p.clone(), SCENE.into()).unwrap();
+        let s = until(|s| s["on"] == false);
+        assert_eq!((&s["wrong"][0]["path"], &s["wrong"][0]["line"]), (&json!("scenes/scene-1.ts"), &json!(5)), "{s}");
+        code(&p, "  n = 0;\n  update() {\n    if (++this.n === 5) { console.log(\"five\"); nothing.here; }\n  }\n  start() { console.log(\"a\"); console.log(\"a\"); }");
+        start(p.clone(), SCENE.into()).unwrap();
+        let mut lines = vec![];
+        let s = until(|s| { lines.extend(s["lines"].as_array().unwrap().iter().map(|l| format!("{} {} {}", l["says"], l["line"], l["count"]))); !s["error"].is_null() });
+        assert_eq!((&s["error"]["path"], &s["error"]["line"], &s["error"]["says"], step(&s)), (&json!("scenes/scene-1.ts"), &json!(5), &json!("nothing is not defined"), 5), "{s}");
+        // Both lines stand in the same place of the file but for their column.
+        assert_eq!(lines, ["\"a\" 7 1", "\"a\" 7 1", "\"five\" 5 1"]);
+        // It stands, also when it is told to go or to take a step.
+        for a in [Act::Go, Act::Step] { act(a); }
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(step(&state()), 5);
+        act(Act::Skip);
+        until(|s| step(s) > 10 && s["error"].is_null());
+        stop();
+    }
+
+    #[test]
+    fn code_without_end_can_be_left() {
+        let _alone = alone();
+        let dir = Dir::new("loop");
+        let p = dir.project();
+        code(&p, "  update() { while (true) {} }");
+        // Nobody waits for the limit of 2 seconds, neither to start again nor to end.
+        let began = Instant::now();
+        start(p.clone(), SCENE.into()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        act(Act::Restart);
+        std::thread::sleep(Duration::from_millis(100));
+        let s = state();
+        assert_eq!((&s["error"], &s["on"]), (&Value::Null, &json!(true)));
+        stop();
+        code(&p, "}\nwhile (true) {}\nclass No {");
+        start(p.clone(), SCENE.into()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        stop();
+        assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
+        assert_eq!(state()["wrong"], json!([]));
+        // Left alone, it is told.
+        start(p.clone(), SCENE.into()).unwrap();
+        let s = until(|s| s["on"] == false);
+        assert!(s["wrong"][0]["says"].as_str().unwrap().contains("longer than 2 seconds"), "{s}");
+        stop();
+    }
+
+    /// The memory of this program that is in use, in KB.
+    #[cfg(target_os = "linux")]
+    fn memory() -> usize { std::fs::read_to_string("/proc/self/status").unwrap().lines().find_map(|l| l.strip_prefix("VmRSS:")?.trim().strip_suffix("kB")?.trim().parse().ok()).unwrap() }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_hundred_games_with_code_leave_no_memory() {
+        let _alone = alone();
+        let dir = Dir::new("memory");
+        let p = dir.project();
+        code(&p, "  much = Array.from({ length: 100000 }, (_, i) => ({ i }));\n  update() { this.much[0].i++; }");
+        let round = || { start(p.clone(), SCENE.into()).unwrap(); until(|s| step(s) > 1); stop(); };
+        for _ in 0..20 { round(); }
+        let before = memory();
+        for _ in 0..100 { round(); }
+        let after = memory();
+        assert!(after < before + 20_000, "from {before} to {after} KB");
     }
 }

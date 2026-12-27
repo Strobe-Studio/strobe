@@ -7,6 +7,8 @@ use rquickjs::{CatchResultExt, CaughtError, Coerced, Context, Ctx, Function, Mod
 use std::cell::{Cell, RefCell, RefMut};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const MEMORY: usize = 256 << 20;
@@ -45,9 +47,12 @@ pub enum Out {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind { Log, Warn, Error }
 
+/// Set from another thread, it stops the game's code wherever it is, also in the middle of opening. Nothing is told of that.
+pub type Halt = Arc<AtomicBool>;
+
 /// What the game, the engine and the functions for the code share. Nothing of it is borrowed while code runs.
 struct Shared { world: RefCell<World>, input: RefCell<Input>, out: RefCell<Vec<Out>>,
-    limit: Cell<Duration>,
+    halt: Halt, limit: Cell<Duration>,
     /// When the call that runs began. None: just now, and nobody has looked at the clock yet.
     since: Cell<Option<Instant>>,
     /// The engine has stopped a call, and where that was.
@@ -56,10 +61,13 @@ struct Shared { world: RefCell<World>, input: RefCell<Input>, out: RefCell<Vec<O
 impl Shared {
     /// Whether the call that runs has to stop. The engine asks this now and then.
     fn is_over(&self) -> bool {
+        if self.is_halted() { self.stopped.set(true); return true }
         let Some(since) = self.since.get() else { self.since.set(Some(Instant::now())); return false };
         if since.elapsed() >= self.limit.get() { self.stopped.set(true); }
         self.stopped.get()
     }
+
+    fn is_halted(&self) -> bool { self.halt.load(Ordering::Relaxed) }
 
     /// A call begins.
     fn begin(&self) { self.since.set(None); self.stopped.set(false); }
@@ -100,8 +108,13 @@ impl Game {
     /// those it needs, and `classes` leads from the path of a clip or scene to the module with its class. `step` is how
     /// many steps there are in a second.
     pub fn open(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32) -> Result<Game, Trouble> {
+        Self::open_until(files, modules, classes, scene, step, Halt::default())
+    }
+
+    /// The same, for a game that another thread may stop.
+    pub fn open_until(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, halt: Halt) -> Result<Game, Trouble> {
         let world = World::open(files, scene, step).map_err(|says| Trouble { path: scene.into(), says, ..Default::default() })?;
-        let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default() });
+        let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default() });
         let engine = |e: rquickjs::Error| Trouble { says: format!("The game's code cannot start: {e}"), ..Default::default() };
         let runtime = Runtime::new().map_err(engine)?;
         runtime.set_memory_limit(MEMORY);
@@ -126,12 +139,14 @@ impl Game {
             loop {
                 self.shared.begin();
                 let Err(e) = step.call::<_, ()>(()).catch(&ctx) else { return };
+                if self.shared.is_halted() { return }
                 // A call was stopped, and the next one goes on behind it.
                 if self.shared.stopped.get() { self.shared.stopped_at.replace(stack(&e)); continue }
                 return self.shared.out.borrow_mut().push(Out::Trouble(trouble(&e, "")));
             }
         });
         for _ in 0..JOBS {
+            if self.shared.is_halted() { break }
             self.shared.begin();
             match self.runtime.execute_pending_job() {
                 Ok(false) => break,

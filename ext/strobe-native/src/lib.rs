@@ -1,6 +1,7 @@
 //! Connects the window (App.tsx) to strobe-core.
-mod engine;
+mod console;
 mod game;
+mod input;
 mod stage;
 
 use nsh_core::prelude::*;
@@ -165,31 +166,27 @@ impl Studio {
     /// Stops the sound.
     pub fn silence() { speaker().stop(); }
 
-    /// Starts a scene of the project as a game, from its files, in place of the one that runs. Fails when the scene cannot be read.
+    /// Starts a scene of the project as a game, with its code, from the files, in place of the one that runs. It does not
+    /// wait: gameState tells when something is wrong.
     pub fn game_start(scene: String) -> Result<(), String> { game::start(project()?, scene) }
 
-    /// Tells the game something, as JSON: {"do":"stop"|"pause"|"go"|"step"|"restart"}. "step" pauses, too. "stop" ends the
-    /// game, and when it returns nothing of it goes on. Without a game nothing happens.
+    /// Tells the game something, as JSON: {"do":"stop"|"pause"|"go"|"step"|"restart"|"skip"}. "step" pauses, too. "skip"
+    /// goes on behind a mistake in the code. "stop" ends the game, and when it returns nothing of it goes on. Without a
+    /// game nothing happens.
     pub fn game_do(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::act).map_err(|e| e.to_string()) }
 
-    /// The game now, as { on, paused, scene, step, used, trouble }: steps since the start, the part of a step's time that
-    /// stepping and painting take, and what went wrong last or null.
+    /// Tells the game what the mouse, a finger or a key did, as JSON. Places are parts of the view, from 0 to 1.
+    /// {"do":"pointer","id":0,"x":0.5,"y":0.5,"down":true,"here":true,"touch":false}: the mouse is 0.
+    /// {"do":"key","code":"KeyA","key":"a","typed":"a","down":true}: code as in browsers, or "" when it is not known.
+    /// {"do":"leave"}: the keys go elsewhere now, so all are let go. It all waits until the next step.
+    pub fn game_input(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::input).map_err(|e| e.to_string()) }
+
+    /// The game now, as { on, paused, scene, step, used, trouble, wrong, error, lines }: steps since the start, the part of a
+    /// step's time that stepping and painting take, and what went wrong last beside the code, or null. wrong lists what
+    /// kept it from starting, and error is the mistake in the code that it stands at, or null, both as
+    /// { path, line, column, says } with line 0 when it is not known. lines are what the code wrote since this was last
+    /// asked: { kind: "log"|"warn"|"error", path, line, column, says, count }.
     pub fn game_state() -> String { game::state().to_string() }
-
-    /// A trial, taken out by plan 550: runs a script in an engine of its own, beside the window's.
-    /// Stops it after half a second, or after ms.
-    pub async fn try_engine(code: String, ms: Option<u32>) -> Result<String, String> {
-        blocking(move || match ms {
-            None => engine::try_it(&code),
-            Some(ms) => engine::try_for(&code, std::time::Duration::from_millis(ms.into())),
-        }).await.map_err(|e| e.to_string())?
-    }
-
-    /// Part of the trial: a small script in a new engine, this many times. Answers with how many went well.
-    pub async fn try_engines(rounds: u32) -> Result<String, String> { blocking(move || engine::many(rounds)).await.map_err(|e| e.to_string())? }
-
-    /// Part of the trial: whether to try the engine at the start and print the answer, from STROBE_TRY_ENGINE=1.
-    pub fn try_engine_at_start() -> bool { std::env::var("STROBE_TRY_ENGINE").is_ok_and(|t| t == "1") }
 
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.
     pub fn refresh() -> Option<String> {

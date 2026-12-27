@@ -3,10 +3,12 @@ import { computed, effect, mount, signal, Text, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
 import { bindKeys } from "./src/commands";
 import { ExportDialog } from "./src/export";
+import { gameKeys } from "./src/game";
 import { Finder, KeysDialog, NameDialog } from "./src/finder";
 import { Footer } from "./src/footer";
 import { Panel } from "./src/panel";
 import { Panes } from "./src/panes";
+import { pressedAnywhere } from "./src/play";
 import { message, project, saveAll } from "./src/studio";
 import { focusMode, menuOn, panelOn, pickProject, quit, start } from "./src/tabs";
 import { useTheme } from "./src/theme";
@@ -63,11 +65,12 @@ function App() {
   return (
     <View
       class="flex-1 bg-background"
-      onKeyDown={(e) => (alone = e.key === "Alt" && !e.repeat)}
+      onKeyDown={(e) => (alone = e.key === "Alt" && !e.repeat && !gameKeys())}
       onKeyUp={(e) => {
         if (e.key === "Alt" && alone) menuOn.update((on) => !on);
         alone = false;
       }}
+      onTouchStart={pressedAnywhere}
       onTouchStartCapture={(e) => menuOn() && e.pageY > TOP && menuOn.set(false)}
     >
       {focusMode() ? null : <TopRow />}

@@ -45,14 +45,19 @@ Saving happens by itself. An edit from outside appears at once; when both sides 
 
 ## Playing the game
 
-Two kinds of playing. **Space** and the Play button run the timeline on the stage, for looking at an animation. **Ctrl+Enter**, **Play the game** in the View menu and under the small arrow beside Play run the scene as a game: every clip by its own clock.
+Two kinds of playing. **Space** and the Play button run the timeline on the stage, for looking at an animation. **Ctrl+Enter**, **Play the game** in the View menu and under the small arrow beside Play run the scene as a game: every clip by its own clock, with its code, the mouse and the keys.
 
 - It starts from the scene that is open, else the one used last, else the first. Everything is saved first, since the game reads the project's files; when something cannot be saved, the usual question comes and the game does not start.
 - There is one tab for it, **Play**. With two sides it opens beside the scene, else in front. Playing again starts the game anew in the same tab.
-- The tab: a thin row (Start again, Pause or Go on, One step, the scene's name), the game fitted into the room with the scene's background around it, and one quiet line, "Ctrl+Enter goes back."
+- The tab: a thin row (Start again, Pause or Go on, One step, the scene's name), the game fitted into the room with the scene's background around it, and one quiet row with the console, "Ctrl+Enter goes back." and Clear.
 - Ctrl+Enter in the Play tab ends the game and goes back to the scene. Closing the tab or opening another project ends it too.
 - Out of view it pauses, and goes on when it is back, unless it was paused by hand.
-- What goes wrong stands over its lower edge, with Start again.
+- **Keys.** The game has them from the start, and again after a press on it. Then every key is the game's, Escape, Tab and Space too, except those with Ctrl or Cmd. A press anywhere else gives the keys back to the window, and lets go of every key that is down. Keys are places on the keyboard, the same on every layout.
+- **Code that cannot start** is told in place of the game: a row for each mistake with its file, its line and **Open**.
+- **A mistake while it runs** stops the game. Over its lower edge stand the file and line, what is wrong, the line of code itself, and **Open**, **Go on** and **Start again**. Go on leaves out the call with the mistake, and the same place says nothing from then on. A loop without end is stopped after 2 seconds and told the same way. The other clips still finish the step in which it happened.
+- Open puts the cursor at the line and column.
+- What else goes wrong, such as a clip that cannot be read, stands over the lower edge too, but the game goes on without it.
+- **The console** is folded until the code writes something. Equal lines from the same place are one, with how often; the last 1,000 are kept. A press on the place at the right opens it. It is empty again with every start. Links show up there for now, and sounds are not played yet.
 - The tab is not remembered with the others: a game does not start by itself.
 
 ## Exporting

@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
-use strobe_code::{Program, Wrong, program, strip};
+use strobe_code::{Program, Wrong, open, program, strip};
 use strobe_core::{Project, check};
+use strobe_game::quick::Out;
 use swc_common::{FileName, SourceMap, sync::Lrc};
 use swc_ecma_ast::EsVersion;
 use swc_ecma_parser::{EsSyntax, Syntax, with_file_parser};
@@ -258,4 +259,27 @@ fn a_player_has_no_compiler() {
 fn mistakes_sort_by_place() {
     let at = |line, column| Wrong { path: "a.ts".into(), line, column, says: String::new() };
     assert!(at(2, 1) < at(10, 1) && at(1, 9) < at(1, 10));
+}
+
+#[test]
+fn a_project_opens_as_a_game() {
+    let t = Temp::new(&[]);
+    fs::create_dir_all(&t.0).unwrap();
+    let p = Project::create(t.0.to_str().unwrap()).unwrap();
+    const SCENE: &str = "scenes/scene-1.scene.json";
+    let steps = |p: &Project| open(p, SCENE).map(|mut g| (0..3).flat_map(|_| g.step(Default::default())).collect::<Vec<_>>());
+    // Without code it runs the same way.
+    assert_eq!(steps(&p), Ok(vec![]));
+    let class = |body: &str| format!("import {{ Scene }} from \"strobe\";\nexport default class One extends Scene {{\n{body}\n}}\n");
+    p.write("scenes/scene-1.ts", &class("  start() { console.log(\"here\"); }"), None).unwrap();
+    let out = steps(&p).unwrap();
+    assert!(matches!(&out[..], [Out::Line { at, .. }] if at.says == "here" && at.path == "scenes/scene-1.ts" && at.line == 3), "{out:?}");
+    // All mistakes at once, before anything runs.
+    p.write("scenes/scene-1.ts", &class("  mood: Mood;\n}\nenum Mood { Calm }\nimport \"./nowhere\";\n{"), None).unwrap();
+    assert!(steps(&p).unwrap_err().iter().all(|w| w.path == "scenes/scene-1.ts" && w.line > 3));
+    // One that shows only when the file runs, and a scene that is not there.
+    p.write("scenes/scene-1.ts", &format!("{}nothing.here;\n", class("")), None).unwrap();
+    assert_eq!(steps(&p).unwrap_err(), [Wrong { path: "scenes/scene-1.ts".into(), line: 5, column: 1, says: "nothing is not defined".into() }]);
+    p.write("scenes/scene-1.ts", &class(""), None).unwrap();
+    assert!(open(&p, "scenes/none.scene.json").is_err_and(|w| w[0].path == "scenes/none.scene.json"));
 }

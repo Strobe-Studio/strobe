@@ -2207,6 +2207,7 @@ name = "strobe-code"
 version = "0.1.0"
 dependencies = [
  "strobe-core",
+ "strobe-game",
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_parser",

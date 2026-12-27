@@ -212,10 +212,10 @@ fn a_script_belongs_to_the_clip_with_its_linkage_name() {
     for f in ["Tree", "far"] { assert!(!g.script(&format!("library/{f}.as")).contains(", clip"), "{f}"); }
     let list = g.read("references/flash/library.csv");
     assert_eq!(list.lines().collect::<Vec<_>>(), [
-        "symbol,name,from,kind,file,frames,labels,used,script",
-        "1,units.Soldier,export,sprite,library/units/Soldier.clip.json,1,,0,references/flash/scripts/library/walk.as",
-        "2,Tree,export,sprite,library/Tree.clip.json,1,,0,",
-        "3,\"Rock, big\",export,sprite,\"library/Rock, big.clip.json\",1,,0,references/flash/scripts/library/ab c.as",
+        "symbol,name,from,kind,file,frames,labels,used,script,keys",
+        "1,units.Soldier,export,sprite,library/units/Soldier.clip.json,1,,0,references/flash/scripts/library/walk.as,baked",
+        "2,Tree,export,sprite,library/Tree.clip.json,1,,0,,baked",
+        "3,\"Rock, big\",export,sprite,\"library/Rock, big.clip.json\",1,,0,references/flash/scripts/library/ab c.as,baked",
     ]);
     assert_eq!(g.last(), "Scripts: 6 from 6 symbols, 6 lines.");
     assert!(!g.says.contains("Add its .swf") && g.read("strobe.json").contains("old game") && g.read("references/flash/README.md").contains("Scripts: 6 from 6 symbols"));

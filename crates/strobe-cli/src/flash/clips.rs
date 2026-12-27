@@ -6,7 +6,7 @@ use strobe_player::{Blend, Kind, Play, format::Label, settings::reserved};
 use swf::avm1::{read::Reader, types::{Action, Value}};
 
 /// How far a corner may be from where Flash had it, in pixels, when frames are left to a tween.
-const NEAR: f32 = 0.08;
+pub const NEAR: f32 = 0.08;
 
 /// What a frame's script does, when it is one of the few things a timeline can do by itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -134,6 +134,13 @@ impl Book {
         b
     }
 
+    /// What a drawing covers, from its own zero point.
+    pub fn ink(&self, id: u16, ratio: u16) -> Option<[f64; 4]> {
+        let a = self.movie.art.get(&id)?;
+        let b = a.covers(ratio);
+        Some(boxed(a.turned, [b[0], b[1], b[0] + b[2], b[1] + b[3]]))
+    }
+
     /// The clips and drawings on a timeline, once for each frame they are on.
     pub(super) fn on(&self, line: u16) -> impl Iterator<Item = &Thing> { self.lines.get(&line).into_iter().flat_map(|l| &l.frames).flat_map(|s| s.values()) }
 
@@ -172,6 +179,7 @@ impl Notes {
 pub const SCRIPTS: &str = "Scripts";
 pub const LEFT: &str = "Left out";
 pub const NAMES: &str = "Names";
+pub const KEYS: &str = "Movements";
 
 /// A clip's box: its size, and where Flash's zero point is in it, in pixels and as a part of it.
 #[derive(Clone, Copy, Debug)]
@@ -200,7 +208,7 @@ fn side(from: f64, to: f64) -> (f64, f64, f64) {
 fn around(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> { Some(a.map_or(b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])) }
 
 /// The box round a box that is placed.
-fn boxed(m: M, [l, t, r, b]: [f64; 4]) -> [f64; 4] {
+pub fn boxed(m: M, [l, t, r, b]: [f64; 4]) -> [f64; 4] {
     let at = [[l, t], [r, t], [l, b], [r, b]].map(|[x, y]| [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
     let least = |i: usize| at.iter().map(|p| p[i]).fold(f64::MAX, f64::min);
     let most = |i: usize| at.iter().map(|p| p[i]).fold(f64::MIN, f64::max);
@@ -215,49 +223,67 @@ pub struct Maker<'a> { pub book: &'a Book,
 
 impl Maker<'_> {
     /// Whether a thing can be drawn on this timeline.
-    fn shows(&self, line: u16, t: &Thing) -> bool {
+    pub(super) fn shows(&self, line: u16, t: &Thing) -> bool {
         !t.mask && !self.out.contains(&t.what) && !self.loops.contains(&(line, t.what)) && (self.files.contains_key(&t.what) || self.book.movie.art.contains_key(&t.what))
-    }
-
-    /// What a drawing covers, from its own zero point.
-    fn ink(&self, id: u16, ratio: u16) -> Option<[f64; 4]> {
-        let a = self.book.movie.art.get(&id)?;
-        let mix = ratio as f64 / 65535.0;
-        let b: [f64; 4] = if a.boxes.len() > 1 { std::array::from_fn(|i| a.boxes[0][i] + (a.boxes[1][i] - a.boxes[0][i]) * mix) } else { a.boxes[0] };
-        Some(boxed(a.turned, [b[0], b[1], b[0] + b[2], b[1] + b[3]]))
     }
 
     /// Settles the box of a clip. What is inside it has to have one already.
     pub fn fit(&mut self, id: u16) {
-        let mut seen = self.ink(id, 0);
+        let mut seen = self.book.ink(id, 0);
         for t in self.book.on(id).filter(|t| self.shows(id, t)) {
-            let of = if self.files.contains_key(&t.what) { self.fits.get(&t.what).and_then(|f| f.seen) } else { self.ink(t.what, t.ratio) };
+            let of = if self.files.contains_key(&t.what) { self.fits.get(&t.what).and_then(|f| f.seen) } else { self.book.ink(t.what, t.ratio) };
             if let Some(b) = of { seen = around(seen, boxed(t.place, b)); }
         }
         self.fits.insert(id, Fit::new(seen.filter(|b| b.iter().all(|n| n.abs() < 1e6))));
     }
 
-    /// A thing on a frame: an instance of its clip, or the drawing itself when it has none.
-    fn shape(&self, t: &Thing, zero: [f64; 2], name: Option<&String>) -> Option<Shape> {
+    /// From the box of a clip or drawing, as parts of it, to the thing's own coordinates.
+    fn frame(&self, what: u16) -> Option<M> {
+        if let (Some(_), Some(f)) = (self.files.get(&what), self.fits.get(&what)) { return Some([f.size[0], 0.0, 0.0, f.size[1], -f.zero[0], -f.zero[1]]) }
+        let a = self.book.movie.art.get(&what)?;
+        let b = a.covers(0);
+        Some(within(a.turned, [b[2], 0.0, 0.0, b[3], b[0], b[1]]))
+    }
+
+    /// A point of a thing as a part of its box, rounded as the file rounds a pivot.
+    pub(super) fn turning(&self, t: &Thing, at: [f64; 2]) -> Option<[f64; 2]> {
+        super::keys::inside(&self.frame(t.what)?, at).map(|p| p.map(|n| (n * 1000.0).round() / 1000.0)).filter(|p| p.iter().all(|n| n.abs() < 1e5))
+    }
+
+    /// Where a thing has such a point, on the timeline it is on.
+    pub(super) fn turned(&self, t: &Thing, [u, v]: [f64; 2]) -> Option<[f64; 2]> {
+        let m = within(t.place, self.frame(t.what)?);
+        Some([m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]])
+    }
+
+    /// A thing on a frame: an instance of its clip, or the drawing itself when it has none. It turns around `turn`, a part
+    /// of its box. None: a clip's zero point, and the middle of a drawing.
+    pub(super) fn shape(&self, t: &Thing, zero: [f64; 2], name: Option<&String>, turn: Option<[f64; 2]>) -> Option<Shape> {
         let place = within([1.0, 0.0, 0.0, 1.0, zero[0], zero[1]], t.place);
         let mut s = match (self.files.get(&t.what), self.fits.get(&t.what)) {
             (Some(file), Some(fit)) => {
                 let mut s = Shape { src: Some(file.clone()), name: name.cloned(), ..Shape::new(format!("{}-{}", t.what, t.serial), Kind::Clip, 0.0, 0.0, 0.0, 0.0) };
                 (s.play, s.once) = self.book.plays(t.what);
                 // Mirrored, the zero point is as far from the other side.
-                let px = if place[0] * place[3] - place[1] * place[2] < 0.0 { 1.0 - fit.pivot[0] } else { fit.pivot[0] };
-                s.pivot = Some([px as f32, fit.pivot[1] as f32]).filter(|p| *p != [0.5; 2]);
+                let [u, py] = turn.unwrap_or(fit.pivot);
+                let px = if place[0] * place[3] - place[1] * place[2] < 0.0 { 1.0 - u } else { u };
+                let at = turn.and_then(|q| self.turned(t, q)).map_or([place[4], place[5]], |p| [p[0] + zero[0], p[1] + zero[1]]);
+                s.pivot = Some([px as f32, py as f32]).filter(|p| *p != [0.5; 2]);
                 let corner = within(place, [1.0, 0.0, 0.0, 1.0, -fit.zero[0], -fit.zero[1]]);
                 s.set_placing(&Transform::from_array(corner.map(|n| n as f32)), fit.size.map(|n| n as f32));
                 colour(&mut s, t.tone);
                 tidy(&mut s);
                 // The place that counts is the pivot's.
-                (s.x, s.y) = (cents(place[4] - px * s.w as f64), cents(place[5] - fit.pivot[1] * s.h as f64));
+                (s.x, s.y) = (cents(at[0] - px * s.w as f64), cents(at[1] - py * s.h as f64));
                 s
             }
             _ => {
                 let mut s = self.book.movie.shape(&Leaf { id: t.serial.to_string(), what: t.what, place, tone: t.tone, ratio: t.ratio }, 1.0)?;
+                let at = turn.and_then(|q| Some((q, self.turned(t, q)?)));
+                if let Some(([u, v], _)) = at { let m = s.placing([1.0; 2]); s.pivot = Some([if s.flip { 1.0 - u } else { u } as f32, v as f32]); s.set_placing(&m, [1.0; 2]); }
                 tidy(&mut s);
+                if let (Some([px, py]), Some((_, [x, y]))) = (s.pivot, at) { (s.x, s.y) = (cents(x + zero[0] - (px * s.w) as f64), cents(y + zero[1] - (py * s.h) as f64)); }
+                s.pivot = s.pivot.filter(|p| *p != [0.5; 2]);
                 s
             }
         };
@@ -268,7 +294,7 @@ impl Maker<'_> {
     }
 
     /// The names of the instances on a timeline, by their serial number. No two on one frame have the same.
-    fn names(&self, id: u16, notes: &mut Notes) -> BTreeMap<u32, String> {
+    pub fn names(&self, id: u16, notes: &mut Notes) -> BTreeMap<u32, String> {
         let me = (self.called)(id);
         let mut out: BTreeMap<u32, String> = BTreeMap::new();
         for t in self.book.on(id).filter(|t| self.shows(id, t) && self.files.contains_key(&t.what)) {
@@ -293,12 +319,12 @@ impl Maker<'_> {
         out
     }
 
-    /// The file of a clip, or of the main scene, which is number 0.
-    pub fn scene(&self, id: u16, name: &str, notes: &mut Notes) -> Scene {
+    /// The file of a clip, or of the main scene, which is number 0. `own` are the layers as the maker had them.
+    pub fn scene(&self, id: u16, name: &str, own: Option<Vec<Layer>>, notes: &mut Notes) -> Scene {
         let fit = self.fits[&id];
         let mut scene = Scene { size: fit.size.map(|n| n as f32), fps: self.fps, length: 1, background: String::new(), layers: vec![], ..Scene::new(name) };
         match self.book.lines.get(&id) {
-            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); scene.layers = self.layers(id, line, fit.zero, notes); }
+            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); self.tell(id, line, notes); scene.layers = own.unwrap_or_else(|| self.layers(id, line, fit.zero, notes)); }
             None => {
                 // A drawing on its own.
                 let mut l = Layer::new("layer-1", "Layer 1");
@@ -313,12 +339,11 @@ impl Maker<'_> {
 
     /// A layer for each depth, back to front, each with keys of its own.
     fn layers(&self, id: u16, line: &Line, zero: [f64; 2], notes: &mut Notes) -> Vec<Layer> {
-        self.tell(id, line, notes);
         let names = self.names(id, notes);
         let grain = Grain { finer: 1, far: self.far, near: Some(NEAR) };
         let mut out: Vec<Layer> = vec![];
         for depth in line.frames.iter().flat_map(|s| s.keys().copied()).collect::<BTreeSet<_>>() {
-            let frames: Vec<Vec<Shape>> = line.frames.iter().map(|s| s.get(&depth).filter(|t| self.shows(id, t)).and_then(|t| self.shape(t, zero, names.get(&t.serial))).into_iter().collect()).collect();
+            let frames: Vec<Vec<Shape>> = line.frames.iter().map(|s| s.get(&depth).filter(|t| self.shows(id, t)).and_then(|t| self.shape(t, zero, names.get(&t.serial), None)).into_iter().collect()).collect();
             if frames.iter().all(Vec::is_empty) { continue }
             let n = out.len() + 1;
             out.push(Layer { keys: keys(frames, &grain), ..Layer::new(format!("layer-{n}"), format!("Layer {n}")) });

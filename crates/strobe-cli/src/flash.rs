@@ -1,8 +1,10 @@
 //! Makes a Strobe project from a Flash animation (.swf): its drawings as SVG, its
 //! movement as drawn frames and in-betweens, its soundtrack, and its subtitles as a document.
 //! Or, for a game, every symbol as a clip of its own: that is in clips.rs and library.rs.
-//! An older .fla gives the scripts to it: older.rs and scripts.rs.
+//! An older .fla gives the scripts to it, in older.rs and scripts.rs, and the maker's own keys, in keys.rs and agree.rs.
+mod agree;
 mod clips;
+mod keys;
 mod library;
 mod older;
 mod scripts;
@@ -93,6 +95,12 @@ struct Movie { sprites: HashMap<u16, Vec<Stage>>, art: HashMap<u16, ArtFiles> }
 struct ArtFiles { files: Vec<String>, boxes: Vec<[f64; 4]>, text: Vec<String>,
     /// Text has a place of its own, inside the place it is given.
     turned: M }
+impl ArtFiles {
+    /// Left, top, width and height, part of the way through a morph.
+    fn covers(&self, ratio: u16) -> [f64; 4] {
+        match &self.boxes[..] { [a, b, ..] => std::array::from_fn(|i| a[i] + (b[i] - a[i]) * (ratio as f64 / 65535.0)), _ => self.boxes[0] }
+    }
+}
 
 impl Movie {
     fn open(&self, id: String, t: &Thing, age: u32, place: M, tone: Tone, out: &mut Vec<Leaf>, notes: &mut BTreeSet<String>) {
@@ -112,7 +120,7 @@ impl Movie {
     fn shape(&self, l: &Leaf, zoom: f64) -> Option<Shape> {
         let a = &self.art[&l.what];
         let mix = if a.files.len() > 1 { l.ratio as f64 / 65535.0 } else { 0.0 };
-        let b: [f64; 4] = if a.files.len() > 1 { std::array::from_fn(|i| a.boxes[0][i] + (a.boxes[1][i] - a.boxes[0][i]) * mix) } else { a.boxes[0] };
+        let b = a.covers(l.ratio);
         let m = within([zoom, 0.0, 0.0, zoom, 0.0, 0.0], within(l.place, a.turned));
         // Art squeezed flat cannot be seen.
         let wide = m[0].hypot(m[1]);
@@ -375,12 +383,16 @@ fn same(a: &Shape, b: &Shape, near: f32) -> bool {
         && match (color(a), color(b)) { (Some(a), Some(b)) => a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.02), (None, None) => true, _ => false }
 }
 
-fn keys(mut f: Vec<Vec<Shape>>, g: &Grain) -> Vec<Key> {
-    // Turns count on from the frame before, so nothing spins back the long way.
+/// Turns count on from the frame before, so nothing spins back the long way.
+fn unwind(f: &mut [Vec<Shape>]) {
     for i in 1..f.len() {
         let (before, now) = f.split_at_mut(i);
         for (a, b) in before[i - 1].iter().zip(now[0].iter_mut()) { if a.id == b.id { b.rot += ((a.rot - b.rot) / 360.0).round() * 360.0; } }
     }
+}
+
+fn keys(mut f: Vec<Vec<Shape>>, g: &Grain) -> Vec<Key> {
+    unwind(&mut f);
     let (mut out, mut i) = (vec![], 0);
     let at = |i: usize| i as u32 * g.finer + 1;
     while i < f.len() {

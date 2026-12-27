@@ -10,7 +10,7 @@ const MAX_SCRIPTS: usize = 100_000;
 /// How many strings after a symbol's name may hold its linkage name.
 const NEAR_NAME: usize = 12;
 /// What comes before every string.
-const MARK: [u8; 3] = [0xFF, 0xFE, 0xFF];
+pub const MARK: [u8; 3] = [0xFF, 0xFE, 0xFF];
 
 pub const NEWER: &str = "This .fla is from Flash CS5 or later and cannot be read yet. Use its .swf: strobe import-swf game.swf <folder> --game";
 pub const TOO_OLD: &str = "This .fla is older than Flash 8; its scripts were not found.";
@@ -108,7 +108,7 @@ fn timeline(name: &str) -> Option<(bool, u32)> {
 }
 
 /// The string that begins here, if one does: `FF FE FF`, its length in letters, and the letters.
-fn string(bytes: &[u8], from: usize) -> Option<Text> {
+pub fn string(bytes: &[u8], from: usize) -> Option<Text> {
     let b = bytes.get(from..)?.strip_prefix(&MARK)?;
     let (letters, head) = match *b.first()? {
         0xFF => match u16::from_le_bytes(b.get(1..3)?.try_into().ok()?) {

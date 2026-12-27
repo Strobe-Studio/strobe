@@ -38,7 +38,7 @@ scripts/test.sh                                               # engine tests, th
 cargo build --release -p strobe-cli
 target/release/strobe import-swf film.swf my-film          # a new project folder
 target/release/strobe import-swf game.swf my-game --game   # every symbol as a clip
-target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, with the scripts of an older .fla
+target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, with the scripts and keys of an older .fla
 target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
 ```
 
@@ -47,6 +47,8 @@ Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.s
 With `--game`, an old game comes in as material for a new version, not as a copy that runs. Every symbol is a clip in `library/` under its exported name, also those that only code used, and a part that several movements share is one file: change it once and it is new everywhere. Sizes, places and frames are those of the old game. `references/flash/library.csv` lists the symbols, and `references/flash/README.md` says what was left out: sounds, changing texts, pictures, masks and scripts for now. Flash's own components stay out unless you add `--components`.
 
 `import-fla` adds the scripts that stood on frames and buttons, from a `.fla` made with Flash 8 to CS4. They are in `references/flash/scripts/`, one file for each symbol, whole and with their comments. They are there to be read and are never run. `library.csv` names the script of a clip where the `.fla` says which clip it is. What an earlier save left in the file is in `left-over/`, and texts that only may be scripts are in `unsure.txt`. Without `--swf` you get the scripts alone.
+
+With both files the movements come in as their maker made them: layers with their names, keys, tweens, eases and turning points. The drawings come from the `.swf`, and it also decides: each frame worked out from the keys is held against it, and a layer that differs gets keys worked out from the frames, as without a `.fla`. The column `keys` in `library.csv` says which it was: `maker`, `some` or `baked`. Clips are called after their symbols where the placing shows which symbol they are. The notes in `references/flash/README.md` say why a movement is not the maker's own. The motion of Flash CS4 cannot be read and always comes from the frames.
 
 ## Keys
 

@@ -9,7 +9,7 @@ const HELP: &str = "strobe new <folder>                                    make 
 strobe check [folder]                                  find broken scenes, missing files, dead links and misplaced files
 strobe import-swf <file.swf> <new folder> [--from N] [--to N]   make a project from a Flash animation
 strobe import-swf <game.swf> <new folder> --game [--components]   every symbol as a clip, to remake a game from
-strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts of a .fla from before Flash CS5, and the clips of its .swf
+strobe import-fla <old.fla> <new folder> [--swf game.swf] [--components]   the scripts and keys of a .fla from before Flash CS5, and the clips of its .swf
 strobe render <scene.json> <out.mp4> [--from N] [--to N] [--width N]
 strobe render <scene.json> <out.png> --from N          one frame";
 

@@ -45,11 +45,11 @@ export default class Ball extends Clip<"Ball"> {
 | Timeline | `play()` goes on from here. `play("run")` plays that label's part, up to the next label, round and round; with `{ once: true, then: "idle" }` it plays once and goes on to another. `play(12)` jumps to a frame and goes on. `stop()`. `goto("run")` and `goto(12)` go there and stand still. `frame`, `part` (the label it is in), `playing`. |
 | Family | `scene`, `parent`, and each named instance inside it by name |
 | Settings | Each by name: `button.label = "Resume"`. Setting one redraws; a value of the wrong type is an error that names the line. |
-| New ones | `add("Ball", { x, y, depth, set: { label: "Hi" } })` puts one inside this one and gives it back. `remove()` |
+| New ones | `add("Ball", { x, y, depth, set: { label: "Hi" } })` puts one inside this one and gives it back. Also `w h scale turn alpha visible name`, and `pivot: [0.5, 1]` for something that stands on its feet. `start()` has run by then, and `update` begins in the next step at the latest. It stays until `remove()`, whatever the timeline does. `toFront()` and `toBack()` order those that were added. |
 | Asking | `touches(other)`, `contains(x, y)`, `all("Enemy")` (every one inside), `toScene(x, y)`, `fromScene(x, y)` |
 | Moving with walls | `move(dx, dy, walls)` moves until something is in the way, and says what and on which side |
 | Over time | `await this.to({ x: 400, alpha: 0 }, 0.5)` goes there in half a second. `await this.wait(1)`, `await this.ended()` (the part has played), `await this.next("press")`. When the clip goes, what waits in it is forgotten. |
-| Events | `on("press", fn)` gives back a function that ends it. Methods do the same: `onPress`, `onRelease`, `onOver`, `onOut`, `onEnd`, `onRemove`. |
+| Events | `on("press", fn)` gives back a function that ends it. Methods do the same: `onPress`, `onRelease`, `onOver`, `onOut`, `onEnd`, `onRemove`. `press` and `release` get `{ x, y }` in the clip's own coordinates. `tell("hit", 3)` sends an event of your own, to `onHit` and to those who listen. |
 | Sound | `sound("bounce", { volume, pan, speed, loop })` gives back a sound with `stop()` and `volume` |
 | Buttons | `off = true` switches it off |
 
@@ -59,13 +59,18 @@ A setting or an instance may not take one of these names. `strobe check` says so
 
 **What stays.** An instance keeps its state as long as the same shape id with the same clip is on the stage. When the timeline takes it away it is removed; when it comes back it is a new one.
 
-**Depth.** Things on a layer are drawn in their order. Those with a `depth` are sorted by it among all that have one in the same holder, small numbers at the back, and drawn where the first of them would be. For a game seen from the side of the map: `this.depth = this.y`. Maps sort their own tiles and characters (`maps.md`).
+**Removed by code.** One that the timeline placed stays away until the timeline takes it away and brings it again.
+
+**Who listens.** `on` belongs to the clip whose method the game called (`start`, `update`, an event), and ends when that clip goes. In code after an `await` nobody is known, so end it yourself.
+
+**Depth.** `null` gives a thing back its place. Things on a layer are drawn in their order. Those with a `depth` are sorted by it among all that have one in the same holder, small numbers at the back, and drawn where the first of them would be. For a game seen from the side of the map: `this.depth = this.y`. Maps sort their own tiles and characters (`maps.md`).
 
 ## A scene
 
 `class Level1 extends Scene<"level-1">`. It is a clip with more:
 
 - `this.goto("level-2", { lives: 3 })` changes to another scene at the end of the step, and that one gets the object in `start(data)`. A label of this scene with the same name wins, and `strobe check` warns.
+- Two in one step: the last one counts, and the console says so. A scene that is not there leaves the old one open.
 - `this.data` is what it was given. `this.restart()`. Values that outlive a scene are plain variables in a file in `logic/`.
 - `"menu": true` on a scene or a clip: arrow keys and a gamepad's cross move between its buttons, and the first one starts chosen. Buttons behind an open menu do not react.
 
@@ -102,7 +107,8 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
 - `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing.
 - `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.stop()`.
-- `game.time` (seconds played, only while it runs), `game.pause()`, `game.say("text")` for the console. No `Date` for game rules: the test below could not repeat it.
+- `game.time` (seconds played, only while it runs), `game.steps`, `game.scene` (its name), `game.say("text")` for the console.
+- `game.pause()`, `game.resume()`, `game.paused`. Paused, only an open menu (`"menu": true`) and what is in it moves, reacts and gets `update`. Another scene always starts running. No `Date` for game rules: the test below could not repeat it.
 - `map`: see below.
 
 ## The step
@@ -116,8 +122,8 @@ One step, always in this order:
 3. Timelines move on, if a frame is due. Each keeps its own frames a second. Instances appear and go.
 4. `start()` of new ones, outer before inner, back to front.
 5. Frame calls.
-6. `update(dt)` of all, in the same order.
-7. Sounds begin and end. A change of scene happens.
+6. `update(dt)` of all, in the same order. What is added from here on waits for the next step.
+7. Sounds begin and end. A change of scene happens: `onRemove` for all, and the new one starts in the next step.
 
 **The same input gives the same game.** Steps, random numbers (from a seed) and order are fixed, so a game can be played without a screen and gives the same result every time in the same player. Between two different browsers the last digits of `Math.sin` may differ; do not build a shared contest on it.
 

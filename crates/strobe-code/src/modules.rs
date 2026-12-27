@@ -2,6 +2,7 @@
 use crate::strip::{Code, Wrong, read, wrong};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use strobe_core::Project;
+use strobe_game::apart;
 
 /// One file as JavaScript. `needs` names the project's modules it imports, not "strobe".
 #[derive(Clone, Debug, PartialEq)]
@@ -117,21 +118,6 @@ fn way(from: &str, to: &str) -> String {
     let up = a.len() - same;
     b.drain(..same);
     format!("{}{}", if up == 0 { "./".into() } else { "../".repeat(up) }, b.join("/"))
-}
-
-/// How many letters have to be changed, added or taken out to make one word the other.
-fn apart(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.chars().enumerate() {
-        let mut corner = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let new = (corner + usize::from(x != *y)).min(row[j] + 1).min(row[j + 1] + 1);
-            corner = std::mem::replace(&mut row[j + 1], new);
-        }
-    }
-    row[b.len()]
 }
 
 /// Puts each module after those it needs, and finds the rings.

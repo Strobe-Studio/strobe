@@ -2,7 +2,7 @@
 use crate::actions::Ear;
 use crate::input::Finger;
 use crate::node::Node;
-use crate::world::{From, How, Id, News, World};
+use crate::world::{From, How, Id, News, Stage, World};
 use strobe_player::hit;
 
 /// The mouse or a finger, as it was last. While it is down on something, nothing else reacts to it.
@@ -57,9 +57,9 @@ impl World {
             // A finger that is lifted is on nothing, and the mouse may be on something else than what it held.
             let next = if f.touch { None } else { under };
             if f.touch { self.hands.remove(i); } else { self.hands[i].on = next; }
-            if let Some(id) = held { self.show(id); self.news.push(News::Release(id)); }
+            if let Some(id) = held { self.show(id); self.tell_at(News::Release(id), id, f); }
             self.hover(f, on, next);
-            if let Some(id) = held.filter(|h| on == Some(*h)) { self.press(id); }
+            if let Some(id) = held.filter(|h| on == Some(*h)) { self.press(id, f); }
         } else if let Some(id) = held { self.show(id); }
     }
 
@@ -70,21 +70,47 @@ impl World {
         for id in [was, on].into_iter().flatten() { self.show(id); }
     }
 
-    fn press(&mut self, id: Id) {
-        self.news.push(News::Press(id));
+    /// Tells something and where it was.
+    fn tell_at(&mut self, news: News, id: Id, f: Finger) {
+        self.points.push(self.from_scene(id, [f.x, f.y]));
+        self.news.push(news);
+    }
+
+    fn press(&mut self, id: Id, f: Finger) {
+        self.tell_at(News::Press(id), id, f);
         if let Some(n) = self.stage.0.get(&id) && let Some(action) = n.shape.press.clone() { let holder = n.holder; self.act(holder, action, Some(id)); }
     }
 
     /// What reacts at a point of the scene: the front one, and with a menu open only what is in that.
     fn under(&mut self, p: [f32; 2]) -> Option<Id> {
         if !self.stage.0.values().any(|n| n.reacts()) { return None }
+        let menu = self.menu();
+        if self.paused && menu.is_none() { return None }
+        self.front(p, |stage, s| stage.0[&s.id].reacts() && menu.is_none_or(|m| stage.is_in(s.id, m)) && s.is_hit())
+    }
+
+    /// The menu that is open: the front one that can be seen.
+    pub(crate) fn menu(&mut self) -> Option<Id> {
+        if !self.stage.0.values().any(|n| n.clip.scene.menu) { return None }
+        self.front([0.0; 2], |stage, s| stage.0[&s.id].clip.scene.menu)
+    }
+
+    fn front(&mut self, p: [f32; 2], is: impl Fn(&Stage, &hit::Spot) -> bool) -> Option<Id> {
         let World { files, shelf, stage, .. } = self;
         let root = &stage.0[&0];
         if !root.visible() || root.kept(crate::Prop::Alpha).is_some_and(|a| a <= 0.0) { return None }
         let library = shelf.library(&mut **files, &root.file);
-        let front = |is: &mut dyn FnMut(&hit::Spot) -> bool| hit::front(stage, &root.clip.scene, root.beat.now, &root.own, &library, p, is);
-        let menu = if stage.0.values().any(|n| n.clip.scene.menu) { front(&mut |s| stage.0[&s.id].clip.scene.menu) } else { None };
-        front(&mut |s| stage.0[&s.id].reacts() && menu.is_none_or(|m| stage.is_in(s.id, m)) && s.is_hit())
+        hit::front(stage, &root.clip.scene, root.beat.now, &root.own, &library, p, &mut |s| is(stage, s))
+    }
+
+    /// The mouse and fingers let go, without a word, of what is not in an instance. None: of everything.
+    pub(crate) fn let_go_beside(&mut self, id: Option<Id>) {
+        let mut left: Vec<Id> = self.hands.iter().flat_map(|h| [h.on, h.holds]).flatten().filter(|o| id.is_none_or(|i| !self.stage.is_in(*o, i))).collect();
+        left.dedup();
+        for o in left {
+            for h in &mut self.hands { h.forget(o); }
+            self.show(o);
+        }
     }
 
     /// Brings a button into the state it should have now.

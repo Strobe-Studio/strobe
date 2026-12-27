@@ -43,7 +43,7 @@ fn touch(s: &Shape, p: P, slack: f32, whole: bool, at: At) -> bool {
         if let Some((living, _)) = at.living {
             let Some(Shown { id, now, shape, clip, values, .. }) = at.node(s).filter(|n| n.shape.opacity > 0.0) else { return false };
             let at = At { values, living: Some((living, id)), ..at };
-            let (size, shapes) = play::lay(clip, &shape, now, at.place.deep + 1, values, at.arranged());
+            let (size, shapes) = at.lay(clip, &shape, now, at.place.deep + 1);
             return any(&shape, size, &shapes, at)
         }
         let Some(Open { size, values, shapes }) = play::open(s, at.library, at.place, at.values) else { return false };
@@ -100,7 +100,7 @@ impl Spot<'_> {
 pub fn front(living: &dyn Living, scene: &Scene, now: Now, values: &Values, library: &Library, p: P, is: &mut dyn FnMut(&Spot) -> bool) -> Option<u32> {
     let at = At { place: Place::LOOSE, library, values, living: Some((living, 0)) };
     let whole = Shape::new("", Kind::Clip, 0.0, 0.0, scene.size[0], scene.size[1]);
-    let (size, shapes) = play::lay(scene, &whole, now, 0, values, at.arranged());
+    let (size, shapes) = at.lay(scene, &whole, now, 0);
     layers(&shapes, p, false, at, is).or_else(|| is(&Spot { id: 0, point: p, cut: false, clip: scene, now, size, shapes: &shapes, at }).then_some(0))
 }
 
@@ -112,7 +112,7 @@ fn look(s: &Shape, p: P, cut: bool, at: At, is: &mut dyn FnMut(&Spot) -> bool) -
     if s.kind == Kind::Clip {
         let Shown { id, now, shape, clip, values, .. } = at.node(s).filter(|n| n.shape.opacity > 0.0)?;
         let at = At { values, living: at.living.map(|(l, _)| (l, id)), ..at };
-        let (size, shapes) = play::lay(clip, &shape, now, at.place.deep + 1, values, at.arranged());
+        let (size, shapes) = at.lay(clip, &shape, now, at.place.deep + 1);
         let (point, cut) = back(p, shape.placing(size)).map_or((p, true), |q| (q, cut));
         return layers(&shapes, point, cut, at, is).or_else(|| is(&Spot { id, point, cut, clip, now, size, shapes: &shapes, at }).then_some(id))
     }

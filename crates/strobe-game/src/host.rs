@@ -4,7 +4,8 @@ use crate::node::{Node, Prop};
 use crate::world::{From, How, Id, News, World};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use strobe_player::Action;
+use std::collections::BTreeMap;
+use strobe_player::{Action, Kind, Shape};
 
 /// The library that is `"strobe"` for a game's code. It exports `strobe(host)`.
 pub const LIBRARY: &str = include_str!("../js/strobe.js");
@@ -28,6 +29,18 @@ enum Ask {
     Goto { id: Id, #[serde(flatten)] to: Where },
     Child { id: Id, name: String },
     Children { id: Id },
+    /// Every instance inside at every depth, or only those of one clip.
+    All { id: Id, clip: Option<String> },
+    /// A new instance of a clip, whose name has no folder and ending. "nums" are numbers of Prop with what they are to
+    /// be. Answers with it and all that is in it, outer before inner.
+    Add { id: Id, clip: String, name: Option<String>, pivot: Option<[f32; 2]>, #[serde(default)] set: BTreeMap<String, Value>, #[serde(default)] nums: Vec<(u32, f64)> },
+    /// Answers with all that went, inner before outer.
+    Remove { id: Id },
+    /// Among those that were added, in front of the others or behind them.
+    Restack { id: Id, front: bool },
+    ClearDepth { id: Id },
+    /// The way from its own coordinates to the scene's as six numbers, and its middle.
+    Way { id: Id },
     Value { id: Id, name: String },
     SetValue { id: Id, name: String, #[serde(default)] value: Value },
     /// A number, when `set_num` has refused it: this says why.
@@ -45,7 +58,17 @@ enum Ask {
     Caller { id: Id, name: String },
     /// Steps in a second.
     Rate,
-    /// Opens another scene if one was asked for. If it did, answers with the "last" of the one before.
+    /// The numbers of all instances, outer before inner. Nothing when they are those it was last asked for, but with "again".
+    Order { #[serde(default)] again: bool },
+    /// What is in the open menu, with the menu itself, in the same order.
+    Menu,
+    Pause { on: bool },
+    /// The name of the scene that is open.
+    Scene,
+    /// The same scene from its beginning, at the end of the step.
+    Restart,
+    /// Opens another scene if one was asked for: "to". "skipped" are those asked for before it. If it did open,
+    /// "was" is the "last" of the one before and "went" what went with it, inner before outer.
     Turn,
 }
 
@@ -62,13 +85,24 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
     // What is told to one that has gone does nothing.
     let gone = |world: &World, id: Id| !world.stage.0.contains_key(&id);
     match ask {
-        Ask::Play { id, .. } | Ask::Stop { id } | Ask::Goto { id, .. } | Ask::SetValue { id, .. } | Ask::Set { id, .. } if gone(world, id) => {}
+        Ask::Play { id, .. } | Ask::Stop { id } | Ask::Goto { id, .. } | Ask::SetValue { id, .. } | Ask::Set { id, .. } | Ask::Restack { id, .. } if gone(world, id) => {}
         Ask::Play { id, from, once, then } => world.play(id, from.from(), How { run: true, once, then })?,
         Ask::Stop { id } => world.stop(id),
-        Ask::Goto { id: 0, to: Where { label: Some(name), .. } } => world.act(0, Action::Goto(name), None),
+        // Whether it is another scene and no label of this one.
+        Ask::Goto { id: 0, to: Where { label: Some(name), .. } } => { let is = !world.has_label(&name); world.act(0, Action::Goto(name), None); return Ok(is.into()) }
         Ask::Goto { id, to } => world.play(id, to.from(), How::default())?,
         Ask::Child { id, name } => return Ok(json!(world.child(id, &name))),
         Ask::Children { id } => return Ok(json!(world.children(id))),
+        Ask::All { id, clip } => return Ok(json!(world.all(id, clip.map(|c| file(&c)).as_deref()))),
+        Ask::Add { id, clip, name, pivot, set, nums } => {
+            let new = world.add(id, &file(&clip), Shape { name, pivot, set, ..Shape::new("", Kind::Clip, 0.0, 0.0, 0.0, 0.0) })?;
+            for (prop, value) in nums { world.set(new, prop_of(prop).ok_or("There is no such number.")?, value)?; }
+            return Ok(json!(world.tree(new)))
+        }
+        Ask::Remove { id } => return Ok(json!(world.remove(id)?)),
+        Ask::Restack { id, front } => world.restack(id, front)?,
+        Ask::ClearDepth { id } => world.clear_depth(id),
+        Ask::Way { id } => return Ok(way(world, id)),
         Ask::Value { id, name } => return Ok(world.recall(id).and_then(|n| n.values.get(&name)).cloned().unwrap_or(Value::Null)),
         Ask::SetValue { id, name, value } => world.set_value(id, &name, value)?,
         Ask::Set { id, prop, value } => world.set(id, prop_of(prop).ok_or("There is no such number.")?, value)?,
@@ -79,9 +113,28 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Listen { id, on } => world.listen(id, on),
         Ask::Caller { id, name } => return Ok(json!(world.recall(id).map(|n| caller(n, &name)))),
         Ask::Rate => return Ok(world.rate().into()),
-        Ask::Turn => { let was = if world.wanted.is_some() { last(world, 0) } else { Value::Null }; return Ok(if world.turn() { was } else { Value::Null }) }
+        Ask::Order { again } => return Ok(world.order().or_else(|| again.then(|| world.tree(0))).map_or(Value::Null, |o| json!(o))),
+        Ask::Menu => return Ok(world.menu().map_or(json!([]), |m| json!(world.tree(m)))),
+        Ask::Pause { on } => world.pause(on),
+        Ask::Scene => return Ok(world.name().into()),
+        Ask::Restart => { let name = world.name().to_owned(); world.want(name) }
+        Ask::Turn => {
+            let Some(to) = world.wanted.clone() else { return Ok(Value::Null) };
+            let (was, skipped) = (last(world, 0), std::mem::take(&mut world.skipped));
+            let mut out = json!({ "to": to, "skipped": skipped });
+            if world.turn() { (out["was"], out["went"]) = (was, json!(world.changes().0)); }
+            return Ok(out)
+        }
     }
     Ok(Value::Null)
+}
+
+/// The file of a clip, as code calls it.
+fn file(clip: &str) -> String { format!("library/{clip}.clip.json") }
+
+fn way(world: &World, id: Id) -> Value {
+    let middle = world.recall(id).map_or([0.0; 2], |n| n.inner().map(|v| v / 2.0));
+    json!({ "way": world.matrix(id).to_array(), "middle": middle })
 }
 
 fn about(world: &World, id: Id, n: &Node) -> Value {
@@ -93,7 +146,7 @@ fn about(world: &World, id: Id, n: &Node) -> Value {
 }
 
 fn last(world: &World, id: Id) -> Value {
-    world.recall(id).map_or(Value::Null, |n| json!({ "nums": Prop::ALL.map(|p| world.last(id, p)), "values": n.values, "part": part(n) }))
+    world.recall(id).map_or(Value::Null, |n| json!({ "nums": Prop::ALL.map(|p| world.last(id, p)), "values": n.values, "part": part(n), "place": way(world, id) }))
 }
 
 /// The label that its frame is in.
@@ -123,14 +176,13 @@ pub fn set_num(world: &mut World, id: Id, prop: u32, to: f64) -> u32 {
 }
 
 /// Moves the world on by one step, but for its end: the library asks for that with "turn" when all code has run. Gives
-/// what the library wants to know, `{"news":[…],"order":[…]}`, and the rest of the news for the player.
-/// "order" has the numbers of all instances, and is there when it has changed.
+/// what the library wants to know, `{"news":[…],"points":[…]}`, and the rest of the news for the player. "points" says
+/// where each press and release was, in the coordinates of what it was on.
 pub fn step(world: &mut World, input: &Input) -> (String, Vec<News>) {
     world.go(input);
+    let points = std::mem::take(&mut world.points);
     let (rest, news): (Vec<_>, Vec<_>) = world.news().into_iter().partition(|n| matches!(n, News::Scene(_) | News::Sound { .. } | News::Link(_) | News::Trouble(_)));
-    let mut out = json!({ "news": news });
-    if let Some(order) = world.order() { out["order"] = json!(order); }
-    (out.to_string(), rest)
+    (json!({ "news": news, "points": points }).to_string(), rest)
 }
 
 /// The place in the project that a stack of calls leads to: the first of the game's own files in it, whose modules are

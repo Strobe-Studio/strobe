@@ -13,7 +13,7 @@ const TAKEN: &[&str] = &["x", "y", "w", "h", "scale", "turn", "alpha", "visible"
 
 /// What code has as well. Files from before may use these names for a setting, so reading lets them pass and
 /// `strobe check` tells.
-const LATER: &[&str] = &["depth", "part", "playing", "data", "off", "add", "remove", "touches", "contains", "all", "move", "walk", "toScene", "fromScene", "to", "from", "wait", "ended", "next", "halt", "tell", "restart", "constructor",
+const LATER: &[&str] = &["depth", "part", "playing", "data", "off", "add", "remove", "touches", "contains", "all", "move", "walk", "toScene", "fromScene", "toFront", "toBack", "to", "from", "wait", "ended", "next", "halt", "tell", "restart", "constructor",
     "onPress", "onRelease", "onOver", "onOut", "onEnd", "onRemove", "onArrive"];
 
 /// Whether every clip has something with this name already, for code.

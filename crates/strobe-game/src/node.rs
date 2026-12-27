@@ -2,11 +2,12 @@
 use crate::actions::Ear;
 use crate::world::{Files, From, How, Id, News};
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 use strobe_player::play::{self, Beat, Since};
-use strobe_player::{Library, Now, Play, Scene, Shape, Values, settings};
+use strobe_player::{Library, Now, Play, Resize, Scene, Shape, Transform, Values, settings};
 
 /// What code reads and sets as a number. The order counts: code passes the number.
 #[repr(u8)]
@@ -24,22 +25,25 @@ impl Prop {
 #[derive(Clone)]
 pub(crate) struct Clip { pub scene: Arc<Scene>, pub holds: bool }
 
-/// The clips read so far. None: it could not be read, which was told.
+/// The clips read so far, or why one could not be read, which was told.
 #[derive(Default)]
-pub(crate) struct Shelf(HashMap<String, Option<Clip>>);
+pub(crate) struct Shelf(HashMap<String, Result<Clip, String>>);
 
 impl Shelf {
     /// A clip, and what is wrong the first time it cannot be read.
     pub fn get(&mut self, files: &mut dyn Files, path: &str) -> Result<Clip, Option<String>> {
-        if let Some(known) = self.0.get(path) { return known.clone().ok_or(None) }
+        if let Some(known) = self.0.get(path) { return known.clone().map_err(|_| None) }
         let read = files.scene(path).map(|scene| { let holds = scene.instances().next().is_some(); Clip { scene, holds } });
-        self.0.insert(path.into(), read.as_ref().ok().cloned());
+        self.0.insert(path.into(), read.clone());
         read.map_err(Some)
     }
 
+    /// What was wrong with a clip that could not be read.
+    pub fn why(&self, path: &str) -> Option<&str> { self.0.get(path)?.as_ref().err().map(String::as_str) }
+
     /// The files that are not among these, sorted.
     fn beyond(&self, known: &HashMap<String, Arc<Scene>>, but: &str) -> Vec<String> {
-        let mut out: Vec<String> = self.0.iter().filter(|(f, c)| c.is_some() && *f != but && !known.contains_key(*f)).map(|(f, _)| f.clone()).collect();
+        let mut out: Vec<String> = self.0.iter().filter(|(f, c)| c.is_ok() && *f != but && !known.contains_key(*f)).map(|(f, _)| f.clone()).collect();
         out.sort();
         out
     }
@@ -120,6 +124,10 @@ pub(crate) struct Node {
     pub shape: Shape,
     pub layer: String,
     pub hidden: bool,
+    /// From where its shape stands, which may be in groups, to the coordinates of its holder.
+    pub way: Transform,
+    /// From its own coordinates to those of its holder, once somebody has asked.
+    pub placed: Cell<Option<Transform>>,
     /// The key its layer shows, and since when it counts.
     pub key: usize,
     pub since: Since,
@@ -142,6 +150,10 @@ pub(crate) struct Node {
     /// Back to front, as the file has them, and the same by the id of their shape.
     pub children: Vec<Id>,
     pub by: HashMap<String, Vec<Id>>,
+    /// Those of its children that code has added, which come last. No timeline takes them away.
+    pub added: Vec<Id>,
+    /// What code has removed although the timeline still shows it: the shape's id, its layer and its file.
+    pub barred: Vec<[String; 3]>,
     /// Code has moved or shown one of its children, so drawing has to ask.
     pub arranged: bool,
     /// It has appeared in this step.
@@ -161,12 +173,14 @@ impl Node {
     pub fn new(file: String, holder: Id, clip: Clip, deep: usize, shape: Shape) -> Node {
         let now = Now { frame: 1, passed: 0, fps: clip.scene.fps };
         let button = deep > 0 && clip.scene.labels.iter().any(|l| l.name == "up");
-        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, jumped: false, bits: 0, kept: [0.0; Prop::COUNT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), arranged: false, fresh: true, stale: true, button, shows: "up", listens: false, seen: 0 }
+        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, way: Transform::identity(), placed: Cell::new(None), key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, jumped: false, bits: 0, kept: [0.0; Prop::COUNT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), added: vec![], barred: vec![], arranged: false, fresh: true, stale: true, button, shows: "up", listens: false, seen: 0 }
     }
 
     pub fn is_coded(&self) -> bool { matches!(self.clock, Clock::Code(_)) }
 
-    pub fn keep(&mut self, what: Prop, to: f64) { self.bits |= 1 << what as u8; self.kept[what as usize] = to; }
+    pub fn keep(&mut self, what: Prop, to: f64) { self.bits |= 1 << what as u8; self.kept[what as usize] = to; self.placed.set(None); }
+    /// Gives a number back to the timeline.
+    pub fn let_be(&mut self, what: Prop) { self.bits &= !(1 << what as u8); self.placed.set(None); }
     pub fn kept(&self, what: Prop) -> Option<f64> { (self.bits & 1 << what as u8 != 0).then(|| self.kept[what as usize]) }
     pub fn visible(&self) -> bool { self.kept(Prop::Visible).map_or(!self.hidden, |v| v != 0.0) }
 
@@ -196,6 +210,17 @@ impl Node {
 
     /// Its size now, which a clip with pins is laid out for.
     pub fn size(&self) -> [f64; 2] { [self.kept(Prop::W).unwrap_or(self.shape.w as f64), self.kept(Prop::H).unwrap_or(self.shape.h as f64)] }
+
+    /// The size of its own coordinates.
+    pub fn inner(&self) -> [f64; 2] { if self.clip.scene.resize == Resize::Pins { self.size() } else { self.clip.scene.size.map(f64::from) } }
+
+    /// From its own coordinates to those of its holder.
+    pub fn placing(&self) -> Transform {
+        if let Some(t) = self.placed.get() { return t }
+        let t = self.set_over(&self.shape).placing(self.inner().map(|v| v as f32)).then(&self.way);
+        self.placed.set(Some(t));
+        t
+    }
 
     /// Works out its settings anew, given those of what holds it. Whether they changed.
     pub fn fill(&mut self, around: &Values) -> bool {
@@ -298,6 +323,11 @@ impl Node {
             self.arrive(ear);
             if self.is_coded() { return self.go_on(now.passed - passed, step, ear) }
         }
+    }
+
+    /// Lets it count by itself although its holder stands, as what is in a menu does while the game is paused.
+    pub fn set_free(&mut self) {
+        if self.shape.play == Play::Own && matches!(self.clock, Clock::Holder) { self.clock = Clock::Free { steps: 0, had: self.beat.now.passed as f64 + self.beat.rest }; }
     }
 
     /// Lets it count by itself when its holder's clock does not say any more how long it has been there: code has played

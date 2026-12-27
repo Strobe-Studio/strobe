@@ -25,3 +25,7 @@ strobe-core = { path = "../strobe-core" }
 [[test]]
 name = "code"
 required-features = ["quick"]
+
+[[test]]
+name = "clip"
+required-features = ["quick"]

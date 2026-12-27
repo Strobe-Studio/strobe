@@ -65,7 +65,7 @@ impl World {
             Action::Stop(_) => { self.stop(holder); Ok(()) }
             Action::Play(l) => self.play(holder, From::Label(l), go(true)),
             Action::Goto(l) if self.stage.0.get(&holder).is_some_and(|n| n.part(&l).is_ok()) => self.play(holder, From::Label(l), go(false)),
-            Action::Goto(name) => { self.news.push(News::Scene(name.clone())); self.wanted = Some(name); Ok(()) }
+            Action::Goto(name) => { self.want(name); Ok(()) }
             Action::Sound(name) => { self.news.push(News::Sound { name, volume: 1.0 }); Ok(()) }
             Action::Link(address) => { self.news.push(News::Link(address)); Ok(()) }
             Action::Call(name) => { self.news.push(News::Call { id: holder, name, by }); Ok(()) }

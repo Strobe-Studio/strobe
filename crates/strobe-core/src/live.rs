@@ -56,4 +56,8 @@ impl Files for Live {
         if !self.libraries.contains_key(path) { let l = self.collect(path); self.libraries.insert(path.into(), l); }
         &self.libraries[path]
     }
+
+    fn clips(&mut self) -> Option<Vec<String>> {
+        Some(self.project.files().into_iter().map(|f| f.path).filter(|p| p.starts_with("library/") && p.ends_with(".clip.json")).collect())
+    }
 }

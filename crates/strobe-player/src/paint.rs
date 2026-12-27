@@ -71,6 +71,8 @@ pub trait Living {
     fn node(&self, holder: u32, layer: &str, shape: &Shape) -> Option<Shown<'_>>;
     /// Whether instances in this holder have a depth, or are to be seen though their layer is hidden.
     fn arranged(&self, holder: u32) -> bool;
+    /// The instances that code has put in this holder, back to front. They are on no layer, in front of all of them.
+    fn added(&self, holder: u32) -> Vec<Shape>;
 }
 
 /// What an instance shows now. "shape" is as it is to be drawn.
@@ -91,6 +93,13 @@ impl<'a> At<'a> {
 
     /// Whether code moves things in this clip out of their order, or shows what is on a hidden layer.
     pub fn arranged(&self) -> bool { self.living.is_some_and(|(l, holder)| l.arranged(holder)) }
+
+    /// What the clip or scene we are in shows at a size, with what code has added to it.
+    pub fn lay<'b>(&self, clip: &'b Scene, s: &Shape, now: Now, deep: usize) -> ([f32; 2], Vec<(Shape, Place<'b>)>) {
+        let (size, mut shapes) = play::lay(clip, s, now, deep, self.values, self.arranged());
+        if let Some((l, holder)) = self.living { shapes.extend(l.added(holder).into_iter().map(|s| (s, Place { now, layer: None, deep }))); }
+        (size, shapes)
+    }
 
     /// The order to draw shapes in that are beside each other.
     pub fn order<'b>(&self, shapes: impl ExactSizeIterator<Item = (&'b Shape, Place<'a>)>) -> Vec<usize> {
@@ -192,7 +201,7 @@ impl Painter {
         if at.living.is_some() {
             let Some(Shown { id, now, shape, clip, values, .. }) = at.node(s).filter(|n| n.shape.opacity > 0.0) else { return };
             let inner = At { values, living: at.living.map(|(l, _)| (l, id)), ..at };
-            let (size, shapes) = play::lay(clip, &shape, now, at.place.deep + 1, values, inner.arranged());
+            let (size, shapes) = inner.lay(clip, &shape, now, at.place.deep + 1);
             return self.contents(&shape, size, shapes, inner)
         }
         if s.opacity <= 0.0 { return }
@@ -281,7 +290,7 @@ impl Painter {
     pub fn living(&mut self, living: &dyn Living, scene: &Scene, now: Now, values: &Values, library: &Library) {
         let at = At { place: Place::LOOSE, library, values, living: Some((living, 0)) };
         let whole = Shape::new("", Kind::Clip, 0.0, 0.0, scene.size[0], scene.size[1]);
-        self.layers(&play::lay(scene, &whole, now, 0, values, at.arranged()).1, at);
+        self.layers(&at.lay(scene, &whole, now, 0).1, at);
     }
 
     fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {

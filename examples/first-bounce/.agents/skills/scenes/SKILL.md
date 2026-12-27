@@ -135,6 +135,7 @@ A scene, or another clip, shows it with shapes of the kind `clip`:
 | `once` | `true`: it stops on its last frame. Left out: it repeats. |
 
 - The box shows the clip's whole `size`, stretched. Keep w and h in its proportions, unless the clip has pins (see Settings).
+- **Drawing a clip anew,** such as an arm that several movements use: keep the clip's `size`, and keep the joint (the shoulder) at the same x and y in it. The drawing itself may be larger or smaller and stick out of `size`. The `pivot` is kept by each instance, not by the clip, so with another `size` every instance stretches the drawing, and a joint that is not at the same part of the box moves away.
 - `rot`, `skew`, `flip`, `pivot`, `opacity`, `blend` and `tint` work on the whole instance. It has no `fill`, `stroke`, `points` or `inside`.
 - In a tween an instance moves, turns and changes colour. With another `src` on the next key, it changes on that key. It never turns into another shape: it fades.
 - The clip keeps its own `fps`: 12 in a scene of 24 shows each frame twice.

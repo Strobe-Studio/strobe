@@ -15,6 +15,7 @@ pub enum Prop { X, Y, W, H, Scale, Turn, Alpha, Visible, Depth, Frame, Playing, 
 
 impl Prop {
     pub(crate) const COUNT: usize = 12;
+    pub const ALL: [Prop; Prop::COUNT] = [Prop::X, Prop::Y, Prop::W, Prop::H, Prop::Scale, Prop::Turn, Prop::Alpha, Prop::Visible, Prop::Depth, Prop::Frame, Prop::Playing, Prop::Off];
     /// As people write it.
     pub fn word(self) -> &'static str { ["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "depth", "frame", "playing", "off"][self as usize] }
 }

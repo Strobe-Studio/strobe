@@ -68,7 +68,13 @@ pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pu
     /// What frames asked for, until all timelines have moved on, and the trouble with it that was told.
     pub(crate) due: Vec<Due>, pub(crate) told: HashSet<String>,
     /// The scene to open at the end of the step.
-    pub(crate) wanted: Option<String> }
+    pub(crate) wanted: Option<String>,
+    /// Those that went since the news was taken, and those that this news told of. Code may still ask how they were.
+    gone: HashMap<Id, Box<Node>>, told_gone: HashMap<Id, Box<Node>>,
+    /// For code that asks in the middle of a step.
+    went: Vec<Id>, came: Vec<(Id, String)>,
+    /// Other instances are there than when it was last asked, or in another order.
+    mixed: bool }
 
 /// The instances by number. Never walked in the order of the map.
 pub(crate) struct Stage(pub HashMap<Id, Box<Node>>);
@@ -103,7 +109,7 @@ impl World {
     pub fn open(mut files: Box<dyn Files>, scene: &str, step: u32) -> Result<World, String> {
         let mut shelf = Shelf::default();
         let clip = shelf.get(&mut *files, scene).map_err(|e| e.unwrap_or_default())?;
-        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None };
+        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
         world.begin(scene, clip);
         Ok(world)
     }
@@ -115,6 +121,7 @@ impl World {
         let mut node = Node::new(scene.into(), 0, clip, 0, shape);
         node.clock = Clock::Free { steps: 0, had: 0.0 };
         node.fill(&NONE);
+        self.mixed = true;
         node.arrive(&mut Ear { id: 0, news: &mut self.news, due: &mut self.due, jumps: 0 });
         self.stage.0.insert(0, Box::new(node));
         self.news.push(News::New { id: 0, file: scene.into(), holder: 0, name: None });
@@ -122,18 +129,19 @@ impl World {
         if let Some(n) = self.stage.0.get_mut(&0) { n.fresh = false; }
     }
 
-    /// Opens another scene in place of this one, which stays when the other cannot be read.
-    fn change(&mut self, name: &str) {
+    /// Opens another scene in place of this one, which stays when the other cannot be read. Whether it did.
+    fn change(&mut self, name: &str) -> bool {
         let path = format!("scenes/{name}.scene.json");
         let mut shelf = Shelf::default();
         match shelf.get(&mut *self.files, &path) {
-            Err(e) => self.news.extend(e.map(News::Trouble)),
+            Err(e) => { self.news.extend(e.map(News::Trouble)); false }
             Ok(clip) => {
                 self.take_away(0);
                 self.shelf = shelf;
                 self.told.clear();
                 for h in &mut self.hands { h.forget_all(); }
                 self.begin(&path, clip);
+                true
             }
         }
     }
@@ -147,15 +155,48 @@ impl World {
     /// One step: the pointer is taken in, timelines move on, instances come and go, calls on frames run, and another scene
     /// opens if one was asked for.
     pub fn step(&mut self, input: &Input) {
+        self.go(input);
+        self.turn();
+    }
+
+    /// A step without its end, where another scene may open. Code runs in between.
+    pub(crate) fn go(&mut self, input: &Input) {
         self.point(&input.fingers);
         if let Some(n) = self.stage.0.get_mut(&0) { n.tick(None, true, self.step, &mut Ear { id: 0, news: &mut self.news, due: &mut self.due, jumps: 0 }); }
         self.walk(0, true);
         self.tell_due();
-        if let Some(name) = self.wanted.take() { self.change(&name); }
     }
 
+    /// Opens another scene if one was asked for. Whether it did.
+    pub(crate) fn turn(&mut self) -> bool { self.wanted.take().is_some_and(|name| self.change(&name)) }
+
     /// What happened since the last call, in order.
-    pub fn news(&mut self) -> Vec<News> { std::mem::take(&mut self.news) }
+    pub fn news(&mut self) -> Vec<News> {
+        self.told_gone = std::mem::take(&mut self.gone);
+        self.went.clear();
+        self.came.clear();
+        std::mem::take(&mut self.news)
+    }
+
+    /// Whether there is something in "changes".
+    pub(crate) fn is_stirred(&self) -> bool { !self.went.is_empty() || !self.came.is_empty() }
+
+    /// What has gone, and the names that have come with what holds them, since the news was taken or this was last asked.
+    pub(crate) fn changes(&mut self) -> (Vec<Id>, Vec<(Id, String)>) { (std::mem::take(&mut self.went), std::mem::take(&mut self.came)) }
+
+    /// An instance on the stage, or one that has just gone.
+    pub(crate) fn recall(&self, id: Id) -> Option<&Node> { self.stage.0.get(&id).or_else(|| self.gone.get(&id)).or_else(|| self.told_gone.get(&id)).map(|n| &**n) }
+
+    /// All that is on the stage, outer before inner, back to front as the files have it. None: as when it was last asked.
+    pub(crate) fn order(&mut self) -> Option<Vec<Id>> {
+        fn add(stage: &Stage, id: Id, out: &mut Vec<Id>) { out.push(id); for c in stage.0.get(&id).iter().flat_map(|n| &n.children) { add(stage, *c, out); } }
+        if !std::mem::take(&mut self.mixed) { return None }
+        let mut out = Vec::with_capacity(self.stage.0.len());
+        add(&self.stage, 0, &mut out);
+        Some(out)
+    }
+
+    pub(crate) fn rate(&self) -> u32 { self.step }
 
     /// Draws the scene as large as fits into w by h, in the middle, without its background.
     pub fn paint(&mut self, p: &mut Painter, w: f32, h: f32) {
@@ -172,8 +213,11 @@ impl World {
     }
 
     /// A number of an instance. 0 when it is gone. Visible, Playing and Off are 1 or 0.
-    pub fn get(&self, id: Id, what: Prop) -> f64 {
-        let Some(n) = self.stage.0.get(&id) else { return 0.0 };
+    pub fn get(&self, id: Id, what: Prop) -> f64 { if self.stage.0.contains_key(&id) { self.last(id, what) } else { 0.0 } }
+
+    /// The same, also of one that has just gone.
+    pub(crate) fn last(&self, id: Id, what: Prop) -> f64 {
+        let Some(n) = self.recall(id) else { return 0.0 };
         if let Some(v) = n.kept(what) { return v }
         let (s, yes) = (&n.shape, |b: bool| if b { 1.0 } else { 0.0 });
         let [px, py] = s.pivot.unwrap_or([0.5; 2]).map(f64::from);
@@ -195,7 +239,7 @@ impl World {
     }
 
     fn plays(&self, id: Id) -> bool {
-        let Some(n) = self.stage.0.get(&id) else { return false };
+        let Some(n) = self.recall(id) else { return false };
         match &n.clock {
             Clock::Code(run) => run.on,
             _ if id == 0 => true,
@@ -297,6 +341,7 @@ impl World {
         for &c in &n.children {
             let Some(child) = self.stage.0.get_mut(&c) else { continue };
             child.tick(Some(&n), go, self.step, &mut Ear { id: c, news: &mut self.news, due: &mut self.due, jumps: 0 });
+            if child.fresh && let Some(name) = &child.shape.name { self.came.push((id, name.clone())); }
             if child.fresh { self.news.push(News::New { id: c, file: child.file.clone(), holder: id, name: child.shape.name.clone() }); }
             self.walk(c, go);
             if let Some(child) = self.stage.0.get_mut(&c) { child.fresh = false; }
@@ -348,6 +393,7 @@ impl World {
             self.stage.0.insert(c, Box::new(child));
             if off { self.switched(c); }
         }
+        self.mixed |= n.children != was;
         for c in was {
             let Some(child) = self.stage.0.get(&c).filter(|c| c.seen != self.looks) else { continue };
             if let Some(l) = n.by.get_mut(&child.shape.id) { l.retain(|o| *o != c); if l.is_empty() { n.by.remove(&child.shape.id); } }
@@ -358,7 +404,9 @@ impl World {
     /// Takes an instance off the stage, after what is in it.
     fn take_away(&mut self, id: Id) {
         let Some(n) = self.stage.0.remove(&id) else { return };
-        for c in n.children { self.take_away(c); }
+        for c in &n.children { self.take_away(*c); }
+        self.gone.insert(id, n);
+        self.went.push(id);
         self.news.push(News::Gone(id));
     }
 }

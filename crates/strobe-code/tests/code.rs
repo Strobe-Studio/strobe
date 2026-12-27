@@ -246,10 +246,11 @@ fn check_knows_where_code_belongs() {
 #[test]
 fn a_player_has_no_compiler() {
     for of in ["strobe-player", "strobe-game"] {
-        let out = Command::new(env!("CARGO")).args(["tree", "--offline", "-p", of]).current_dir(env!("CARGO_MANIFEST_DIR")).output().unwrap();
+        // What ships, with every feature. The tests of strobe-game do use the compiler.
+        let out = Command::new(env!("CARGO")).args(["tree", "--offline", "-e", "normal,build", "--all-features", "-p", of]).current_dir(env!("CARGO_MANIFEST_DIR")).output().unwrap();
         let tree = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && tree.contains(of), "{}", String::from_utf8_lossy(&out.stderr));
-        assert!(!tree.contains("swc"), "{of} has the compiler in it");
+        assert!(!tree.contains("swc") && !tree.contains("strobe-core"), "{of} has the compiler in it");
     }
 }
 

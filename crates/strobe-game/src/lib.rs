@@ -2,8 +2,11 @@
 //! It opens no files, windows or speakers.
 mod actions;
 mod buttons;
+pub mod host;
 mod input;
 mod node;
+#[cfg(feature = "quick")]
+pub mod quick;
 mod world;
 
 pub use input::{Finger, Input, Key, Pad};

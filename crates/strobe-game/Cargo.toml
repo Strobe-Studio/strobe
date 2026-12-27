@@ -5,7 +5,23 @@ version.workspace = true
 edition.workspace = true
 license = "Apache-2.0"
 
+[features]
+# The engine that runs a game's code, for programs, tests and the editor. A browser has its own.
+quick = ["dep:rquickjs"]
+
 [dependencies]
 strobe-player = { path = "../strobe-player" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# nsh carries this engine too. Two builds of it in one program would clash, so this must be the version
+# nsh uses (Cargo.toml of nsh-js, "rquickjs = { package = \"quickjs-jit\" …"). They change together.
+rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std", "loader"], optional = true }
+
+[dev-dependencies]
+# Only for the tests, so nothing of the editor gets into a game.
+strobe-code = { path = "../strobe-code" }
+strobe-core = { path = "../strobe-core" }
+
+[[test]]
+name = "code"
+required-features = ["quick"]

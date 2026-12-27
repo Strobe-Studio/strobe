@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo test -q
+# The code of games runs in an engine that only this feature brings.
+cargo test -q -p strobe-game --features quick
 mkdir -p .nsh/shots
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -22,7 +22,7 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 | `crates/strobe-player` | The scene format, tweens and drawing. Everything a finished game needs. |
 | `crates/strobe-gpu` | Draws a scene with the graphics card. |
 | `crates/strobe-sound` | Plays sound. No system packages needed. |
-| `crates/strobe-game` | A running game: clips that play, stop and move on their own. |
+| `crates/strobe-game` | A running game: clips that play, stop and move on their own. With the feature `quick` also their TypeScript, through `js/strobe.js`. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
 | `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column. Never part of a finished game. |
 | `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
@@ -39,6 +39,7 @@ A free desktop editor for directing AI agents to make 2D animations and games, i
 export PATH=$HOME/.local/bin:$PATH       # where nsh is
 scripts/test.sh                          # the gate: engine tests, then the real window, silent
 cargo test -q                            # engine only, fast
+cargo test -q -p strobe-game --features quick   # the code of games
 nsh check                                # types of the window
 nsh run --target linux App.tsx           # the app itself
 ```

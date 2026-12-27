@@ -6,3 +6,9 @@ exclude = ["ext"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+# The engine of a game's code is slow without this, also in tests.
+[profile.dev.package]
+quickjs-jit-sys = { opt-level = 2 }
+quickjs-jit-core = { opt-level = 2 }
+serde_json = { opt-level = 2 }

@@ -54,7 +54,7 @@ pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
         (s.mix, s.skew, s.tinted) = (mix(a.mix, b.mix, t), mix(a.skew, b.skew, t), mix(a.tinted, b.tinted, t));
         for (p, q) in s.points.iter_mut().zip(&b.points) { *p = [mix(p[0], q[0], t), mix(p[1], q[1], t)]; }
         s
-    } else { morph(a, b, t) };
+    } else { Shape { blend: a.blend, ..morph(a, b, t) } };
     s.fill = mix_color(&a.fill, &b.fill, t);
     s.stroke = mix_color(&a.stroke, &b.stroke, t);
     s.tint = if a.tint.is_none() || a.tinted == 0.0 { b.tint.clone() } else if b.tint.is_none() || b.tinted == 0.0 { a.tint.clone() } else { mix_color(&a.tint, &b.tint, t) };
@@ -113,7 +113,7 @@ fn resample(p: &[[f32; 2]], closed: bool, n: usize) -> Vec<[f32; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::{Key, Scene};
+    use crate::format::{Blend, Key, Scene};
 
     fn ball(x: f32) -> Shape { let mut s = Shape::new("ball", Kind::Ellipse, x, 0.0, 10.0, 10.0); s.fill = Some("#000000".into()); s }
     fn layer(a: Shape, b: Shape, tween: Option<Ease>) -> Layer {
@@ -150,6 +150,29 @@ mod tests {
         // Halfway from circle to square: larger than the circle, smaller than the square.
         let size = area(&s.outline().0).abs();
         assert!(size > 7854.0 && size < 10000.0, "{size}");
+    }
+
+    #[test]
+    fn a_blend_mode_holds_until_the_next_key() {
+        let a = Shape { blend: Blend::Multiply, ..ball(0.0) };
+        // The same kind of shape, and one it has to morph into.
+        for kind in [Kind::Ellipse, Kind::Rect] {
+            let l = layer(a.clone(), Shape { kind, blend: Blend::Add, ..ball(100.0) }, Some(Ease::Linear));
+            assert_eq!([6, 10, 11].map(|f| shapes_at(&l, f)[0].blend), [Blend::Multiply, Blend::Multiply, Blend::Add]);
+        }
+    }
+
+    #[test]
+    fn a_blend_mode_is_in_the_file_only_when_there_is_one() {
+        let mut s = Scene::new("Test");
+        s.layers = vec![layer(ball(0.0), ball(1.0), None)];
+        assert!(!s.to_text().contains("blend"));
+        s.layers[0].keys[0].shapes[0].blend = Blend::Multiply;
+        let text = s.to_text();
+        assert!(text.contains("\"blend\":\"multiply\""), "{text}");
+        assert_eq!(Scene::parse(&text).unwrap(), s);
+        let e = Scene::parse(&text.replace("multiply", "burn")).unwrap_err();
+        for name in ["burn", "normal", "multiply", "screen", "overlay", "hard", "darken", "lighten", "add", "subtract", "difference"] { assert!(e.contains(name), "{e}"); }
     }
 
     #[test]

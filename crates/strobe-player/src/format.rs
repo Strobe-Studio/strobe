@@ -65,6 +65,14 @@ pub struct Key {
 #[serde(rename_all = "lowercase")]
 pub enum Ease { Linear, In, Out, Smooth }
 
+/// How a shape's colours meet what is behind it. The order matters: the shader (strobe-gpu, layer.wgsl) uses the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Blend { #[default] Normal, Multiply, Screen, Overlay,
+    /// Hard light.
+    Hard,
+    Darken, Lighten, Add, Subtract, Difference }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind { Rect, Ellipse, Path,
@@ -92,6 +100,8 @@ pub struct Shape {
     pub width: f32,
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub opacity: f32,
+    #[serde(default, skip_serializing_if = "is_normal")]
+    pub blend: Blend,
     /// A path's points, from its top left corner (x, y).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<[f32; 2]>,
@@ -127,6 +137,7 @@ pub struct Shape {
 fn is_false(b: &bool) -> bool { !*b }
 fn is_zero(n: &f32) -> bool { *n == 0.0 }
 fn is_one(n: &f32) -> bool { *n == 1.0 }
+fn is_normal(b: &Blend) -> bool { *b == Blend::Normal }
 fn one() -> f32 { 1.0 }
 fn is_four(n: &f32) -> bool { *n == 4.0 }
 fn four() -> f32 { 4.0 }
@@ -152,7 +163,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, x, y, w, h, rot: 0.0, fill: None, stroke: None, width: 4.0, opacity: 1.0, points: vec![], closed: false, smooth: false, src: None, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None }
+        Shape { id: id.into(), kind, x, y, w, h, rot: 0.0, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None }
     }
 
     /// A path through points given in scene coordinates.

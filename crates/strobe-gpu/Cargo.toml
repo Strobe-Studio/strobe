@@ -10,3 +10,6 @@ strobe-player = { path = "../strobe-player" }
 bytemuck = "1"
 # The version nsh uses, so the app and the player share this code.
 wgpu = "30"
+
+[dev-dependencies]
+pollster = "0.4"

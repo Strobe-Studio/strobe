@@ -1,15 +1,35 @@
 //! Puts a Painter's picture on a texture: the app's stage, a finished game's window or a video frame.
-use strobe_player::{Painter, Vertex};
+use strobe_player::{Blend, Painter, Step, Vertex};
 pub use wgpu;
 
 pub struct Board {
-    pipeline: wgpu::RenderPipeline,
+    draw: wgpu::RenderPipeline,
+    clip: wgpu::RenderPipeline,
+    unclip: wgpu::RenderPipeline,
+    over: wgpu::RenderPipeline,
     pub format: wgpu::TextureFormat,
-    smooth: Option<(u32, u32, wgpu::TextureView)>,
+    size: (u32, u32),
+    /// The picture itself, then one for each layer inside another. Made when a scene needs them.
+    levels: Vec<Level>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
+    /// How each layer is laid over the one below, one slot for each.
+    looks: wgpu::Buffer,
     ramps: wgpu::Texture,
     bind: wgpu::BindGroup,
+}
+
+/// What a layer is drawn on. The mask holds how many clips a pixel is inside.
+struct Level { smooth: wgpu::TextureView, mask: wgpu::TextureView, flat: wgpu::TextureView }
+
+/// Bytes for each layer in `looks`: every graphics card can begin a binding at a multiple of this.
+const SLOT: usize = 256;
+
+impl Level {
+    fn new(d: &wgpu::Device, format: wgpu::TextureFormat, (width, height): (u32, u32)) -> Self {
+        let make = |label, sample_count, format, usage| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage, view_formats: &[] }).create_view(&Default::default());
+        Level { smooth: make("smooth", 4, format, wgpu::TextureUsages::empty()), mask: make("mask", 4, wgpu::TextureFormat::Stencil8, wgpu::TextureUsages::empty()), flat: make("flat", 1, format, wgpu::TextureUsages::TEXTURE_BINDING) }
+    }
 }
 
 fn ramps(d: &wgpu::Device, p: &wgpu::RenderPipeline, rows: u32) -> (wgpu::Texture, wgpu::BindGroup) {
@@ -19,53 +39,149 @@ fn ramps(d: &wgpu::Device, p: &wgpu::RenderPipeline, rows: u32) -> (wgpu::Textur
     (t, bind)
 }
 
+/// Writes data into a buffer, which is made again when it is too small.
+fn put(d: &wgpu::Device, q: &wgpu::Queue, buffer: &mut wgpu::Buffer, data: &[u8]) {
+    if data.is_empty() { return }
+    if buffer.size() < data.len() as u64 {
+        *buffer = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (data.len() as u64 * 3 / 2).next_multiple_of(4), usage: buffer.usage(), mapped_at_creation: false });
+    }
+    q.write_buffer(buffer, 0, data);
+}
+
 impl Board {
     pub fn new(d: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("board"), source: wgpu::ShaderSource::Wgsl(include_str!("board.wgsl").into()) });
-        let pipeline = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("board"), layout: None,
-            vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Vertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x3] })] },
-            fragment: Some(wgpu::FragmentState { module: &shader, entry_point: Some("fs"), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })] }),
-            primitive: Default::default(), depth_stencil: None,
-            multisample: wgpu::MultisampleState { count: 4, ..Default::default() }, multiview_mask: None, cache: None,
-        });
+        let picture = |binding| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let look = wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None };
+        let layout = |entries: &[wgpu::BindGroupLayoutEntry]| {
+            let group = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries });
+            d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&group)], immediate_size: 0 })
+        };
+        let shader = |label, text: &str| d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(text.into()) });
+        let corner = [Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<Vertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x3] })];
+        let pipeline = |label, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, buffers: &[Option<wgpu::VertexBufferLayout>], blend, write_mask, pass_op| {
+            let face = wgpu::StencilFaceState { compare: wgpu::CompareFunction::Equal, fail_op: wgpu::StencilOperation::Keep, depth_fail_op: wgpu::StencilOperation::Keep, pass_op };
+            d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label), layout: Some(layout),
+                vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers },
+                fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs"), compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState { format, blend: Some(blend), write_mask })] }),
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Stencil8, depth_write_enabled: None, depth_compare: None, stencil: wgpu::StencilState { front: face, back: face, read_mask: 0xff, write_mask: 0xff }, bias: Default::default() }),
+                multisample: wgpu::MultisampleState { count: 4, ..Default::default() }, multiview_mask: None, cache: None,
+            })
+        };
+        let (board, layer) = (shader("board", include_str!("board.wgsl")), shader("layer", include_str!("layer.wgsl")));
+        let (one, three) = (layout(&[picture(0)]), layout(&[picture(0), picture(1), look]));
+        use wgpu::{BlendState, ColorWrites, StencilOperation};
+        let shapes = |label, writes, pass_op| pipeline(label, &one, &board, &corner, BlendState::ALPHA_BLENDING, writes, pass_op);
+        let draw = shapes("draw", ColorWrites::ALL, StencilOperation::Keep);
+        let clip = shapes("clip", ColorWrites::empty(), StencilOperation::IncrementClamp);
+        let unclip = shapes("unclip", ColorWrites::empty(), StencilOperation::DecrementClamp);
+        let over = pipeline("over", &three, &layer, &[], BlendState::PREMULTIPLIED_ALPHA_BLENDING, ColorWrites::ALL, StencilOperation::Keep);
         let buffer = |usage| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 4, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let (ramps, bind) = ramps(d, &pipeline, 64);
-        Board { pipeline, format, smooth: None, vertices: buffer(wgpu::BufferUsages::VERTEX), indices: buffer(wgpu::BufferUsages::INDEX), ramps, bind }
+        let (ramps, bind) = ramps(d, &draw, 64);
+        Board { draw, clip, unclip, over, format, size: (0, 0), levels: vec![], vertices: buffer(wgpu::BufferUsages::VERTEX), indices: buffer(wgpu::BufferUsages::INDEX), looks: buffer(wgpu::BufferUsages::UNIFORM), ramps, bind }
     }
 
     /// Draws a picture of w by h pixels over the back colour.
     pub fn draw(&mut self, d: &wgpu::Device, q: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, (w, h): (u32, u32), back: [f32; 3], painter: &mut Painter) {
+        painter.finish();
         for v in &mut painter.mesh.vertices { v.pos = [v.pos[0] / w as f32 * 2.0 - 1.0, 1.0 - v.pos[1] / h as f32 * 2.0]; }
-        if self.smooth.as_ref().is_none_or(|m| (m.0, m.1) != (w, h)) {
-            let t = d.create_texture(&wgpu::TextureDescriptor { label: Some("board"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 4, dimension: wgpu::TextureDimension::D2, format: self.format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
-            self.smooth = Some((w, h, t.create_view(&Default::default())));
-        }
         let rows = (painter.ramps.len() as u32).min(d.limits().max_texture_dimension_2d);
-        if rows > self.ramps.height() { (self.ramps, self.bind) = ramps(d, &self.pipeline, rows.next_power_of_two()); }
+        if rows > self.ramps.height() { (self.ramps, self.bind) = ramps(d, &self.draw, rows.next_power_of_two()); }
         if rows > 0 {
             q.write_texture(self.ramps.as_image_copy(), &bytemuck::cast_slice(&painter.ramps)[..rows as usize * 1024], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(1024), rows_per_image: None }, wgpu::Extent3d { width: 256, height: rows, depth_or_array_layers: 1 });
         }
-        let mesh = &painter.mesh;
-        let (vertices, indices): (&[u8], &[u8]) = (bytemuck::cast_slice(&mesh.vertices), bytemuck::cast_slice(&mesh.indices));
-        for (buffer, data, usage) in [(&mut self.vertices, vertices, wgpu::BufferUsages::VERTEX), (&mut self.indices, indices, wgpu::BufferUsages::INDEX)] {
-            if buffer.size() < data.len() as u64 {
-                *buffer = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (data.len() as u64 * 3 / 2).next_multiple_of(4), usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        put(d, q, &mut self.vertices, bytemuck::cast_slice(&painter.mesh.vertices));
+        put(d, q, &mut self.indices, bytemuck::cast_slice(&painter.mesh.indices));
+        let steps = &painter.steps;
+        // The numbers of the layers, and how many are inside one another at most.
+        let (mut looks, mut deep, mut most) = (vec![], 0, 0);
+        for s in steps {
+            match s {
+                Step::Push { opacity, blend } => {
+                    let mut slot = [0u8; SLOT];
+                    slot[..4].copy_from_slice(&opacity.to_ne_bytes());
+                    slot[4..8].copy_from_slice(&(*blend as u32).to_ne_bytes());
+                    looks.extend(slot);
+                    deep += 1;
+                    most = deep.max(most);
+                }
+                Step::Pop => deep -= 1,
+                _ => {}
             }
-            if !data.is_empty() { q.write_buffer(buffer, 0, data); }
         }
-        let Some((_, _, smooth)) = &self.smooth else { return };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        put(d, q, &mut self.looks, &looks);
+        if self.size != (w, h) { self.size = (w, h); self.levels.clear(); }
+        while self.levels.len() <= most { self.levels.push(Level::new(d, self.format, self.size)); }
+
+        // One pass runs until a layer begins or ends. `open` has the slots of the layers that are not finished,
+        // `depths` how many clips each level is inside.
+        let (mut open, mut depths, mut fresh, mut i, mut n) = (vec![], vec![0u32], true, 0, 0);
+        loop {
+            let level = depths.len() - 1;
+            let end = steps[i..].iter().position(|s| matches!(s, Step::Push { .. } | Step::Pop)).map_or(steps.len(), |k| i + k);
+            let resolve = match steps.get(end) {
+                None => Some(target),
+                Some(Step::Push { blend: Blend::Normal, .. }) => None,
+                // A finished layer, or what a blend mode has to look at.
+                _ => Some(&self.levels[level].flat),
+            };
+            let clear = match level { 0 => wgpu::Color { r: back[0] as f64, g: back[1] as f64, b: back[2] as f64, a: 1.0 }, _ => wgpu::Color::TRANSPARENT };
+            let keep = matches!(steps.get(end), Some(Step::Push { .. }));
+            {
+                let mut pass = self.pass(encoder, level, resolve, fresh.then_some(clear), keep);
+                pass.set_bind_group(0, &self.bind, &[]);
+                pass.set_vertex_buffer(0, self.vertices.slice(..));
+                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+                let depth = &mut depths[level];
+                for s in &steps[i..end] {
+                    let (pipeline, range, at) = match s {
+                        Step::Draw(r) => (&self.draw, r, *depth),
+                        Step::Clip(r) => { *depth += 1; (&self.clip, r, *depth - 1) }
+                        Step::Unclip(r) => { *depth -= 1; (&self.unclip, r, *depth + 1) }
+                        _ => continue,
+                    };
+                    pass.set_pipeline(pipeline);
+                    pass.set_stencil_reference(at);
+                    pass.draw_indexed(range.clone(), 0, 0..1);
+                }
+            }
+            match steps.get(end) {
+                None => break,
+                Some(Step::Push { .. }) => { open.push(n); n += 1; depths.push(0); fresh = true; }
+                Some(_) => {
+                    depths.pop();
+                    if let Some(slot) = open.pop() { self.lay(d, encoder, level, slot, depths[level - 1]); }
+                    fresh = false;
+                }
+            }
+            i = end + 1;
+        }
+    }
+
+    /// Begins drawing on a level: over a colour, or over what is there.
+    fn pass<'a>(&self, encoder: &'a mut wgpu::CommandEncoder, level: usize, resolve_target: Option<&wgpu::TextureView>, clear: Option<wgpu::Color>, keep: bool) -> wgpu::RenderPass<'a> {
+        let store = if keep { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard };
+        let Level { smooth, mask, .. } = &self.levels[level];
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("board"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: smooth, depth_slice: None, resolve_target: Some(target), ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: back[0] as f64, g: back[1] as f64, b: back[2] as f64, a: 1.0 }), store: wgpu::StoreOp::Discard } })],
-            depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
-        });
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind, &[]);
-        pass.set_vertex_buffer(0, self.vertices.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: smooth, depth_slice: None, resolve_target, ops: wgpu::Operations { load: clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear), store } })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: mask, depth_ops: None, stencil_ops: Some(wgpu::Operations { load: if clear.is_some() { wgpu::LoadOp::Clear(0) } else { wgpu::LoadOp::Load }, store }) }),
+            timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+        })
+    }
+
+    /// Lays a finished level over the one below, within that one's clips. A pass of its own, because the shader reads the one below.
+    fn lay(&self, d: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, level: usize, slot: u64, clips: u32) {
+        let picture = |binding, level: usize| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(&self.levels[level].flat) };
+        let look = wgpu::BufferBinding { buffer: &self.looks, offset: slot * SLOT as u64, size: wgpu::BufferSize::new(16) };
+        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("layer"), layout: &self.over.get_bind_group_layout(0), entries: &[picture(0, level), picture(1, level - 1), wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Buffer(look) }] });
+        let mut pass = self.pass(encoder, level - 1, None, None, true);
+        pass.set_pipeline(&self.over);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.set_stencil_reference(clips);
+        pass.draw(0..3, 0..1);
     }
 }

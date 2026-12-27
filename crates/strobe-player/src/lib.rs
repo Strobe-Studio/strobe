@@ -8,5 +8,5 @@ pub mod tween;
 
 pub use lyon::math::point;
 pub use art::{Art, Library};
-pub use format::{Ease, Key, Kind, Layer, Scene, Shape};
-pub use paint::{Painter, Vertex};
+pub use format::{Blend, Ease, Key, Kind, Layer, Scene, Shape};
+pub use paint::{Painter, Step, Vertex};

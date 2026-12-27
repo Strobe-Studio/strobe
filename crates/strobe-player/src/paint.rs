@@ -1,11 +1,12 @@
 //! Turns shapes into triangles for the graphics card.
 use crate::art::{Art, Library, Paint};
-use crate::format::{Kind, Scene, Shape, color};
+use crate::format::{Blend, Kind, Scene, Shape, color};
 use crate::tween::shapes_at;
 use lyon::math::{Point, Transform, Vector, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 #[repr(C)]
@@ -21,6 +22,16 @@ pub struct Vertex {
 /// A gradient's colours, laid out as a row of pixels.
 pub type Ramp = [[u8; 4]; 256];
 
+/// What the graphics card does, in order. Ranges are of the mesh's indices.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Draw(Range<u32>),
+    /// From here on, only what is within these triangles shows. Unclip has the same range and ends it.
+    Clip(Range<u32>), Unclip(Range<u32>),
+    /// What follows is drawn by itself, then laid over the rest as one picture.
+    Push { opacity: f32, blend: Blend }, Pop,
+}
+
 /// Art as triangles in its own coordinates, for one size on screen. Kept, since most art shows on many frames.
 struct Mesh { of: Arc<Art>, points: Vec<Dot>, indices: Vec<u32>, paints: Vec<Paint> }
 struct Dot { at: Point, push: Vector, paint: u32 }
@@ -29,6 +40,11 @@ const KEEP: usize = 2000;
 pub struct Painter {
     pub mesh: VertexBuffers<Vertex, u32>,
     pub ramps: Vec<Ramp>,
+    pub steps: Vec<Step>,
+    /// How many indices are in a step already.
+    drawn: u32,
+    /// The clips that have not ended.
+    clips: Vec<Range<u32>>,
     known: HashMap<Vec<u8>, usize>,
     art: HashMap<(String, Option<String>, u16, i8), Arc<Mesh>>,
     fill: FillTessellator,
@@ -41,16 +57,48 @@ pub struct Painter {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0 } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0 } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
         self.mesh.clear();
         self.ramps.clear();
         self.known.clear();
+        self.steps.clear();
+        self.drawn = 0;
+        self.clips.clear();
         self.scale = scale;
         self.view = Transform::scale(scale, scale).then_translate(vector(origin[0], origin[1]));
     }
+
+    /// Puts what was drawn since the last step in a step of its own. The board does this before it draws.
+    pub fn finish(&mut self) { let r = self.fresh(); if !r.is_empty() { self.steps.push(Step::Draw(r)); } }
+
+    /// The indices that are in no step yet, which from now on count as in one.
+    fn fresh(&mut self) -> Range<u32> {
+        let from = std::mem::replace(&mut self.drawn, self.mesh.indices.len() as u32);
+        from..self.drawn
+    }
+
+    /// Until unclip, only what is within the outline shows. The outline is drawn with fill; several that overlap
+    /// count as one. It may not call clip or push. A clip begun inside a push ends inside it, and the other way round.
+    pub fn clip(&mut self, outline: impl FnOnce(&mut Self)) {
+        self.finish();
+        outline(self);
+        let r = self.fresh();
+        self.steps.push(Step::Clip(r.clone()));
+        self.clips.push(r);
+    }
+
+    pub fn unclip(&mut self) {
+        self.finish();
+        if let Some(r) = self.clips.pop() { self.steps.push(Step::Unclip(r)); }
+    }
+
+    /// Until pop, everything is drawn by itself, then laid over the rest as one picture. This costs time on every frame.
+    pub fn push(&mut self, opacity: f32, blend: Blend) { self.finish(); self.steps.push(Step::Push { opacity, blend }); }
+
+    pub fn pop(&mut self) { self.finish(); self.steps.push(Step::Pop); }
 
     /// How many scene units a pixel covers.
     pub fn pixel(&self) -> f32 { 1.0 / self.scale.max(0.0001) }
@@ -68,6 +116,11 @@ impl Painter {
     }
 
     pub fn shape(&mut self, s: &Shape, library: &Library) {
+        if s.blend != Blend::Normal {
+            self.push(s.opacity, s.blend);
+            self.shape(&Shape { opacity: 1.0, blend: Blend::Normal, ..s.clone() }, library);
+            return self.pop()
+        }
         if s.kind == Kind::Art { return self.art(s, library) }
         let path = s.path();
         let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|mut c| { c[3] *= s.opacity; c });

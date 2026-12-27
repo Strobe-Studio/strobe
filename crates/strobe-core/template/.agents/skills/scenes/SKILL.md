@@ -56,6 +56,7 @@ A scene is one JSON file in `scenes/`. This one is complete: a ball falls, squas
 
 All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degrees clockwise around the middle), `fill`, `stroke` (outline colour), `width` (outline, 4 when left out), `opacity` (0 to 1).
 
+- `blend` on any shape is how its colours meet what is behind it: `normal` (when left out), `multiply`, `screen`, `overlay`, `hard` (hard light), `darken`, `lighten`, `add`, `subtract`, `difference`. It does not tween: it changes on the next key.
 - `rect` and `ellipse`: need nothing more. Without `fill` or `stroke` they cannot be seen.
 - `path`: `points` such as `[[0,0],[50,80],[100,0]]`, counted from the shape's x and y. `"closed": true` joins the end to the start, `"smooth": true` makes a curve through the points.
 - `art`: a drawing from an SVG file, stretched to the box: `"src":"library/hero/hero-idle.svg"`. Keep w and h in the proportions of its viewBox. `"flip": true` mirrors it, `skew` slants it in degrees, `"tint":"#ff0000","tinted":0.5` colours it halfway.

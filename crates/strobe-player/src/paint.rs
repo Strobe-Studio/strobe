@@ -52,12 +52,23 @@ pub struct Painter {
     /// From the scene to the view's pixels.
     view: Transform,
     scale: f32,
+    /// Half a hairline, in the view's pixels. The same inside a holder that stretches.
+    hair: f32,
+    /// What every colour is multiplied by, then what is added to it.
+    tone: [f32; 6],
+}
+
+const PLAIN: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+
+/// One tone over another.
+fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
+    std::array::from_fn(|i| if i < 3 { outer[i] * inner[i] } else { outer[i - 3] * inner[i] + outer[i] })
 }
 
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0 } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -68,6 +79,9 @@ impl Painter {
         self.drawn = 0;
         self.clips.clear();
         self.scale = scale;
+        // At least a pixel wide in all, and wider on large pictures.
+        self.hair = (scale * 0.5).max(0.5);
+        self.tone = PLAIN;
         self.view = Transform::scale(scale, scale).then_translate(vector(origin[0], origin[1]));
     }
 
@@ -116,16 +130,37 @@ impl Painter {
     }
 
     pub fn shape(&mut self, s: &Shape, library: &Library) {
-        if s.blend != Blend::Normal {
-            self.push(s.opacity, s.blend);
-            self.shape(&Shape { opacity: 1.0, blend: Blend::Normal, ..s.clone() }, library);
-            return self.pop()
+        if s.opacity <= 0.0 { return }
+        // What holds shapes is seen through as one picture, without its own overlaps.
+        if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, library) }
+        self.push(s.opacity, s.blend);
+        self.solid(s, 1.0, library);
+        self.pop();
+    }
+
+    /// Draws a shape and what is inside it, without a layer of its own.
+    fn solid(&mut self, s: &Shape, opacity: f32, library: &Library) {
+        let before = (self.view, self.scale, self.tone);
+        if let Some(t) = s.tone { self.tone = over(self.tone, t); }
+        if let Some(c) = s.tint.as_deref().and_then(color).filter(|_| s.tinted > 0.0) {
+            let k = 1.0 - s.tinted;
+            self.tone = over(self.tone, [k, k, k, c[0] * s.tinted, c[1] * s.tinted, c[2] * s.tinted]);
         }
-        if s.kind == Kind::Art { return self.art(s, library) }
         let path = s.path();
-        let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|mut c| { c[3] *= s.opacity; c });
-        if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
-        if let Some(c) = ink(&s.stroke).filter(|_| s.width > 0.0) { self.stroke(&path, s.width, c); }
+        let tone = self.tone;
+        let ink = |c: &Option<String>| c.as_deref().and_then(color).map(|c| toned(c, tone, opacity));
+        if s.kind == Kind::Art { self.art(s, opacity, library); } else if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
+        if !s.inside.is_empty() {
+            let clips = s.kind != Kind::Group;
+            if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
+            self.view = s.content().then(&self.view);
+            self.scale = self.view.m11.hypot(self.view.m12).max(self.view.m21.hypot(self.view.m22));
+            for s in &s.inside { self.shape(s, library); }
+            (self.view, self.scale) = (before.0, before.1);
+            if clips { self.unclip(); }
+        }
+        if s.kind != Kind::Art && let Some(c) = ink(&s.stroke).filter(|_| s.width > 0.0) { self.stroke(&path, s.width, c); }
+        self.tone = before.2;
     }
 
     /// A whole frame of a scene, without its background.
@@ -133,14 +168,14 @@ impl Painter {
         for l in scene.layers.iter().filter(|l| !l.hidden) { for s in shapes_at(l, frame) { self.shape(&s, library); } }
     }
 
-    fn art(&mut self, s: &Shape, library: &Library) {
+    fn art(&mut self, s: &Shape, opacity: f32, library: &Library) {
         let Some((src, art)) = s.src.as_ref().and_then(|n| library.get_key_value(n)) else { return };
         let to = s.to.as_ref().and_then(|n| library.get_key_value(n));
         let mix = (s.mix * 512.0).round() / 512.0;
         let size = to.map_or(art.size, |(_, b)| std::array::from_fn(|i| art.size[i] + (b.size[i] - art.size[i]) * mix));
         let place = s.placing(size).then(&self.view);
         let zoom = (s.w / size[0].max(1e-6)).abs().max((s.h / size[1].max(1e-6)).abs()) * self.scale;
-        if s.opacity <= 0.0 || zoom <= 0.0 { return }
+        if zoom <= 0.0 { return }
         // Curves are cut finely enough for this size; the next step up is cut again.
         let step = zoom.log2().ceil().clamp(-20.0, 20.0) as i8;
         let key = (src.clone(), to.map(|t| t.0.clone()), (mix * 512.0) as u16, step);
@@ -155,8 +190,8 @@ impl Painter {
                 m
             }
         };
-        let over = s.tint.as_deref().and_then(color).filter(|_| s.tinted > 0.0);
-        let ink = |mut c: [f32; 4]| { if let Some(t) = s.tone { for i in 0..3 { c[i] = (c[i] * t[i] + t[i + 3]).clamp(0.0, 1.0); } } if let Some(t) = over { for i in 0..3 { c[i] += (t[i] - c[i]) * s.tinted; } } c[3] *= s.opacity; c };
+        let tone = self.tone;
+        let ink = |c| toned(c, tone, opacity);
         let looks: Vec<([f32; 4], Option<(Transform, bool, f32)>)> = mesh.paints.iter().map(|p| match p {
             Paint::Solid(c) => (ink(*c), None),
             Paint::Gradient(g) => {
@@ -165,8 +200,7 @@ impl Painter {
             }
         }).collect();
         let first = self.mesh.vertices.len() as u32;
-        // Half a hairline: at least a pixel wide in all, and wider on large pictures.
-        let hair = (self.scale * 0.5).max(0.5);
+        let hair = self.hair;
         self.mesh.vertices.extend(mesh.points.iter().map(|d| {
             let (color, grad) = &looks[d.paint as usize];
             let mut pos = place.transform_point(d.at);
@@ -211,6 +245,11 @@ impl Painter {
         self.known.insert(key, self.ramps.len() - 1);
         self.ramps.len() - 1
     }
+}
+
+/// A colour as it is drawn. Kept between 0 and 1 only here, at the end.
+fn toned(c: [f32; 4], tone: [f32; 6], opacity: f32) -> [f32; 4] {
+    std::array::from_fn(|i| if i < 3 { (c[i] * tone[i] + tone[i + 3]).clamp(0.0, 1.0) } else { c[3] * opacity })
 }
 
 fn round(tolerance: f32) -> StrokeOptions { StrokeOptions::tolerance(tolerance).with_line_cap(LineCap::Round).with_line_join(LineJoin::Round) }

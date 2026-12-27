@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 use strobe_core::Project;
-use strobe_player::{Ease, Key, Layer, Scene, Shape, format::{Caption, Sound, hex}, tween::between};
+use strobe_player::{Ease, Key, Layer, Scene, Shape, Transform, format::{Caption, Sound, hex}, tween::between};
 use swf::{Color, FillStyle, GradientRecord, LineStyle, PlaceObjectAction, Rectangle, ShapeRecord, Tag, Twips};
 
 /// How much larger the picture gets: Flash stages were small.
@@ -86,19 +86,13 @@ impl Movie {
         let mix = if a.files.len() > 1 { l.ratio as f64 / 65535.0 } else { 0.0 };
         let b: [f64; 4] = if a.files.len() > 1 { std::array::from_fn(|i| a.boxes[0][i] + (a.boxes[1][i] - a.boxes[0][i]) * mix) } else { a.boxes[0] };
         let m = within([zoom, 0.0, 0.0, zoom, 0.0, 0.0], within(l.place, a.turned));
-        // Mirrored art is unmirrored first, so what is left is a turn, a slant and a size.
-        let flip = m[0] * m[3] - m[1] * m[2] < 0.0;
-        let (p, q) = if flip { (-m[0], -m[1]) } else { (m[0], m[1]) };
-        let wide = p.hypot(q);
-        if wide < 1e-6 { return None }
-        let (cos, sin) = (p / wide, q / wide);
-        let (over, tall) = (cos * m[2] + sin * m[3], cos * m[3] - sin * m[2]);
-        if tall < 1e-6 { return None }
-        let (cx, cy) = (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
-        let (x, y) = (m[0] * cx + m[2] * cy + m[4], m[1] * cx + m[3] * cy + m[5]);
-        let (w, h) = (wide * b[2], tall * b[3]);
-        let mut s = Shape::art(format!("{}-{}", l.what, l.id), a.files[0].clone(), (x - w / 2.0) as f32, (y - h / 2.0) as f32, w as f32, h as f32);
-        (s.flip, s.rot, s.skew) = (flip, sin.atan2(cos).to_degrees() as f32, (over / tall).atan().to_degrees().clamp(-89.0, 89.0) as f32);
+        // Art squeezed flat cannot be seen.
+        let wide = m[0].hypot(m[1]);
+        if wide < 1e-6 || (m[0] * m[3] - m[1] * m[2]).abs() / wide < 1e-6 { return None }
+        // From the art's top left corner, not from Flash's own middle.
+        let m = within(m, [1.0, 0.0, 0.0, 1.0, b[0], b[1]]).map(|n| n as f32);
+        let mut s = Shape::art(format!("{}-{}", l.what, l.id), a.files[0].clone(), 0.0, 0.0, 0.0, 0.0);
+        s.set_placing(&Transform::from_array(m), [b[2] as f32, b[3] as f32]);
         if a.files.len() > 1 { (s.to, s.mix) = (Some(a.files[1].clone()), mix as f32); }
         s.opacity = (l.tone.0[3] + l.tone.1[3]).clamp(0.0, 1.0);
         let ([r, g, b, _], add) = l.tone;

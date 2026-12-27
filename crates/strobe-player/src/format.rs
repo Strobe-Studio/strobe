@@ -77,7 +77,12 @@ pub enum Blend { #[default] Normal, Multiply, Screen, Overlay,
 #[serde(rename_all = "lowercase")]
 pub enum Kind { Rect, Ellipse, Path,
     /// A drawing from an SVG file, stretched to the box.
-    Art }
+    Art,
+    /// Only holds the shapes inside it.
+    Group }
+
+/// How deep shapes go inside each other.
+const DEPTH: usize = 32;
 
 /// A shape. The same id in two keys means the same thing at two moments.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,13 +90,22 @@ pub enum Kind { Rect, Ellipse, Path,
 pub struct Shape {
     pub id: String,
     pub kind: Kind,
+    /// What people and code call it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub x: f32,
     pub y: f32,
     pub w: f32,
     pub h: f32,
-    /// Degrees, clockwise, around the middle.
+    /// The size that what is inside was drawn for. None: the shape's own w and h.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<[f32; 2]>,
+    /// Degrees, clockwise, around the pivot.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub rot: f32,
+    /// The point it turns and slants around, as a part of its box. None: the middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,13 +132,13 @@ pub struct Shape {
     pub to: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub mix: f32,
-    /// Art mirrored left to right.
+    /// Mirrored left to right.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
-    /// Art slanted sideways, in degrees.
+    /// Slanted sideways, in degrees.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skew: f32,
-    /// A colour laid over the art, and how strongly, 0 to 1.
+    /// A colour laid over it and what is inside, and how strongly, 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tint: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -132,6 +146,27 @@ pub struct Shape {
     /// What a tint cannot say: red, green and blue multiplied by the first three, then the last three added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tone: Option<[f32; 6]>,
+    /// Shapes it holds, back to front, counted from the top left corner of its box before it is turned.
+    /// They show over its fill, under its outline and only within its outline. A group does not cut them off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inside: Vec<Shape>,
+}
+
+/// All shapes at all depths, holders before what is in them.
+pub fn every(shapes: &[Shape]) -> impl Iterator<Item = &Shape> {
+    let mut left: Vec<&Shape> = shapes.iter().rev().collect();
+    std::iter::from_fn(move || { let s = left.pop()?; left.extend(s.inside.iter().rev()); Some(s) })
+}
+
+pub fn find<'a>(shapes: &'a [Shape], id: &str) -> Option<&'a Shape> { every(shapes).find(|s| s.id == id) }
+
+pub fn find_mut<'a>(shapes: &'a mut [Shape], id: &str) -> Option<&'a mut Shape> {
+    shapes.iter_mut().find_map(|s| if s.id == id { Some(s) } else { find_mut(&mut s.inside, id) })
+}
+
+/// Fits the box of every path, at every depth.
+fn settle(shapes: &mut [Shape]) {
+    for s in shapes { if s.kind == Kind::Path { s.settle(); } settle(&mut s.inside); }
 }
 
 fn is_false(b: &bool) -> bool { !*b }
@@ -163,7 +198,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, x, y, w, h, rot: 0.0, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -182,16 +217,51 @@ impl Shape {
         let at: Vec<[f32; 2]> = self.points.iter().map(|p| [p[0] + self.x, p[1] + self.y]).collect();
         let fit = Shape::from_points("", &at, self.closed);
         if [fit.x - self.x, fit.y - self.y, fit.w - self.w, fit.h - self.h].iter().all(|d| d.abs() < 0.05) { return }
+        self.shift_inside([self.x - fit.x, self.y - fit.y], [fit.w, fit.h]);
         (self.x, self.y, self.w, self.h, self.points) = (fit.x, fit.y, fit.w, fit.h, fit.points);
     }
 
     pub fn center(&self) -> [f32; 2] { [self.x + self.w / 2.0, self.y + self.h / 2.0] }
 
-    /// Moves and sizes it, taking a path's points along.
+    /// Moves what is inside by d, in units of this shape's box, and fits the view to a new size of the box.
+    /// The scale of what is inside stays the same.
+    fn shift_inside(&mut self, d: [f32; 2], size: [f32; 2]) {
+        let view = self.view.unwrap_or([self.w, self.h]);
+        let k = [self.w / view[0], self.h / view[1]].map(|k| if k.is_finite() && k > 1e-6 { k } else { 1.0 });
+        for s in &mut self.inside { s.x += d[0] / k[0]; s.y += d[1] / k[1]; }
+        if self.view.is_some() { self.view = view_for([size[0] / k[0], size[1] / k[1]], size); }
+    }
+
+    /// Moves and sizes it, taking a path's points and what is inside along.
     pub fn set_box(&mut self, x: f32, y: f32, w: f32, h: f32) {
         let k = [if self.w.abs() > 0.001 { w / self.w } else { 1.0 }, if self.h.abs() > 0.001 { h / self.h } else { 1.0 }];
         for p in &mut self.points { *p = [p[0] * k[0], p[1] * k[1]]; }
+        if !self.inside.is_empty() {
+            // A side that had no length has nothing to stretch from.
+            let old = [if self.w.abs() > 0.001 { self.w } else { w }, if self.h.abs() > 0.001 { self.h } else { h }];
+            self.view = view_for(self.view.unwrap_or(old), [w, h]);
+        }
         (self.x, self.y, self.w, self.h) = (x, y, w, h);
+    }
+
+    /// Gives it another box, in unturned coordinates, while everything drawn stays where it is.
+    pub fn reframe(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        // Mirrored, what is inside counts from the right side.
+        let d = [if self.flip { x + w - self.x - self.w } else { self.x - x }, self.y - y];
+        self.shift_inside(d, [w, h]);
+        for p in &mut self.points { *p = [p[0] + d[0], p[1] + d[1]]; }
+        let old = self.center();
+        if let Some(p) = &mut self.pivot {
+            let part = |at: f32, size: f32, or: f32| if size > 1e-6 { at / size } else { or };
+            *p = [part(self.x + self.w * p[0] - x, w, p[0]), part(self.y + self.h * p[1] - y, h, p[1])];
+        }
+        (self.x, self.y, self.w, self.h) = (x, y, w, h);
+        if self.pivot.is_none() && (self.rot != 0.0 || self.skew != 0.0) {
+            // It turns around another middle now: put that where the old turn had it.
+            let c = self.center();
+            let v = self.lean().transform_vector(vector(c[0] - old[0], c[1] - old[1]));
+            (self.x, self.y) = (x + old[0] + v.x - c[0], y + old[1] + v.y - c[1]);
+        }
     }
 
     /// An art of its own file, filling a box.
@@ -199,27 +269,55 @@ impl Shape {
         Shape { src: Some(src.into()), ..Shape::new(id, Kind::Art, x, y, w, h) }
     }
 
-    /// From an art's own coordinates to where this shows it in the scene.
-    pub fn placing(&self, size: [f32; 2]) -> Transform {
-        let c = self.center();
-        let k = [self.w / size[0].max(1e-6) * if self.flip { -1.0 } else { 1.0 }, self.h / size[1].max(1e-6)];
-        Transform::translation(-size[0] / 2.0, -size[1] / 2.0).then_scale(k[0], k[1])
-            .then(&Transform::new(1.0, 0.0, self.skew.to_radians().tan(), 1.0, 0.0, 0.0))
-            .then_rotate(Angle::degrees(self.rot)).then_translate(vector(c[0], c[1]))
+    /// Its slant and turn, around 0.
+    fn lean(&self) -> Transform {
+        Transform::new(1.0, 0.0, self.skew.to_radians().tan(), 1.0, 0.0, 0.0).then_rotate(Angle::degrees(self.rot))
     }
 
-    /// Its outline in the scene, turned. For art, its slanted box.
+    /// From coordinates of its own, size wide and high, to where this shows them in its holder or the scene.
+    pub fn placing(&self, size: [f32; 2]) -> Transform {
+        let [px, py] = self.pivot.unwrap_or([0.5; 2]);
+        let (px, py) = (px * self.w, py * self.h);
+        let k = [self.w / size[0].max(1e-6), self.h / size[1].max(1e-6)];
+        let fit = if self.flip { Transform::scale(-k[0], k[1]).then_translate(vector(self.w, 0.0)) } else { Transform::scale(k[0], k[1]) };
+        fit.then_translate(vector(-px, -py)).then(&self.lean()).then_translate(vector(self.x + px, self.y + py))
+    }
+
+    /// The way back from `placing`: takes a transform apart into place, size, turn, slant and mirroring. The pivot stays
+    /// the same part of the box.
+    pub fn set_placing(&mut self, m: &Transform, size: [f32; 2]) {
+        let [a, b, c, d, tx, ty] = m.to_array().map(f64::from);
+        // Mirrored things are unmirrored first, so what is left is a turn, a slant and a size.
+        let flip = a * d - b * c < 0.0;
+        let (p, q) = if flip { (-a, -b) } else { (a, b) };
+        let wide = p.hypot(q);
+        // Without any width, the turn is read from the other side.
+        let (cos, sin) = if wide > 1e-9 { (p / wide, q / wide) } else if c.hypot(d) > 1e-9 { (d / c.hypot(d), -c / c.hypot(d)) } else { (1.0, 0.0) };
+        let (over, tall) = (cos * c + sin * d, cos * d - sin * c);
+        let (w, h) = (wide * size[0] as f64, tall * size[1] as f64);
+        let [px, py] = self.pivot.unwrap_or([0.5; 2]).map(f64::from);
+        // Where the pivot is in the coordinates that m starts from, and where m puts it.
+        let (u, v) = (if flip { 1.0 - px } else { px } * size[0] as f64, py * size[1] as f64);
+        let (x, y) = (a * u + c * v + tx, b * u + d * v + ty);
+        self.set_box((x - w * px) as f32, (y - h * py) as f32, w as f32, h as f32);
+        (self.flip, self.rot) = (flip, sin.atan2(cos).to_degrees() as f32);
+        self.skew = if tall > 1e-9 { (over / tall).atan().to_degrees().clamp(-89.0, 89.0) as f32 } else { 0.0 };
+    }
+
+    /// From the coordinates of what is inside to those of its holder or the scene.
+    pub fn content(&self) -> Transform { self.placing(self.view.unwrap_or([self.w, self.h])) }
+
+    /// Its outline in its holder or the scene, turned. For art and groups, their box.
     pub fn path(&self) -> Path {
+        let still = self.rot == 0.0 && self.skew == 0.0 && !self.flip;
+        // Turned, it is made in the coordinates of its box first.
+        let [x, y] = if still { [self.x, self.y] } else { [0.0; 2] };
         let mut b = Path::builder();
         match self.kind {
-            Kind::Art => {
-                b.add_rectangle(&lyon::math::Box2D::new(point(0.0, 0.0), point(self.w, self.h)), Winding::Positive);
-                return b.build().transformed(&self.placing([self.w, self.h]))
-            }
-            Kind::Rect => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(self.x, self.y), point(self.x + self.w, self.y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
-            Kind::Ellipse => { let c = self.center(); b.add_ellipse(point(c[0], c[1]), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive) }
+            Kind::Rect | Kind::Art | Kind::Group => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
+            Kind::Ellipse => b.add_ellipse(point(x + self.w / 2.0, y + self.h / 2.0), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive),
             Kind::Path if self.points.len() > 1 => {
-                let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + self.x, p[1] + self.y)).collect();
+                let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + x, p[1] + y)).collect();
                 let n = p.len();
                 // The neighbours of a point, going round a closed path.
                 let at = |i: isize| if self.closed { p[i.rem_euclid(n as isize) as usize] } else { p[i.clamp(0, n as isize - 1) as usize] };
@@ -234,9 +332,7 @@ impl Shape {
             Kind::Path => {}
         }
         let path = b.build();
-        if self.rot == 0.0 { return path }
-        let c = self.center();
-        path.transformed(&Transform::translation(-c[0], -c[1]).then_rotate(Angle::degrees(self.rot)).then_translate(vector(c[0], c[1])))
+        if still { path } else { path.transformed(&self.placing([self.w, self.h])) }
     }
 
     /// The outline as a run of points, and whether it closes.
@@ -251,18 +347,59 @@ impl Shape {
         (out, closed)
     }
 
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, depth: usize) -> Result<(), String> {
         let bad = |what: &str| Err(format!("shape \"{}\": {what}", self.id));
-        if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted].iter().chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
+        if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted].iter().chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).chain(self.view.iter().flatten()).chain(self.pivot.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
         if self.w < 0.0 || self.h < 0.0 || self.width < 0.0 { return bad("sizes cannot be negative") }
         if !(0.0..=1.0).contains(&self.opacity) { return bad("opacity goes from 0 to 1") }
         if self.kind == Kind::Path && self.points.len() < 2 { return bad("a path needs at least 2 points") }
         if self.kind == Kind::Art && self.src.is_none() { return bad("art needs a file: \"src\"") }
+        if self.kind == Kind::Group {
+            if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() { return bad("a group has no fill, stroke or points: give them to the shapes inside") }
+            if self.inside.is_empty() { return bad("a group needs at least one shape inside") }
+        }
+        if self.kind == Kind::Path && !self.closed && !self.inside.is_empty() { return bad("an open path cannot hold shapes: add \"closed\": true") }
+        if self.view.iter().flatten().any(|n| *n <= 0.0) { return bad("view needs a width and height above 0") }
+        if depth > DEPTH { return bad(&format!("shapes go at most {DEPTH} levels deep")) }
         if !(0.0..=1.0).contains(&self.mix) || !(0.0..=1.0).contains(&self.tinted) { return bad("mix and tinted go from 0 to 1") }
         if self.skew.abs() >= 90.0 { return bad("skew stays under 90 degrees") }
         for c in [&self.fill, &self.stroke, &self.tint].into_iter().flatten() { if color(c).is_none() { return bad(&format!("\"{c}\" is not a colour like #ff8800")) } }
-        Ok(())
+        self.inside.iter().try_for_each(|s| s.check(depth + 1))
     }
+
+    /// A copy without what is inside.
+    pub(crate) fn bare(&self) -> Shape {
+        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), inside: vec![], ..*self }
+    }
+
+    /// Its text with rounded numbers. Each shape inside gets a line of its own, two spaces further in.
+    fn write(&self, o: &mut String, indent: usize) {
+        let r = |n: f32| (n * 100.0).round() / 100.0;
+        let fine = |n: f32| (n * 1000.0).round() / 1000.0;
+        let mut s = self.bare();
+        for n in [&mut s.x, &mut s.y, &mut s.w, &mut s.h, &mut s.rot, &mut s.width, &mut s.opacity, &mut s.skew] { *n = r(*n); }
+        for n in [&mut s.mix, &mut s.tinted] { *n = fine(*n); }
+        s.tone = s.tone.map(|t| t.map(fine));
+        s.view = s.view.map(|v| v.map(|n| r(n).max(0.01)));
+        s.pivot = s.pivot.map(|p| p.map(fine));
+        for p in &mut s.points { *p = p.map(r); }
+        *o += &serde_json::to_string(&s).unwrap_or_default();
+        if self.inside.is_empty() { return }
+        o.pop();
+        *o += ",\"inside\":[";
+        for (i, s) in self.inside.iter().enumerate() {
+            *o += if i > 0 { ",\n" } else { "\n" };
+            *o += &" ".repeat(indent + 2);
+            s.write(o, indent + 2);
+        }
+        *o += "]}";
+    }
+}
+
+/// The view to keep for a box of this size: none when they are the same.
+fn view_for(view: [f32; 2], size: [f32; 2]) -> Option<[f32; 2]> {
+    let same = view.iter().zip(size).all(|(v, s)| (v - s).abs() < 0.005);
+    (!same).then(|| view.map(|n| n.max(0.01)))
 }
 
 impl Scene {
@@ -277,7 +414,7 @@ impl Scene {
         s.captions.sort_by_key(|c| c.at);
         for l in &mut s.layers {
             l.keys.sort_by_key(|k| k.at);
-            for s in l.keys.iter_mut().flat_map(|k| &mut k.shapes).filter(|s| s.kind == Kind::Path) { s.settle(); }
+            for k in &mut l.keys { settle(&mut k.shapes); }
         }
         s.check()?;
         Ok(s)
@@ -297,17 +434,17 @@ impl Scene {
             for k in &l.keys {
                 if k.at < 1 { return Err("frames count from 1".into()) }
                 let mut ids = HashSet::new();
-                for s in &k.shapes {
+                for s in every(&k.shapes) {
                     if !ids.insert(&s.id) { return Err(format!("frame {} of \"{}\" has two shapes with the id \"{}\"", k.at, l.name, s.id)) }
-                    s.check()?;
                 }
+                for s in &k.shapes { s.check(1)?; }
             }
         }
         Ok(())
     }
 
     /// Every art file it uses.
-    pub fn art(&self) -> impl Iterator<Item = &str> { self.layers.iter().flat_map(|l| &l.keys).flat_map(|k| &k.shapes).flat_map(|s| [&s.src, &s.to]).flatten().map(String::as_str) }
+    pub fn art(&self) -> impl Iterator<Item = &str> { self.layers.iter().flat_map(|l| &l.keys).flat_map(|k| every(&k.shapes)).flat_map(|s| [&s.src, &s.to]).flatten().map(String::as_str) }
 
     /// The file's text: numbers rounded, one shape per line, so it is short to read and changes show clearly.
     pub fn to_text(&self) -> String {
@@ -328,13 +465,8 @@ impl Scene {
                 if let Some(t) = k.tween { o += &format!("\"tween\": {}, ", serde_json::to_string(&t).unwrap_or_default()) }
                 o += "\"shapes\": [";
                 for (i, s) in k.shapes.iter().enumerate() {
-                    let mut s = s.clone();
-                    for n in [&mut s.x, &mut s.y, &mut s.w, &mut s.h, &mut s.rot, &mut s.width, &mut s.opacity, &mut s.skew] { *n = r(*n); }
-                    for n in [&mut s.mix, &mut s.tinted] { *n = (*n * 1000.0).round() / 1000.0; }
-                    s.tone = s.tone.map(|t| t.map(|n| (n * 1000.0).round() / 1000.0));
-                    for p in &mut s.points { *p = p.map(r); }
                     o += if i > 0 { ",\n    " } else { "\n    " };
-                    o += &serde_json::to_string(&s).unwrap_or_default();
+                    s.write(&mut o, 4);
                 }
                 o += "]}";
             }
@@ -350,4 +482,138 @@ impl Layer {
     }
     /// The key a frame shows: the last one at or before it.
     pub fn key_index(&self, frame: u32) -> Option<usize> { self.keys.iter().rposition(|k| k.at <= frame) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ARM: &str = r##"{"id":"arm","kind":"group","name":"left arm","x":400,"y":200,"w":120,"h":60,"rot":-30,"pivot":[0,0.5],"opacity":0.5,"inside":[
+  {"id":"sleeve","kind":"rect","x":0,"y":10,"w":80,"h":40,"fill":"#3b82f6"},
+  {"id":"hand","kind":"ellipse","x":70,"y":5,"w":50,"h":50,"fill":"#fca5a5"}]}"##;
+    const BALL: &str = r##"{"id":"ball","kind":"ellipse","x":500,"y":140,"w":120,"h":84,"view":[120,120],"fill":"#ef4444","stroke":"#1f2430","inside":[
+  {"id":"shade","kind":"ellipse","x":20,"y":50,"w":120,"h":100,"fill":"#7f1d1d","blend":"multiply"}]}"##;
+
+    fn shape(text: &str) -> Shape { serde_json::from_str(text).unwrap() }
+    fn scene(shapes: Vec<Shape>) -> Scene { let mut s = Scene::new("Test"); s.layers[0].keys[0].shapes = shapes; s }
+    fn wrong(shapes: Vec<Shape>) -> String { Scene::parse(&scene(shapes).to_text()).unwrap_err() }
+    fn at(m: &Transform, x: f32, y: f32) -> [f32; 2] { m.transform_point(point(x, y)).to_array() }
+    #[track_caller]
+    fn near(a: [f32; 2], b: [f32; 2]) { assert!((a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01, "{a:?} is not {b:?}"); }
+
+    /// Boxes with every mix of a turn, a slant and mirroring.
+    fn boxes() -> Vec<Shape> {
+        let mut out = vec![];
+        for rot in [0.0, 30.0, -100.0] { for skew in [0.0, 25.0, -40.0] { for flip in [false, true] {
+            out.push(Shape { rot, skew, flip, ..Shape::new("s", Kind::Rect, 40.0, -20.0, 120.0, 60.0) });
+        } } }
+        out
+    }
+
+    #[test]
+    fn shapes_inside_survive_a_round_trip() {
+        let s = scene(vec![shape(ARM), shape(BALL)]);
+        let text = s.to_text();
+        assert_eq!(Scene::parse(&text).unwrap(), s);
+        let lines: Vec<&str> = text.lines().filter(|l| l.contains("\"id\":\"")).collect();
+        assert_eq!(lines.iter().map(|l| l.len() - l.trim_start().len()).collect::<Vec<_>>(), [4, 6, 6, 4, 6], "{text}");
+        assert!(lines.iter().all(|l| l.matches("\"id\":").count() == 1), "{text}");
+        assert!(text.contains(r#""name":"left arm""#) && text.contains(r#""pivot":[0.0,0.5]"#) && text.contains(r#""view":[120.0,120.0]"#), "{text}");
+        // Numbers are rounded at every depth.
+        let mut long = shape(BALL);
+        (long.view, long.pivot, long.inside[0].x) = (Some([119.9999, 0.0001]), Some([0.33333, 0.5]), 20.001);
+        let back = Scene::parse(&scene(vec![long]).to_text()).unwrap().layers[0].keys[0].shapes[0].clone();
+        assert_eq!((back.view, back.pivot, back.inside[0].x), (Some([120.0, 0.01]), Some([0.333, 0.5]), 20.0));
+    }
+
+    #[test]
+    fn nested_shapes_are_found_and_settled() {
+        let mut arm = shape(ARM);
+        arm.inside.push(Shape { inside: vec![Shape::art("nail", "library/nail.svg", 0.0, 0.0, 5.0, 5.0)], ..Shape::new("finger", Kind::Rect, 0.0, 0.0, 9.0, 9.0) });
+        let mut shapes = vec![arm, Shape::new("last", Kind::Rect, 0.0, 0.0, 1.0, 1.0)];
+        assert_eq!(every(&shapes).map(|s| s.id.as_str()).collect::<Vec<_>>(), ["arm", "sleeve", "hand", "finger", "nail", "last"]);
+        assert_eq!(scene(shapes.clone()).art().collect::<Vec<_>>(), ["library/nail.svg"]);
+        find_mut(&mut shapes, "nail").unwrap().x = 3.0;
+        assert_eq!(find(&shapes, "nail").unwrap().x, 3.0);
+        assert!(find(&shapes, "toe").is_none());
+        // The box of a path does not fit its points: both the points and what is inside stay where they were.
+        let mut path = Shape { closed: true, points: vec![[10.0, 20.0], [110.0, 20.0], [110.0, 70.0]], view: Some([50.0, 50.0]), ..Shape::new("p", Kind::Path, 100.0, 100.0, 100.0, 100.0) };
+        path.inside = vec![Shape::new("in", Kind::Rect, 10.0, 15.0, 5.0, 5.0)];
+        let was = at(&path.content(), 10.0, 15.0);
+        let group = Shape { inside: vec![path], ..Shape::new("g", Kind::Group, 0.0, 0.0, 300.0, 300.0) };
+        let back = Scene::parse(&scene(vec![group]).to_text()).unwrap();
+        let p = find(&back.layers[0].keys[0].shapes, "p").unwrap();
+        assert_eq!([p.x, p.y, p.w, p.h], [110.0, 120.0, 100.0, 50.0]);
+        near(at(&p.content(), p.inside[0].x, p.inside[0].y), was);
+    }
+
+    #[test]
+    fn mistakes_with_shapes_inside_are_explained() {
+        let twin = Shape::new("hand", Kind::Rect, 0.0, 0.0, 1.0, 1.0);
+        let e = wrong(vec![shape(ARM), twin]);
+        assert!(e.contains("two shapes") && e.contains("\"hand\""), "{e}");
+        let open = Shape { inside: vec![Shape::new("in", Kind::Rect, 0.0, 0.0, 1.0, 1.0)], ..Shape::from_points("line", &[[0.0, 0.0], [9.0, 9.0]], false) };
+        for (s, id, says) in [
+            (Shape { fill: Some("#ff0000".into()), ..shape(ARM) }, "arm", "no fill"),
+            (Shape { inside: vec![], ..shape(ARM) }, "arm", "at least one"),
+            (open, "line", "open path"),
+            (Shape { pivot: Some([f32::MAX, 0.0]), ..shape(ARM) }, "arm", "range"),
+        ] {
+            let e = scene(vec![s]).check().unwrap_err();
+            assert!(e.contains(&format!("\"{id}\"")) && e.contains(says), "{e}");
+        }
+        let e = scene(vec![Shape { view: Some([0.0, 5.0]), ..shape(BALL) }]).check().unwrap_err();
+        assert!(e.contains("\"ball\"") && e.contains("view"), "{e}");
+        let deep = |n: usize| (1..n).fold(Shape::new("s0", Kind::Rect, 0.0, 0.0, 1.0, 1.0), |s, i| Shape { inside: vec![s], ..Shape::new(format!("s{i}"), Kind::Group, 0.0, 0.0, 1.0, 1.0) });
+        let fine = scene(vec![deep(32)]);
+        assert_eq!(Scene::parse(&fine.to_text()).unwrap(), fine);
+        assert!(wrong(vec![deep(33)]).contains("32 levels"));
+    }
+
+    #[test]
+    fn the_middle_is_the_pivot_when_none_is_set() {
+        for s in boxes() {
+            let (size, c) = ([30.0, 50.0], s.center());
+            let k = [s.w / size[0] * if s.flip { -1.0 } else { 1.0 }, s.h / size[1]];
+            let old = Transform::translation(-size[0] / 2.0, -size[1] / 2.0).then_scale(k[0], k[1])
+                .then(&Transform::new(1.0, 0.0, s.skew.to_radians().tan(), 1.0, 0.0, 0.0))
+                .then_rotate(Angle::degrees(s.rot)).then_translate(vector(c[0], c[1]));
+            for [x, y] in [[0.0, 0.0], [30.0, 0.0], [7.0, 50.0]] { near(at(&s.placing(size), x, y), at(&old, x, y)); }
+        }
+        let s = Shape { rot: 90.0, pivot: Some([0.0, 0.5]), ..Shape::new("s", Kind::Rect, 40.0, -20.0, 120.0, 60.0) };
+        near(at(&s.placing([120.0, 60.0]), 0.0, 30.0), [40.0, 10.0]);
+        near(at(&s.placing([120.0, 60.0]), 120.0, 30.0), [40.0, 130.0]);
+    }
+
+    #[test]
+    fn a_placing_is_taken_apart_again() {
+        for s in boxes() { for pivot in [None, Some([0.0, 0.5]), Some([1.5, -0.25])] {
+            let (s, size) = (Shape { pivot, ..s.clone() }, [30.0, 50.0]);
+            let mut back = Shape { pivot, ..Shape::new("s", Kind::Rect, 0.0, 0.0, 1.0, 1.0) };
+            back.set_placing(&s.placing(size), size);
+            for (a, b) in [(s.x, back.x), (s.y, back.y), (s.w, back.w), (s.h, back.h), (s.rot, back.rot), (s.skew, back.skew)] { assert!((a - b).abs() < 0.01, "{s:?} {back:?}"); }
+            assert_eq!(s.flip, back.flip);
+        } }
+    }
+
+    #[test]
+    fn a_new_frame_leaves_the_drawing_where_it_is() {
+        for s in boxes() { for pivot in [None, Some([0.0, 0.5])] { for view in [None, Some([60.0, 90.0])] {
+            let mut path = Shape { pivot, view, kind: Kind::Path, closed: true, points: vec![[0.0, 0.0], [120.0, 10.0], [50.0, 60.0]], ..s.clone() };
+            path.inside = vec![Shape::new("in", Kind::Rect, 10.0, 15.0, 20.0, 5.0)];
+            let corners = |s: &Shape| { let i = &s.inside[0]; [at(&s.content(), i.x, i.y), at(&s.content(), i.x + i.w, i.y + i.h)] };
+            let (was, line) = (corners(&path), path.outline().0);
+            path.reframe(-10.0, 5.0, 200.0, 33.0);
+            for (a, b) in corners(&path).into_iter().zip(was).chain(path.outline().0.into_iter().zip(line)) { near(a, b); }
+        } } }
+    }
+
+    #[test]
+    fn what_is_inside_stretches_with_a_new_size() {
+        let mut arm = shape(ARM);
+        arm.set_box(0.0, 0.0, 240.0, 60.0);
+        assert_eq!(arm.view, Some([120.0, 60.0]));
+        arm.set_box(5.0, 0.0, 120.0, 60.0);
+        assert_eq!((arm.view, arm.inside[0].x), (None, 0.0));
+    }
 }

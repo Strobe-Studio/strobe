@@ -17,14 +17,21 @@ pub fn shapes_at(layer: &Layer, frame: u32) -> Vec<Shape> {
     let (Some(ease), Some(b)) = (a.tween, layer.keys.get(i + 1)) else { return a.shapes.clone() };
     let t = ease.at((frame - a.at) as f32 / (b.at - a.at) as f32);
     if t <= 0.0 { return a.shapes.clone() }
+    pair(&a.shapes, &b.shapes, t)
+}
+
+/// The shapes part of the way from one list to the other, at every depth.
+fn pair(a: &[Shape], b: &[Shape], t: f32) -> Vec<Shape> {
+    let same = |s: &Shape, list: &[Shape]| list.iter().position(|o| o.id == s.id);
     // The same id is the same thing. What is left pairs up in order, so a new
-    // drawing on the end frame grows out of the one on the start frame.
-    let mut left = b.shapes.iter().filter(|s| !a.shapes.iter().any(|o| o.id == s.id));
-    let mut out: Vec<Shape> = a.shapes.iter().map(|s| match b.shapes.iter().find(|o| o.id == s.id).or_else(|| left.next()) {
-        Some(o) => between(s, o, t),
+    // drawing on the end frame grows out of the one on the start frame. A group does not: it fades.
+    let mut free = (0..b.len()).filter(|i| b[*i].kind != Kind::Group && same(&b[*i], a).is_none());
+    let mut met = vec![false; b.len()];
+    let mut out: Vec<Shape> = a.iter().map(|s| match same(s, b).or_else(|| if s.kind == Kind::Group { None } else { free.next() }) {
+        Some(i) => { met[i] = true; between(s, &b[i], t) }
         None => { let mut s = s.clone(); s.opacity *= 1.0 - t; s }
     }).collect();
-    out.extend(left.map(|s| { let mut s = s.clone(); s.opacity *= t; s }));
+    out.extend(b.iter().zip(met).filter(|(_, met)| !met).map(|(s, _)| { let mut s = s.clone(); s.opacity *= t; s }));
     out
 }
 
@@ -43,18 +50,29 @@ fn mix_color(a: &Option<String>, b: &Option<String>, t: f32) -> Option<String> {
 
 /// The shape part of the way from a to b.
 pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
-    if a.kind == Kind::Art || b.kind == Kind::Art {
-        // Different drawings, or one that turns round, change on the last frame.
-        if a.kind != b.kind || a.src != b.src || a.to != b.to || a.flip != b.flip { return a.clone() }
-    }
+    let holds = !a.inside.is_empty() || !b.inside.is_empty();
+    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Group);
+    // Different drawings, a group and something else, or a thing that turns round, change on the last frame.
+    if (whole(a) || whole(b)) && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
+    if a.flip != b.flip && (a.kind == b.kind || holds) { return a.clone() }
     let same = a.kind == b.kind && a.points.len() == b.points.len() && a.closed == b.closed && a.smooth == b.smooth;
     let mut s = if same {
-        let mut s = a.clone();
-        (s.x, s.y, s.w, s.h, s.rot) = (mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.w, b.w, t), mix(a.h, b.h, t), mix(a.rot, b.rot, t));
-        (s.mix, s.skew, s.tinted) = (mix(a.mix, b.mix, t), mix(a.skew, b.skew, t), mix(a.tinted, b.tinted, t));
+        let mut s = a.bare();
+        steer(&mut s, a, b, t);
+        (s.mix, s.tinted) = (mix(a.mix, b.mix, t), mix(a.tinted, b.tinted, t));
         for (p, q) in s.points.iter_mut().zip(&b.points) { *p = [mix(p[0], q[0], t), mix(p[1], q[1], t)]; }
         s
-    } else { Shape { blend: a.blend, ..morph(a, b, t) } };
+    } else if holds {
+        // The outline is made unturned, and what is inside keeps the place it has in the mixed box.
+        let still = |s: &Shape| Shape { rot: 0.0, skew: 0.0, flip: false, ..s.bare() };
+        let p = morph(&still(a), &still(b), t);
+        let mut s = a.bare();
+        steer(&mut s, a, b, t);
+        s.points.clear();
+        s.reframe(if s.flip { 2.0 * s.x + s.w - p.x - p.w } else { p.x }, p.y, p.w, p.h);
+        (s.kind, s.points, s.closed, s.smooth, s.tinted) = (p.kind, p.points, p.closed, p.smooth, mix(a.tinted, b.tinted, t));
+        s
+    } else { Shape { blend: a.blend, name: a.name.clone(), ..morph(a, b, t) } };
     s.fill = mix_color(&a.fill, &b.fill, t);
     s.stroke = mix_color(&a.stroke, &b.stroke, t);
     s.tint = if a.tint.is_none() || a.tinted == 0.0 { b.tint.clone() } else if b.tint.is_none() || b.tinted == 0.0 { a.tint.clone() } else { mix_color(&a.tint, &b.tint, t) };
@@ -65,6 +83,16 @@ pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     s.width = mix(a.width, b.width, t);
     s.opacity = mix(a.opacity, b.opacity, t);
     s
+}
+
+/// Gives s the box, the turn and what is inside, part of the way from a to b.
+fn steer(s: &mut Shape, a: &Shape, b: &Shape, t: f32) {
+    let both = |a: [f32; 2], b: [f32; 2]| [mix(a[0], b[0], t), mix(a[1], b[1], t)];
+    ([s.x, s.y], [s.w, s.h]) = (both([a.x, a.y], [b.x, b.y]), both([a.w, a.h], [b.w, b.h]));
+    (s.rot, s.skew) = (mix(a.rot, b.rot, t), mix(a.skew, b.skew, t));
+    s.view = (a.view.is_some() || b.view.is_some()).then(|| both(a.view.unwrap_or([a.w, a.h]), b.view.unwrap_or([b.w, b.h])));
+    s.pivot = (a.pivot.is_some() || b.pivot.is_some()).then(|| both(a.pivot.unwrap_or([0.5; 2]), b.pivot.unwrap_or([0.5; 2])));
+    s.inside = pair(&a.inside, &b.inside, t);
 }
 
 /// Turns one outline into another by walking both with the same number of points.
@@ -191,5 +219,52 @@ mod tests {
             let e = Scene::parse(&s.to_text().replace(from, to)).unwrap_err();
             assert!(e.contains(says), "{e}");
         }
+    }
+
+    fn corner(s: &Shape) -> [f32; 2] { s.content().transform_point(crate::point(s.inside[0].x, s.inside[0].y)).to_array() }
+    fn holder(kind: Kind, x: f32, inside: Vec<Shape>) -> Shape { Shape { inside, ..Shape::new("g", kind, x, 0.0, 100.0, 100.0) } }
+
+    #[test]
+    fn what_is_inside_turns_with_its_group() {
+        let a = Shape { pivot: Some([0.0, 0.5]), ..holder(Kind::Group, 0.0, vec![Shape::new("in", Kind::Rect, 100.0, 50.0, 5.0, 5.0)]) };
+        let b = Shape { x: 100.0, rot: 90.0, ..a.clone() };
+        let l = layer(a, b, Some(Ease::Linear));
+        // 100 out from the pivot, which is halfway, at 45 degrees.
+        let (p, d) = (corner(&shapes_at(&l, 6)[0]), 100.0 * std::f32::consts::FRAC_1_SQRT_2);
+        assert!((p[0] - 50.0 - d).abs() < 0.01 && (p[1] - 50.0 - d).abs() < 0.01, "{p:?}");
+    }
+
+    #[test]
+    fn what_is_inside_keeps_its_place_while_the_outline_morphs() {
+        let shade = |x| Shape::new("shade", Kind::Ellipse, x, 50.0, 80.0, 80.0);
+        for (rot, skew, flip, pivot) in [(0.0, 0.0, false, None), (40.0, 20.0, true, None), (40.0, 0.0, false, Some([0.0, 0.5]))] {
+            let turned = |s: Shape| Shape { rot, skew, flip, pivot, name: Some("eye".into()), blend: Blend::Multiply, ..s };
+            let a = turned(Shape { view: Some([50.0, 80.0]), ..holder(Kind::Ellipse, 0.0, vec![shade(20.0)]) });
+            let b = turned(Shape { w: 140.0, ..holder(Kind::Rect, 200.0, vec![shade(30.0)]) });
+            for (t, end) in [(0.01, &a), (0.99, &b)] {
+                let s = between(&a, &b, t);
+                assert_eq!((s.kind, s.closed, s.name.as_deref(), s.blend), (Kind::Path, true, Some("eye"), Blend::Multiply));
+                let (p, q) = (corner(&s), corner(end));
+                // It moves 200 in all, so 2 of that is on the way.
+                assert!((p[0] - q[0]).hypot(p[1] - q[1]) < 4.0, "{t}: {p:?} {q:?}");
+            }
+        }
+        let a = holder(Kind::Ellipse, 0.0, vec![shade(20.0)]);
+        let b = holder(Kind::Rect, 0.0, vec![shade(20.0)]);
+        for t in [0.01, 0.5, 0.99] { let p = corner(&between(&a, &b, t)); assert!((p[0] - 20.0).abs() < 0.01 && (p[1] - 50.0).abs() < 0.01, "{p:?}"); }
+    }
+
+    #[test]
+    fn groups_fade_and_only_plain_shapes_pair_up() {
+        let dot = |id: &str| Shape::new(id, Kind::Rect, 0.0, 0.0, 5.0, 5.0);
+        // Grouped on the second key only: nothing matches, so both fade.
+        let l = layer(ball(0.0), holder(Kind::Group, 0.0, vec![ball(0.0)]), Some(Ease::Linear));
+        assert_eq!(shapes_at(&l, 6).iter().map(|s| (s.kind, s.opacity)).collect::<Vec<_>>(), [(Kind::Ellipse, 0.5), (Kind::Group, 0.5)]);
+        // The same rules inside: "a" turns into "b", "c" fades in.
+        let l = layer(holder(Kind::Group, 0.0, vec![dot("a")]), holder(Kind::Group, 0.0, vec![dot("b"), dot("c")]), Some(Ease::Linear));
+        assert_eq!(shapes_at(&l, 6)[0].inside.iter().map(|s| (s.id.as_str(), s.opacity)).collect::<Vec<_>>(), [("a", 1.0), ("c", 0.5)]);
+        // A group does not turn into something else.
+        let g = holder(Kind::Group, 0.0, vec![dot("a")]);
+        assert_eq!(between(&g, &holder(Kind::Rect, 50.0, vec![dot("a")]), 0.9), g);
     }
 }

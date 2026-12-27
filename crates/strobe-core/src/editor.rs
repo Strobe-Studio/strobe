@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use serde_json::{Value, json};
-use strobe_player::format::color;
+use strobe_player::format::{color, every};
 use strobe_player::{point, tween::shapes_at};
 use strobe_player::{Art, Library, Ease, Key, Kind, Layer, Painter, Scene, Shape};
 
@@ -239,7 +239,7 @@ impl Editor {
 
     /// An id no shape in the scene has, so two drawings never match by accident.
     fn new_id(&self) -> String {
-        let used = self.scene.layers.iter().flat_map(|l| &l.keys).flat_map(|k| &k.shapes).filter_map(|s| s.id.strip_prefix("shape-")?.parse::<u32>().ok()).max();
+        let used = self.scene.layers.iter().flat_map(|l| &l.keys).flat_map(|k| every(&k.shapes)).filter_map(|s| s.id.strip_prefix("shape-")?.parse::<u32>().ok()).max();
         format!("shape-{}", used.unwrap_or(0) + 1)
     }
 

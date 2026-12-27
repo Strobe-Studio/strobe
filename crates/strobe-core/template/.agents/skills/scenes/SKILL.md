@@ -54,14 +54,44 @@ A scene is one JSON file in `scenes/`. This one is complete: a ball falls, squas
 
 ## Shapes
 
-All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degrees clockwise around the middle), `fill`, `stroke` (outline colour), `width` (outline, 4 when left out), `opacity` (0 to 1).
+All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degrees clockwise around the middle, or around `pivot`), `fill`, `stroke` (outline colour), `width` (outline, 4 when left out), `opacity` (0 to 1).
 
 - `blend` on any shape is how its colours meet what is behind it: `normal` (when left out), `multiply`, `screen`, `overlay`, `hard` (hard light), `darken`, `lighten`, `add`, `subtract`, `difference`. It does not tween: it changes on the next key.
 - `rect` and `ellipse`: need nothing more. Without `fill` or `stroke` they cannot be seen.
 - `path`: `points` such as `[[0,0],[50,80],[100,0]]`, counted from the shape's x and y. `"closed": true` joins the end to the start, `"smooth": true` makes a curve through the points.
 - `art`: a drawing from an SVG file, stretched to the box: `"src":"library/hero/hero-idle.svg"`. Keep w and h in the proportions of its viewBox. `"flip": true` mirrors it, `skew` slants it in degrees, `"tint":"#ff0000","tinted":0.5` colours it halfway.
 
-There are no text shapes, cameras, groups or nested clips yet. Do not invent fields for them. Lettering is drawn as paths.
+## Shapes inside a shape
+
+A shape can hold others in `inside`, back to front. They move, turn, stretch and tween with it. This arm swings from the shoulder:
+
+```json
+{
+"strobe": 1, "name": "Arm", "size": [1280, 720], "fps": 24, "length": 24, "background": "#ffffff",
+"layers": [
+{"id": "layer-1", "name": "Arm", "keys": [
+  {"at": 1, "tween": "smooth", "shapes": [
+    {"id":"arm","kind":"group","name":"left arm","x":400,"y":200,"w":120,"h":60,"rot":-30,"pivot":[0,0.5],"inside":[
+      {"id":"sleeve","kind":"rect","x":0,"y":10,"w":80,"h":40,"fill":"#3b82f6"},
+      {"id":"hand","kind":"ellipse","x":70,"y":5,"w":50,"h":50,"fill":"#fca5a5"}]}]},
+  {"at": 24, "shapes": [
+    {"id":"arm","kind":"group","name":"left arm","x":400,"y":200,"w":120,"h":60,"rot":45,"pivot":[0,0.5],"inside":[
+      {"id":"sleeve","kind":"rect","x":0,"y":10,"w":80,"h":40,"fill":"#3b82f6"},
+      {"id":"hand","kind":"ellipse","x":70,"y":5,"w":50,"h":50,"fill":"#fca5a5"}]}]}]}
+]}
+```
+
+- `group` only holds shapes, at least one. It has no `fill`, `stroke` or `points` of its own and cuts nothing off.
+- `rect`, `ellipse`, `art` and a closed `path` can hold shapes too. Those show over its fill, under its outline and **only within its outline**: good for shading on a ball. An open path cannot hold any.
+- x and y inside count from the top left corner of the holder's box, before it is turned. They stay the same when the holder moves.
+- `view`: `[w, h]`, the size that what is inside was drawn for. To squash or stretch a holder with its contents, change its `w` and `h` and set `view` to the size it had. Left out: its own `w` and `h`, so nothing stretches.
+- `pivot`: the point it turns around, as a part of its box. `[0,0]` is the top left, `[1,1]` the bottom right, `[0,0.5]` the middle of the left side. Left out: the middle. Works on every shape.
+- `name`: what people call it. Free text, the same in every key.
+- **An `id` is used once in a key, at every depth.** For a tween, keep a shape in the same holder in both keys: one that moves into or out of a group fades instead. A group does not turn into another kind of shape.
+- `opacity`, `blend` and `tint` on a holder count for all that is inside. `flip` and `skew` work on every kind.
+- At most 32 levels deep.
+
+There are no text shapes, cameras or nested clips yet. Do not invent fields for them. Lettering is drawn as paths.
 
 ## Captions and sound
 

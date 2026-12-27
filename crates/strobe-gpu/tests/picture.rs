@@ -148,3 +148,37 @@ fn a_shape_uses_a_layer_only_for_a_blend_mode() {
     let [p] = draw([&|p| { p.fill(&Shape::new("b", Kind::Rect, 0.0, 0.0, 64.0, 64.0).path(), color("#808080").unwrap()); p.shape(&shape(Blend::Multiply, 0.5), &Library::new()); }]);
     for at in [9, 11, 30] { p.has(at, at, [128, 64, 64]); }
 }
+
+/// A red circle with a black outline, holding a larger blue square.
+fn holder() -> Shape {
+    let mut s = Shape::new("circle", Kind::Ellipse, 10.0, 10.0, 44.0, 44.0);
+    (s.fill, s.stroke) = (Some("#ff0000".into()), Some("#000000".into()));
+    let mut blue = Shape::new("square", Kind::Rect, -10.0, 5.0, 100.0, 100.0);
+    blue.fill = Some("#0000ff".into());
+    s.inside = vec![blue];
+    s
+}
+
+#[test]
+fn a_shape_cuts_off_what_is_inside() {
+    let see = |s: Shape| move |p: &mut Painter| p.shape(&s, &Library::new());
+    let half = Shape { opacity: 0.5, ..holder() };
+    let mut group = Shape { kind: Kind::Group, fill: None, stroke: None, view: Some([88.0, 44.0]), tint: Some("#ffffff".into()), tinted: 0.5, ..holder() };
+    (group.inside[0].x, group.inside[0].y, group.inside[0].w, group.inside[0].h) = (-20.0, 0.0, 40.0, 44.0);
+    let [p, half, group] = draw([&see(holder()), &see(half), &see(group)]);
+    p.has(32, 32, [0, 0, 255]);
+    p.has(32, 13, [255, 0, 0]);
+    p.has(32, 10, [0; 3]);
+    for at in [2, 12, 60] { p.has(at, at, [255; 3]); }
+    // Seen through as one: the red does not show under the blue.
+    half.has(32, 32, [128, 128, 255]);
+    // A group cuts nothing off, stretches what is inside to half as wide, and lays its tint over it.
+    for x in [2, 18] { group.has(x, 32, [128, 128, 255]); }
+    group.has(22, 32, [255; 3]);
+
+    let mut p = Painter::new();
+    p.begin([0.0, 0.0], 1.0);
+    p.shape(&holder(), &Library::new());
+    p.finish();
+    assert!(matches!(p.steps.as_slice(), [Step::Draw(_), Step::Clip(a), Step::Draw(_), Step::Unclip(b), Step::Draw(_)] if a == b), "{:?}", p.steps);
+}

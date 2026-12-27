@@ -34,7 +34,7 @@ Into the window: `pub async fn asked() -> String` on `Studio`. nsh runs an `asyn
 
 ```sh
 strobe window                                    # the state
-strobe window open scenes/first-bounce.scene.json
+strobe window open scenes/first-bounce.scene.yaml
 strobe window frame 13
 strobe window picture --of window --out /tmp/w.png
 ```

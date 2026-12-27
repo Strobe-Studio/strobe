@@ -6,12 +6,27 @@ Every setting lies in a short YAML file that people and agents can edit. The Pre
 
 | Kept as | What |
 |---|---|
-| YAML | settings: yours and the project's. And **everything people or agents write by hand**: maps, songs, play scripts, text styles, what lies beside a sound, brushes, references, rules |
-| JSON | scenes, clips and boards, which are drawn and not written; and what only programs exchange: commands, answers with `--json`, takes |
+| YAML | settings: yours and the project's. And **everything people or agents write or draw**: scenes, clips, boards, maps, songs, layered sounds, play scripts, text styles, what lies beside a sound, brushes, references, rules |
+| JSON | only what programs exchange: commands, answers with `--json`, takes, and what is inside a finished game |
 | CSV | tables |
 | Markdown | documents |
 
-**Why not YAML for scenes as well:** measured on the example scene it takes 11 % more tokens than the compact JSON we write, not fewer, since a drawing is mostly short names and rows of numbers. The window also writes and reads them all the time.
+### Scenes, clips and boards
+
+They are YAML too (056 to 058), so that there is one format to learn, with room for comments. It was tried first:
+
+| | JSON | YAML |
+|---|---|---|
+| The example scene, in tokens | 1,156 as written now, 895 without `.0` | 1,049 |
+| Reading a scene of 650 KB | 5 to 9 ms | 35 ms more |
+| Six scenes and clips written by a small model, one try each | all load | all load |
+
+So the reason is not size, speed or fewer mistakes.
+
+- Layers and keys are lists, **each shape is one line** in `{ }`, a shape that holds others is written over several. Colours need quotes, since `#` begins a comment. An empty list is `[]`. The whole form is in plan 057.
+- Old `.scene.json` and `.clip.json` files work for good and are saved as they were. `strobe to-yaml` changes a project over.
+- `strobe-player` reads JSON only. `strobe-core` turns YAML into JSON with each value on its old line, so mistakes name the right one.
+- **Plans written before this show shapes as JSON.** That is what the reader gets, and JSON in `{ }` is also YAML; the files themselves have the form of 057.
 
 ### YAML files that are part of the work
 
@@ -91,7 +106,7 @@ agents:
 models:
   image: drawings
 game:                         # 410
-  start: scenes/title.scene.json
+  start: scenes/title.scene.yaml
 ```
 
 Only `strobe` has to be there. A folder with `strobe.json` is changed over once when it is opened, by the window or the command: the new file is written, read back and compared, and only then the old one goes.

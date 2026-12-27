@@ -23,7 +23,7 @@ impl Shelf {
 }
 ```
 
-- Items are the files in `library/`, `art/`, `audio/`, `music/` and `fonts/`. `name` is the file's name; clips without `.clip.json`, everything else with its ending.
+- Items are the files in `library/`, `art/`, `audio/`, `music/` and `fonts/`. `name` is the file's name; clips without `.clip.yaml`, everything else with its ending.
 - `kind`: a clip with a label `up` is "Button", with a `length` above 1 "Movie clip", otherwise "Graphic"; PNG and other pictures "Bitmap"; SVG "Drawing"; then "Sound", "Music", "Font". Clips are read for this; keep that with the stamp too.
 - `uses` counts things, not keys: one for each different id on a layer (at any depth) that shows the file, one for each entry in `audio`, one for each `set` value and setting's default. Files that are open count as they are now, unsaved changes included. A file that cannot be read counts as nothing.
 - `Shelf` lives in `Scenes`. A project with a 5,000 frame scene must not be slow: read a file again only when its stamp has changed, and time it in a test.

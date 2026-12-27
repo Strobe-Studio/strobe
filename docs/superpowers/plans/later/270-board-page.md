@@ -11,7 +11,7 @@ Files: `src/studio.ts`, `src/panes.tsx`, new `src/board.tsx`, `src/stage.tsx`, `
 
 ## Opening
 
-- `"board"` joins `Kind` in `src/studio.ts` and the table in `docs/design/window.md` ("board | boards/*.board.json | tools and an endless page"). The icon is the mockup's. Its name shows without `.board.json`.
+- `"board"` joins `Kind` in `src/studio.ts` and the table in `docs/design/window.md` ("board | boards/*.board.yaml | tools and an endless page"). The icon is the mockup's. Its name shows without `.board.yaml`.
 - "New board" in the File menu and in the Files list's "New" menu, over `Studio.addBoard`.
 - A board uses the same stage as scenes (`openScene`, `useScene`, undo, saving, conflict bar). Refactor `ScenePage` just enough that `BoardPage` in `src/board.tsx` can use the same `Stage`, with no timeline below.
 - At the first opening the view fits everything. After that each board keeps its look while the window is open.

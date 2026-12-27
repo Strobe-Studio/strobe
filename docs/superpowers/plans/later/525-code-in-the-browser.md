@@ -15,7 +15,7 @@ Files: `crates/strobe-publish/src/collect.rs`, new `src/code.rs`, `Cargo.toml`; 
 
 ```json
 { "modules": [ { "name": "logic/score", "needs": [], "code": "…" }, { "name": "library/Ball", "needs": ["logic/score"], "code": "…" } ],
-  "classes": { "library/Ball.clip.json": "library/Ball" } }
+  "classes": { "library/Ball.clip.yaml": "library/Ball" } }
 ```
 
 From `strobe_code::program` (510), in its order. Comments are taken out and runs of spaces made one, **but line breaks stay**, so that a line number still fits. Use the parser's own list of comments, not a search through text. With anything in `wrong`, publishing stops and prints all of it as `path:line:column says`. The warning of 410 goes away.
@@ -33,7 +33,7 @@ From `strobe_code::program` (510), in its order. Comments are taken out and runs
 | `step()` | text answer: the news |
 | `paint_world(width, height) -> i32` | as `paint`, through `living` |
 
-`Files` for `World` reads from the `Reader`. A scene that code goes to and that has not arrived: the change waits, the last picture stays, and the thin line shows progress. `add` of a clip not there yet: `World::add` works, since scenes and clips are small and packed before art; its drawings join in. Put all `.clip.json` files into `ready` for a game with code.
+`Files` for `World` reads from the `Reader`. A scene that code goes to and that has not arrived: the change waits, the last picture stays, and the thin line shows progress. `add` of a clip not there yet: `World::add` works, since scenes and clips are small and packed before art; its drawings join in. Put all `.clip.yaml` files into `ready` for a game with code.
 
 ## The browser's side: game.js
 

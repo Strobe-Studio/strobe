@@ -59,7 +59,7 @@ Over HTTP only, nothing of it is copied or shipped: pictures with `POST /upload/
 ## make
 
 ```sh
-strobe make image "a red rubber ball" --for library/Ball.clip.json --size 512x512 --count 4 --like references/ball.png
+strobe make image "a red rubber ball" --for library/Ball.clip.yaml --size 512x512 --count 4 --like references/ball.png
 strobe make cutout library/hero.png --parts head,body,arm-left
 strobe make --list
 ```

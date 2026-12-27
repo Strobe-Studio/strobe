@@ -1,5 +1,5 @@
 # strobe test: one command, and tests for rules
-<!-- dangle: depends=545 -->
+<!-- dangle: depends=545,058 -->
 
 Read first: `AGENTS.md`, `docs/design/testing.md`, `docs/design/game-code.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also plans 510, 515, 545 and 565 (perhaps in `done/`), `crates/strobe-code/src`, `crates/strobe-game/src/quick.rs`.
 
@@ -49,7 +49,7 @@ Then the play scripts (565), as `strobe play --all` does.
 
 ```
 strobe check: 1 finding
-  scenes/a.scene.json: uses audio/hit.wav, which does not exist
+  scenes/a.scene.yaml: uses audio/hit.wav, which does not exist
 Rules: 49 tests, 2 failed
   logic/tests/rules.test.ts:41  each part of the chance to hit
     expected 68, came 58

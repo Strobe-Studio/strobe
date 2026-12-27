@@ -39,6 +39,8 @@ impl Recorder {
 
 A new file `audio/recording-1.wav`, the next free number, 48,000 Hz or the input's own rate, 16 bit. Nothing is written before Stop. On the page of an existing sound, Record also makes a **new** file and opens it, and never records over the old one. To use it in place of the old one there is Replace.
 
+**For a layer** (305): when the page of a layered sound is open, Record stands under "Add a layer". The recording goes to `audio/<sound>/` and becomes a layer.
+
 ## The window
 
 - On the sound page at the right of the top row, as in the mockup: a red dot and **Record**.

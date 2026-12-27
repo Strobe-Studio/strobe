@@ -33,7 +33,7 @@ The agent runs the first step only: reads, writes the draft (292), stops. The pa
 
 - The agent works in its own copy (730) and draws with 294's commands.
 - After each frame the program runs `strobe check` with 296 on it. Findings go back to the agent as the tool's answer, at most 3 times; then the take is stored with the findings shown on it.
-- **A take for each shot and each screen** (770): `for: "boards/story.board.json#shot-2"`. It holds the frame's shapes, not the whole board, and clips the agent made new. A frame's hash for "out of date" (770) leaves out `script` and `made`.
+- **A take for each shot and each screen** (770): `for: "boards/story.board.yaml#shot-2"`. It holds the frame's shapes, not the whole board, and clips the agent made new. A frame's hash for "out of date" (770) leaves out `script` and `made`.
 - **Keep** puts the shapes into the board with 720, over `redraw` (294): what a person drew or changed in that frame stays. When the person drew in it while the agent was working, both are there, and the page says "You drew here too. Both are kept." A new clip whose name is taken by another drawing gets a number.
 - **Drop** and **What should change?** as in 770. **Keep all** at the top.
 - The storyboard of a kept take is marked rough.

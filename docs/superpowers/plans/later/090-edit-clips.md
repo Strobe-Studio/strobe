@@ -15,9 +15,9 @@ A clip file opens in the same `Editor` as a scene, since both are a `Scene`. Put
 
 | Command | Does |
 |---|---|
-| `{"do":"make_clip","name":"Ball"}` | Writes `library/Ball.clip.json` from the selected shapes and puts an instance where they were. |
-| `{"do":"add_clip","src":"library/Ball.clip.json","x":..,"y":..}` | Places an instance at the clip's own size with its middle there. Without x and y: the middle of the scene. In front, on the current layer or in the open holder. |
-| `{"do":"swap","src":"library/Star.clip.json"}` | The selected instances show another clip. Name, middle, turn, colours and `play` stay. The size becomes the new clip's size times the stretch the old one had. `set` keeps only what the new clip has with the same type. In every key of the layer with that id. |
+| `{"do":"make_clip","name":"Ball"}` | Writes `library/Ball.clip.yaml` from the selected shapes and puts an instance where they were. |
+| `{"do":"add_clip","src":"library/Ball.clip.yaml","x":..,"y":..}` | Places an instance at the clip's own size with its middle there. Without x and y: the middle of the scene. In front, on the current layer or in the open holder. |
+| `{"do":"swap","src":"library/Star.clip.yaml"}` | The selected instances show another clip. Name, middle, turn, colours and `play` stay. The size becomes the new clip's size times the stretch the old one had. `set` keeps only what the new clip has with the same type. In every key of the layer with that id. |
 | `{"do":"break_apart"}` | Replaces each selected instance, in this key, by a group with the shapes it shows on this frame. |
 | `{"do":"instance","play":"hold","first":3,"once":false}` | Sets these on the selected instances; what is left out stays. In every key with that id. |
 | `{"do":"set_labels","labels":[{"at":1,"name":"up"}]}` | Replaces the open file's labels. |

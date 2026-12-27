@@ -9,7 +9,7 @@ Plans live in `docs/superpowers/plans/NNN-short-name.md` and can be run by dangl
 
 - **One goal,** 3 to 8 files, 100 to 300 lines. Two goals make two plans.
 - Under the title: `<!-- dangle: depends=020,030 -->` when it needs others first.
-- **The reader starts cold.** Name the files, functions, commands and tests. Say which part of `docs/design/` it carries out. Show the JSON for any change to the format.
+- **The reader starts cold.** Name the files, functions, commands and tests. Say which part of `docs/design/` it carries out. Show the YAML for any change to the format.
 - **A feature brings its own settings and commands:** one entry in `SETTINGS` and one in `TOOLS`, `EXAMPLES` or `COMMANDS` (`docs/design/settings.md`, "Adding a setting or a command"). Name them in the plan. A setting is never listed before it does something.
 - Say what is left out, so the agent does not wander into the next plan.
 - Two plans that run at the same time should not edit the same file. `src/studio.ts`, `editor.rs` and `format.rs` are the usual clashes: chain those plans with `depends`.

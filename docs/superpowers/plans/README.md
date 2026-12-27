@@ -6,12 +6,15 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 
 ## The chain
 
-**Settings and commands,** after 061 and before the chain. Only 062 is needed by the chain: it has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If another one fails, the game goes on.
+**Settings and commands,** after 061 and before the chain. 062 and then 056 to 058 are needed by the chain: scenes become YAML before more is built on them. 062 has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If one of 063 to 069 fails, the game goes on.
 
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
 | 062 | Settings in YAML files | `strobe settings` lists, sets, checks | nothing |
-| 063 | `strobe.yaml` in place of `strobe.json` | An old project is changed over when it opens | 062 |
+| 056 | Scenes and clips are read from YAML | `strobe render scenes/a.scene.yaml` | 062 |
+| 057 | They are saved as YAML; old projects changed over | `strobe to-yaml`; comments stay when the window saves | 056 |
+| 058 | The guides and the example | An agent writes YAML scenes | 057 |
+| 063 | `strobe.yaml` in place of `strobe.json` | An old project is changed over when it opens | 062; order |
 | 064 | Settings count in the window; layouts | Edit a file and the window follows; drag the panel, save a layout by name | 063 |
 | 065 | The Preferences page | Ctrl+, : search, change, put back; other shortcuts | 064 |
 | 066 | Agents, models, keys | Write down a web address and try it: a picture comes | 065 |
@@ -54,19 +57,22 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 536 | Sounds from code | Hear a shot in the Play tab | 300, 565 |
 | 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
 | 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | all above |
+| 302 | Sounds made of layers | A shot from crack, body, thump and bolt, with the echo of a street | 300 |
 | 340 | MIDI files play, with simple waves | Put a `.mid` into a scene and hear it | 300; order |
 | 350 | Recorded instruments | The same with a piano; `strobe music list` | 340 |
 | 341 | Songs written as text | Write `music/theme.song.yaml` and hear it; mistakes are named by bar | 340, 062 |
 | 342 | `strobe music` | An agent looks at a song, changes one bar, locks the rest; MIDI in and out | 341, 350, 068 |
+| 303 | `strobe sound`, and a sound style | An agent makes a sound "heavier"; new projects have `docs/sound-style.md` | 302, 068 |
 | 343 | Music follows the game | `music.go("fight")` on the next bar | 341, 536 |
 | 360 | The song page | See and hear a song and its parts | 350, 342, 069 |
+| 305 | The page for layered sounds | **Put a sound together by hand** and hear it | 303, 360 |
 | 362 | Make songs on the page | **Make a loop by hand,** and an agent goes on from it | 360 |
 
 "order" means that the line in the plan also holds a plan back only to keep this order. They run one after another, because many change the same files.
 
 - **If 061 says no:** stop, and decide before 515. 500 and 551 are not touched by it, nor is the import.
 - **If 583 gets stuck,** the game can still go on: change `depends=500,583` in 505 to `depends=500`. Then 576 has to wait, too: it needs 578.
-- **340 to 362, music, come last** (`docs/design/music.md`). The game does not need them.
+- **302 to 362, layered sounds and music, come last** (`docs/design/sound-and-tables.md`, `docs/design/music.md`). A game with realistic guns wants 302 and 303 first, so they come before the music. The game does not need them.
 - **After 591** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
 
 ## With dangle
@@ -104,6 +110,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 507 to 569 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page, kept pictures and tests in the window |
 | 574, 915 to 950 | More maps in code; the map editor |
 | 579 to 590 | The rest of old Flash games: fewer keys, levels, lists of numbers, newer `.fla` files |
+| 306 | Asking AI for a layer, or for a change of a sound in words |
 | 355, 364 | Songs in web games; asking an agent for a song and changing only marked places |
 | 600 to 690, 820 to 990 | Pixels, and everything else |
 

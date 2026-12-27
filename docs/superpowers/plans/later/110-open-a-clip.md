@@ -11,7 +11,7 @@ Files: `src/studio.ts`, `src/tabs.ts`, `src/trail.tsx` (from 080), `src/stage.ts
 
 ## Opening and going back
 
-- **Double click** on an instance with the Select tool, Enter with one selected, or the `open_clip` command in menus: the clip opens **as a tab of its own**, in the same pane, right after the tab it was opened from. A clip that is open already comes to the front. Groups still open in place, as in 070: the engine's answer says which it was, with a one-time `open: "library/Ball.clip.json"` in the state.
+- **Double click** on an instance with the Select tool, Enter with one selected, or the `open_clip` command in menus: the clip opens **as a tab of its own**, in the same pane, right after the tab it was opened from. A clip that is open already comes to the front. Groups still open in place, as in 070: the engine's answer says which it was, with a one-time `open: "library/Ball.clip.yaml"` in the state.
 - The window remembers **where it was opened from**: `from: { path, name, frame, selected }` for each clip tab. The trail over the stage shows it: `first-bounce › Ball`, and through several clips `first-bounce › Dog › Ear`. Pressing an earlier part goes to that tab (opening it again if it was closed), to the frame it was on, with the instance selected. An open group inside the clip comes after it: `first-bounce › Ball › Group`.
 - A clip opened from the Library or the Files list has no trail except its own name, and gets none until it is opened from a scene.
 - Escape with nothing selected and no group open goes back one step in the trail.

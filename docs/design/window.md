@@ -21,8 +21,8 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 | kind | files | view |
 |---|---|---|
 | doc | .md | the Markdown page |
-| scene | scenes/*.scene.json | tools, stage, timeline |
-| clip | library/*.clip.json | tools, stage, timeline |
+| scene | scenes/*.scene.yaml | tools, stage, timeline |
+| clip | library/*.clip.yaml | tools, stage, timeline |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table | .csv .tsv | code editor for now |
 | image | .png .jpg .webp .gif .svg | the picture, fitted, on a middle grey, for now |

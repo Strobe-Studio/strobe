@@ -59,8 +59,8 @@ layers:
       ........
       H.......
 objects:
-  start: {clip: library/Hero.clip.json, at: [1, 2]}
-  coin-1: {clip: library/Coin.clip.json, at: [4.5, 1.5], set: {worth: 5}}
+  start: {clip: library/Hero.clip.yaml, at: [1, 2]}
+  coin-1: {clip: library/Coin.clip.yaml, at: [4.5, 1.5], set: {worth: 5}}
 ```
 
 - `size` is columns and rows, at most 1024 by 1024. All layers together hold at most 4 million cells, and there are at most 32 layers.
@@ -81,8 +81,8 @@ A table, so that it opens in the table view and in any spreadsheet. `levels/mead
 
 ```
 tile,letter,show,covers,high,slope,walk,cost
-grass,g,library/tiles/Grass.clip.json,,,,yes,1
-water,w,library/tiles/Water.clip.json,,,,no,
+grass,g,library/tiles/Grass.clip.yaml,,,,yes,1
+water,w,library/tiles/Water.clip.yaml,,,,no,
 road,r,library/tiles/road.png,,,,yes,0.5
 ramp-north,n,library/tiles/ramp-n.png,,,north,yes,2
 tree,t,library/tiles/tree.png,,3,,no,

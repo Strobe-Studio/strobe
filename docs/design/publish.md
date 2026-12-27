@@ -28,12 +28,12 @@ One file, like a SWF: scenes, clips, art, pictures, sounds, fonts, tables, maps 
 ```
 
 ```json
-{ "game": { "name": "First bounce", "id": "first-bounce", "start": "scenes/first-bounce.scene.json",
+{ "game": { "name": "First bounce", "id": "first-bounce", "start": "scenes/first-bounce.scene.yaml",
             "size": [1280, 720], "background": "#fde7c3", "step": 60 },
   "needs": ["code"],
   "ready": 1,
   "parts": [ { "size": 5120, "raw": 20480 }, { "size": 44144 } ],
-  "files": [ ["scenes/first-bounce.scene.json", 0, 0, 2211], ["audio/bounce.wav", 1, 0, 44144] ] }
+  "files": [ ["scenes/first-bounce.scene.yaml", 0, 0, 2211], ["audio/bounce.wav", 1, 0, 44144] ] }
 ```
 
 - A file is `[name, part, start, length]`. A part with `raw` is packed with deflate, and `raw` is its size unpacked. A part without it is stored as it is: sounds and pictures are packed already.
@@ -110,7 +110,7 @@ Settings live in `strobe.yaml` (`docs/design/settings.md`), and only what differ
 strobe: 1
 name: First bounce
 game:
-  start: scenes/title.scene.json
+  start: scenes/title.scene.yaml
   id: first-bounce
   step: 60
   icon: library/icon.png

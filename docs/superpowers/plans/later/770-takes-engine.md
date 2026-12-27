@@ -16,7 +16,7 @@ New `crates/strobe-core/src/takes.rs` and `tests/takes.rs`; `project.rs`; `crate
 
 `.strobe/takes/<id>/take.json` and `files/`, as in the design note. The id is made from what it is for and a letter: `story-shot-2-a`, `-b` … `-z`, `-aa`. Fields: `strobe, id, for, stage, title, note, agent, model, made, state, files, sources, references, from, about`; `stage` is `timing`, `final` or left out; `state` is `waiting`, `kept` or `dropped`. Unknown fields are kept and written back, because other programs write these too.
 
-`for` names a source: a path, or a path and `#` with the id of a frame on a board (`boards/story.board.json#shot-2`), a layer or a clip's name.
+`for` names a source: a path, or a path and `#` with the id of a frame on a board (`boards/story.board.yaml#shot-2`), a layer or a clip's name.
 
 ## Functions
 

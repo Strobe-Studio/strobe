@@ -76,7 +76,7 @@ The smaller font must give **exactly** the same layout, and that is checked for 
 
 ## Boards
 
-One kind of file, `boards/story.board.json`, for storyboards, screens, character sheets and loose sketches. It **is** a scene file with one drawing per layer and a `board` part, so every shape, tool, group, clip, text and undo step works on it without new code.
+One kind of file, `boards/story.board.yaml`, for storyboards, screens, character sheets and loose sketches. It **is** a scene file with one drawing per layer and a `board` part, so every shape, tool, group, clip, text and undo step works on it without new code.
 
 ```json
 {
@@ -104,7 +104,7 @@ One kind of file, `boards/story.board.json`, for storyboards, screens, character
 - **From a script:** a frame can hold the passage it came from (`script`), and what an agent drew on it (`made`). See `script-to-boards.md`.
 - Nothing starts an agent. **Make scenes** belongs to step 780.
 
-Ids of frames are stable: takes and comments point at `boards/story.board.json#shot-2`.
+Ids of frames are stable: takes and comments point at `boards/story.board.yaml#shot-2`.
 
 ## Left out for now
 

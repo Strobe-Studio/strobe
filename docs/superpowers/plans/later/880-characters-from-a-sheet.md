@@ -32,13 +32,13 @@ New `crates/strobe-core/src/figure.rs` and `tests/figure.rs`; `crates/strobe-cli
 
 ## Checking a figure
 
-`strobe figure look library/Hero.clip.json`: the parts as a tree with joints, which usual names are missing, and what is wrong:
+`strobe figure look library/Hero.clip.yaml`: the parts as a tree with joints, which usual names are missing, and what is wrong:
 
 - a joint outside its part's box, or farther than a tenth of its size from what it is joined to;
 - **a hole:** turn each part from -45 to 45 degrees in five steps and compare. Pixels near the joint (within the limb's width) that were covered in the rest pose and are see-through now are a hole: "arm-left leaves a gap at 30 degrees";
 - the rest pose differs from the drawing it was made from by more than 3% of the figure's pixels, when it has a source. Shown as a picture with differences in red.
 
-`strobe figure poses library/Hero.clip.json --out poses.png`: three test poses beside the drawing: **Wave** (one arm up, head tilted), **Walk** (legs and arms apart), **Sit** (hips and knees at 90 degrees). They are tables of turns by name in `figure.rs`; missing parts are skipped.
+`strobe figure poses library/Hero.clip.yaml --out poses.png`: three test poses beside the drawing: **Wave** (one arm up, head tilted), **Walk** (legs and arms apart), **Sit** (hips and knees at 90 degrees). They are tables of turns by name in `figure.rs`; missing parts are skipped.
 
 ## In the window
 

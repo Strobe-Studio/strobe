@@ -38,7 +38,7 @@ Passages that nothing links to are listed as "not drawn yet".
 
 ```json
 {"strobe":1,"script":"docs/script.md",
- "board":"boards/story.board.json",
+ "board":"boards/story.board.yaml",
  "shots":[{"name":"On the hill","seconds":3,"note":"Wind pulls at the scarf.","text":"A boy stands on a hill at sunrise."}],
  "screens":[{"name":"Title","note":"Play is the largest thing.","text":"Title: a big button Play, below it Quit."}],
  "tables":[{"file":"data/items.csv","columns":["name","kind","price"],"rows":12,"text":"The shop sells twelve things."}]}

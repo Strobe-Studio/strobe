@@ -80,11 +80,11 @@ One file for each, `.strobe/comments/<id>.json`:
 A take is a result that waits. It lives in `.strobe/takes/<id>/`: `take.json`, and under `files/` the files exactly as they would be in the project.
 
 ```json
-{ "strobe": 1, "id": "story-shot-2-b", "for": "boards/story.board.json#shot-2", "stage": "final",
+{ "strobe": 1, "id": "story-shot-2-b", "for": "boards/story.board.yaml#shot-2", "stage": "final",
   "title": "Flat squash, 3 frames", "note": "Flatter", "agent": "Scenes from story", "model": "…",
   "made": "2026-12-27T10:02:10Z", "state": "waiting",
-  "files": { "scenes/shot-2.scene.json": null },
-  "sources": { "boards/story.board.json#shot-2": "9f2c…", "docs/art-style.md": "41aa…" },
+  "files": { "scenes/shot-2.scene.yaml": null },
+  "sources": { "boards/story.board.yaml#shot-2": "9f2c…", "docs/art-style.md": "41aa…" },
   "references": ["references/real-ball.mp4"], "from": "story-shot-2-a" }
 ```
 

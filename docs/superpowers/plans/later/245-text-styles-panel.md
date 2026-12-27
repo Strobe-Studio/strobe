@@ -32,7 +32,7 @@ impl StyleBook {
 | `{"do":"undo"}`, `{"do":"redo"}` | For this book |
 
 - Each command writes the file at once, with `Project::write` and the stamp. When the file changed outside, read it again and run the command on that; the names decide.
-- **Rename and remove** change other files. Collect all changes first, then write; open scenes are changed through their `Editor`, so they get an undo step and are saved in the usual way. Files with unread outside changes stop the command: "scenes/menu.scene.json changed just now. Try again." The answer says "Changed in 4 files."
+- **Rename and remove** change other files. Collect all changes first, then write; open scenes are changed through their `Editor`, so they get an undo step and are saved in the usual way. Files with unread outside changes stop the command: "scenes/menu.scene.yaml changed just now. Try again." The answer says "Changed in 4 files."
 - `Text` cannot be removed or renamed; everything falls back to it. A dragged number is one undo step (commands with the same name and field within 1 second are joined).
 - `fn uses(project, name) -> Vec<(String, u32)>`: files and how many texts. Build on `Shelf` in `library.rs` (100), which walks through the files and remembers what has not changed, and write as `Scenes::rename_item` there does (save all, stamps, undo lists).
 

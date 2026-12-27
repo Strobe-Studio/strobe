@@ -48,13 +48,13 @@ Later plans add theirs: `test` (566, front), `play` (567), `window` (069), table
 ```sh
 strobe project
 strobe files --kind scene
-strobe look scenes/first-bounce.scene.json --frame 13
-strobe change scenes/first-bounce.scene.json '{"do":"set_frame","frame":13}' '{"do":"select","ids":["ball"]}' '{"do":"place","h":40}'
-strobe change scenes/first-bounce.scene.json -          # commands from standard input, one per line
-strobe picture scenes/first-bounce.scene.json --frames 11-16 --width 480 --out /tmp/look.png
+strobe look scenes/first-bounce.scene.yaml --frame 13
+strobe change scenes/first-bounce.scene.yaml '{"do":"set_frame","frame":13}' '{"do":"select","ids":["ball"]}' '{"do":"place","h":40}'
+strobe change scenes/first-bounce.scene.yaml -          # commands from standard input, one per line
+strobe picture scenes/first-bounce.scene.yaml --frames 11-16 --width 480 --out /tmp/look.png
 strobe commands tween
 strobe commands --json                                  # everything, for a program
-strobe do look '{"path":"scenes/first-bounce.scene.json","frame":13}'
+strobe do look '{"path":"scenes/first-bounce.scene.yaml","frame":13}'
 ```
 
 - **The shell's options come from the schema,** so a new tool needs no line in `main.rs`: `--frame 13` is the field `frame`, read as its type; a list takes several words; yes or no needs no value. `strobe help <tool>` prints them. `strobe do <tool> <json>` takes the input as MCP does.

@@ -82,7 +82,7 @@ At most 8 programs run at once; a ninth says so. When Strobe quits, all are ende
 
 ## The fake agent
 
-Speaks real ACP and does what the message says: `say hello`, `write docs/a.md text`, `change scenes/x.scene.json {…}` (through the MCP server it was given), `ask`, `slow 3`, `crash`, `garbage`. Later plans test with it.
+Speaks real ACP and does what the message says: `say hello`, `write docs/a.md text`, `change scenes/x.scene.yaml {…}` (through the MCP server it was given), `ask`, `slow 3`, `crash`, `garbage`. Later plans test with it.
 
 ## Tests
 

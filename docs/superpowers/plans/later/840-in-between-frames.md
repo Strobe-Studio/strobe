@@ -43,7 +43,7 @@ Right press on a tween's block: **Draw the frames between…**: how many (every 
 
 **Trace** turns the drawn frames into vector shapes if the drawing had at most 12 flat colors: only if a fitting crate exists (`vtracer` is MIT; look at it) and the result is clean at first sight on your six. Else leave it out and say so.
 
-For agents: `strobe make between scenes/x.scene.json --layer layer-2 --from 12 --to 20 --note "…"`.
+For agents: `strobe make between scenes/x.scene.yaml --layer layer-2 --from 12 --to 20 --note "…"`.
 
 ## Tests
 

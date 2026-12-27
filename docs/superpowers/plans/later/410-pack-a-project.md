@@ -17,7 +17,7 @@ Dependencies: `strobe-core`, `strobe-player`, `strobe-pack`, `strobe-fonts`, `st
 strobe: 1
 name: First bounce
 game:
-  start: scenes/title.scene.json
+  start: scenes/title.scene.yaml
   id: first-bounce
   step: 60
   icon: library/icon.png
@@ -25,7 +25,7 @@ game:
 
 `game` and everything in it may be left out. **One entry each in `SETTINGS`,** only for the project: `game.start`, `game.id`, `game.step`, `game.icon`. The checks, `strobe settings`, MCP and the Preferences page follow from that; a wrong name inside `game` is told by the engine with its line, and here it stops the packing. `pub fn game(settings: &Settings) -> Result<Game, String>` in `strobe-publish` gathers them. The packed index holds what the player needs, as JSON as before: **no crate that ships in a game reads YAML.** The command is an entry `publish` in `TOOLS` (067), not `front`.
 
-- `start` left out: `scenes/main.scene.json`, else `scenes/title.scene.json`, else the first scene by path. No scene: "There is no scene to publish. Make one first."
+- `start` left out: `scenes/main.scene.yaml`, else `scenes/title.scene.yaml`, else the first scene by path. No scene: "There is no scene to publish. Make one first."
 - `id` left out: `slug(name)`. Given: only small letters, digits and dashes.
 - `step`: 10 to 240, else an error.
 
@@ -43,7 +43,7 @@ What goes in:
 1. **Every scene** in `scenes/` (code may go to any of them).
 2. **What scenes and clips name**: clips at every depth, art, pictures, `set` values and defaults that are files, sounds, fonts, brushes that lines name (`brushes/*.brush.yaml`, 174; not `brushes/widths.yaml`). Use the functions the editor uses for reading a scene's library (`Scene::art`, `clips`, `pictures` and what later plans added); do not write a second walk through shapes. For text (415 changes this for games whose text never changes): `fonts/styles.yaml` and the fonts its used styles name, made smaller by `strobe-fonts` (`needed` and `thin`, plan 250; use its result as it is). For sounds: the settings file beside each (`bounce.wav.yaml`, plan 300). For a `.mid` (340, 350): the song, its settings, and one `music/instruments.sf2` from `bank::needed` for all songs together, only when a track plays a real instrument. `data/names.csv` and the tables it needs, when a text shows a named value (385).
    **Songs** (`music/*.song.yaml`, 341) are packed worked out: `Song` and `SongTuning` as small JSON, without marks, locks and comments.
-   **Everything else that is YAML in the project** (maps, text styles, brushes, what lies beside a sound) goes in as the compact JSON of its value. All keep their path, so nothing that names them changes. No YAML goes into a pack; a test looks. `needed` of 350 counts their instruments too, and a song that a broken bar stops from being whole is told by `strobe check` before publishing.
+   **Everything else that is YAML in the project** (scenes, clips, layered sounds of 302 with the recordings they name, maps, text styles, brushes, what lies beside a sound) goes in as the compact JSON of its value. All keep their path, so nothing that names them changes. No YAML goes into a pack; a test looks. `needed` of 350 counts their instruments too, and a song that a broken bar stops from being whole is told by `strobe check` before publishing.
 3. **All clips in `library/`** once there is any code in the project (`.ts` in `library/`, `scenes/` or `logic/`), because code can add them by name. Without code, only those that are used. The same for `audio/`, `music/`, `data/` and `levels/`.
 4. Code itself: plan 525 adds it. Until then a project with `.ts` files gets the warning "Code is left out: this version of Strobe cannot publish it yet."
 
@@ -63,7 +63,7 @@ A fact to use: The Ultimate Showdown has 911 drawings, 15.6 MB as text and 4.9 M
 
 ```
 published/game.strobe   46 KB
-  scenes/first-bounce.scene.json   2 KB
+  scenes/first-bounce.scene.yaml   2 KB
   audio/bounce.wav                44 KB
 Left out, because nothing uses them: library/old.svg
 ```

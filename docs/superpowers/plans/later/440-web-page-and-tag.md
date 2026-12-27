@@ -21,7 +21,7 @@ Give `size.json` an entry for each (packed with gzip, as a server sends it), wit
 
 How `strobe-publish` gets the file: `fn player(name: &str) -> Result<Vec<u8>, String>` looks in the folder `STROBE_PLAYERS`, then in `players/` beside the running program, then in `dist/web` of the source folder (`env!("CARGO_MANIFEST_DIR")`, debug and tests only). Not found: "The web player is missing. Build it with bin/web, or install Strobe again."
 
-**Which one:** `pub fn web_player(index: &Index) -> Result<Vec<u8>, String>` takes `strobe-text.js` when `needs` has `"text"`, else `strobe.js`. In what is published it is **always called `strobe.js`**, so pages, guides and links are the same for every game. Never ask, no option. The output says it with 415's reason: "Player: 160 KB" or "Player: 770 KB, because score in scenes/level.scene.json changes while it plays."
+**Which one:** `pub fn web_player(index: &Index) -> Result<Vec<u8>, String>` takes `strobe-text.js` when `needs` has `"text"`, else `strobe.js`. In what is published it is **always called `strobe.js`**, so pages, guides and links are the same for every game. Never ask, no option. The output says it with 415's reason: "Player: 160 KB" or "Player: 770 KB, because score in scenes/level.scene.yaml changes while it plays."
 
 A site that shows several games with one `strobe.js` needs the larger one as soon as one of them has such text; it plays the others too. The small one then says 420's sentence in that game's place, and the README tells what to do: take `strobe.js` from that game's folder.
 

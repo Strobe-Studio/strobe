@@ -39,7 +39,7 @@ Commands as in 260; `add_arrow` takes `from`, `at`, `to`, `text`.
 
 ## In short, for agents
 
-`strobe board boards/story.board.json` prints what an agent needs before it looks at pictures:
+`strobe board boards/story.board.yaml` prints what an agent needs before it looks at pictures:
 
 ```
 Story: 2 shots (2.3 s), 2 screens. The game's screen is 1280 x 720.

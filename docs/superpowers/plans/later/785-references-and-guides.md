@@ -27,7 +27,7 @@ references:
     note: The squash at 0:02
     from: 1.5
     to: 3.0
-    for: [scenes/bounce.scene.json, library/Ball.clip.json]
+    for: [scenes/bounce.scene.yaml, library/Ball.clip.yaml]
   - {id: mood, src: 'https://example.com/film', take: mood}
 ```
 

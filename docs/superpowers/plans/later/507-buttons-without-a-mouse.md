@@ -21,7 +21,7 @@ A chosen button shows `over`, as one under the mouse does. `keys.hit` (535) must
 
 ## Checks
 
-`strobe check`: a `goto` that is neither label nor scene, or both ("goto "end" in scenes/main.scene.json is a label here and also a scene. The label wins."); a `play` label or sound that does not exist; a clip with `over` or `down` but no `up`.
+`strobe check`: a `goto` that is neither label nor scene, or both ("goto "end" in scenes/main.scene.yaml is a label here and also a scene. The label wins."); a `play` label or sound that does not exist; a clip with `over` or `down` but no `up`.
 
 ## Tests
 

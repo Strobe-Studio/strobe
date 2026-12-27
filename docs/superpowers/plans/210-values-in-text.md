@@ -65,7 +65,7 @@ Since a scene has values now, `tie` works directly in scenes too: `"tie":{"show"
 ## Checks
 
 - `Scene::check`: nothing new. A text with a name that is not a setting is no error there, because it sees one file only.
-- `strobe check`: a name that is neither a setting of that file nor in `Library.names`: "library/Button.clip.json: the text words shows {lable}, but there is no such setting. Did you mean {label}?" The hint comes when a setting's name differs by at most 2 letters. Also a name of the wrong type.
+- `strobe check`: a name that is neither a setting of that file nor in `Library.names`: "library/Button.clip.yaml: the text words shows {lable}, but there is no such setting. Did you mean {label}?" The hint comes when a setting's name differs by at most 2 letters. Also a name of the wrong type.
 
 ## Tests
 

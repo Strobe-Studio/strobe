@@ -31,8 +31,8 @@ Library, on a picture with frames: **Make a clip**. Also `strobe clip library/ba
 - One layer, one key for each frame, one `pixels` shape with the same id in each, `cell` and, for pixel art (up to 256 wide), `whole` set, no tween.
 - Clip size: the picture's. Speed: the picture's `fps`. A frame with `hold` 3 is held for 3 frames.
 - Tags become frame labels at their first frame.
-- The name is the picture's with a capital letter: `library/Ball.clip.json`; never over an existing file.
-- `ball.pixels.json` gets `"clip": "library/Ball.clip.json"`. When frames are added, removed, moved or held longer later, saving the picture writes the clip's keys again, **as long as** the clip is still only what Strobe made: compare it with what would have been made before the change. If somebody has changed the clip by hand, leave it and say so once: "Ball was changed by hand, so its frames were not updated." with the button **Update anyway**.
+- The name is the picture's with a capital letter: `library/Ball.clip.yaml`; never over an existing file.
+- `ball.pixels.json` gets `"clip": "library/Ball.clip.yaml"`. When frames are added, removed, moved or held longer later, saving the picture writes the clip's keys again, **as long as** the clip is still only what Strobe made: compare it with what would have been made before the change. If somebody has changed the clip by hand, leave it and say so once: "Ball was changed by hand, so its frames were not updated." with the button **Update anyway**.
 
 ## 4. Sheets from outside
 

@@ -15,8 +15,8 @@ Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`
 ## The format, added to objects
 
 ```json
-{"id":"gate-1","name":"gate","clip":"library/Gate.clip.json","at":[6,1],"set":{"color":"#8b5a2b"}},
-{"id":"lever-1","clip":"library/Lever.clip.json","at":[2,4],"data":{"opens":"@gate-1","delay":0.5}},
+{"id":"gate-1","name":"gate","clip":"library/Gate.clip.yaml","at":[6,1],"set":{"color":"#8b5a2b"}},
+{"id":"lever-1","clip":"library/Lever.clip.yaml","at":[2,4],"data":{"opens":"@gate-1","delay":0.5}},
 {"id":"area-1","name":"trap","at":[3,3],"covers":[2,1],"data":{"damage":10}}
 ```
 

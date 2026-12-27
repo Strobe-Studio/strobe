@@ -41,7 +41,7 @@ Command to the state: `film: { length, fps, shots: [{id, name, note, start, leng
 
 ## Rendering
 
-`strobe render boards/story.board.json --out story.mp4` gives the film with sound, by the same path as scenes: a loop over the frames, and `audio(film)` for the sound part. `--out story.png` stays the picture of the board (260), so the end decides. `--from shot-2` and `--to shot-4` choose a part.
+`strobe render boards/story.board.yaml --out story.mp4` gives the film with sound, by the same path as scenes: a loop over the frames, and `audio(film)` for the sound part. `--out story.png` stays the picture of the board (260), so the end decides. `--from shot-2` and `--to shot-4` choose a part.
 
 ## Tests
 
@@ -55,7 +55,7 @@ Put the test boards in the tests themselves. Do not change `examples/first-bounc
 
 ## The guide for agents
 
-In the `boards` skill: "To see it as a film: `strobe render boards/story.board.json --out /tmp/story.mp4`, or look at single shots with `--pictures`."
+In the `boards` skill: "To see it as a film: `strobe render boards/story.board.yaml --out /tmp/story.mp4`, or look at single shots with `--pictures`."
 
 ## Left out
 

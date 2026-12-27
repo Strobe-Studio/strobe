@@ -64,14 +64,14 @@ ground:
   row: auto
   cell: ','
   order: rows
-  frames: library/tiles/Tile.clip.json
+  frames: library/tiles/Tile.clip.yaml
   first: 1
   tile: {'1': {name: grass, walk: true}, '2': {name: wall, walk: false, high: 2}}
 objects:
   - take: things/thing
     col: cx
     row: cy
-    clip: {from: look, is: {'art::Guard': library/units/Guard.clip.json}}
+    clip: {from: look, is: {'art::Guard': library/units/Guard.clip.yaml}}
     set: {health: stats@health}
     data: {team: team}
 data: {goal: goal}
@@ -80,7 +80,7 @@ data: {goal: goal}
 - Paths go through elements with `/`, attributes with `@`; for arrays `[0]`.
 - For levels set in a function: `"each": { "in": "makeLevel", "group": 2 }`, and paths are the names in the piece: `"take": "map"`; for `starts = [[0,3],…]` an object with `"take": "starts", "col": 0, "row": 1, "set": { "side": "=player" }` (`=` gives the text itself); a single place such as `goal = [2,1]` is a list with one entry. Two lists for two sides are two entries.
 - `"names"`: a list in the scripts that has the levels' names in the same order, else `mission-03`.
-- **`frames`:** very often all tiles are the frames of one clip, and the code shows frame number + 1 (`"first": 1`). Each number that is used becomes a tile. A tile set can show only whole clips, so each gets a small clip, `library/tiles/tile-07.clip.json`, with the names from `tile` or the clip's labels. It holds **one instance** of the old clip, with the look set (`"set": { "look": "grass" }`) when 578 made a choice of it, else with `play: "hold"` and `first`. The drawing stays in the one old clip.
+- **`frames`:** very often all tiles are the frames of one clip, and the code shows frame number + 1 (`"first": 1`). Each number that is used becomes a tile. A tile set can show only whole clips, so each gets a small clip, `library/tiles/tile-07.clip.yaml`, with the names from `tile` or the clip's labels. It holds **one instance** of the old clip, with the look set (`"set": { "look": "grass" }`) when 578 made a choice of it, else with `play: "hold"` and `first`. The drawing stays in the one old clip.
 - **Mirrored tiles:** what is mirrored inside a frame stays so by itself. When the old code mirrors a tile (`scaleX = -1`, a number that means "the same, turned around"), write `"mirror": true` at that number in `tile`: its small clip holds the instance with `flip`. The skill says to look for this. It has nothing to do with `flip` of the view.
 - **The view** comes from the old sums. The skill shows how to read them: `x = (col - row) * T; y = (col + row) * T / 2` is `iso` with tiles of `2T` by `T`; `x = col * T` is `square`; `(row - col)` is `iso` with `"flip": true`.
 - `order: "columns"` for `map[x][y]`: the most frequent mistake. Without it the tool guesses from the sizes and says so.

@@ -36,7 +36,7 @@ XML with `quick-xml = "0.43"` (MIT). Read by local names; an unknown element is 
 
 ## Names
 
-`name` `units/soldier/front/walk` becomes `library/units/soldier/front/walk.clip.json`. Folders stay as they were: they are the best description there is. Only what `clip_path` (090) refuses is changed. The old name goes into `references/flash/library.csv` (584), with `from` as `fla`; the class name, when there is one, into one more column `class`.
+`name` `units/soldier/front/walk` becomes `library/units/soldier/front/walk.clip.yaml`. Folders stay as they were: they are the best description there is. Only what `clip_path` (090) refuses is changed. The old name goes into `references/flash/library.csv` (584), with `from` as `fla`; the class name, when there is one, into one more column `class`.
 
 ## Shapes: shape.rs
 

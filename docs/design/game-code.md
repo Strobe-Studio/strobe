@@ -16,7 +16,7 @@ What plans 500 to 592 build. It fills in "Code", "Settings" and "Buttons" of `li
 | a tween library, `onComplete` | `await this.to({ x, y }, 0.5)` |
 | `SharedObject` | `save` |
 
-One file beside each clip or scene that needs one: `library/Ball.ts` next to `library/Ball.clip.json`, `scenes/level-1.ts` next to `scenes/level-1.scene.json`. Code that belongs to no clip goes in `logic/`. A clip without a file is a plain `Clip`.
+One file beside each clip or scene that needs one: `library/Ball.ts` next to `library/Ball.clip.yaml`, `scenes/level-1.ts` next to `scenes/level-1.scene.yaml`. Code that belongs to no clip goes in `logic/`. A clip without a file is a plain `Clip`.
 
 ```ts
 import { Clip, keys } from "strobe";

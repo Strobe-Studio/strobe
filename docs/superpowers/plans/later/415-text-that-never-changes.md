@@ -43,7 +43,7 @@ Moving, turning, fading, colours, and ties of `fill`, `stroke`, `opacity` and `s
 
 `KNOWN` in `strobe-pack` gets `"text"`.
 
-The report of 410 gets `text: "none" | "fixed" | "live"` and, for live, up to three reasons in words: "scenes/level.scene.json: score shows {score}", "library/Button.clip.json: words shows {label}". The command prints one line: "Text is laid out while it runs, because of score in scenes/level.scene.json and 2 more."
+The report of 410 gets `text: "none" | "fixed" | "live"` and, for live, up to three reasons in words: "scenes/level.scene.yaml: score shows {score}", "library/Button.clip.yaml: words shows {label}". The command prints one line: "Text is laid out while it runs, because of score in scenes/level.scene.yaml and 2 more."
 
 ## Tests
 

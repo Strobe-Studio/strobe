@@ -7,11 +7,13 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A board is a scene file with frames on an endless page. This plan does the file, the commands on frames and drawing it; the page in the window is 270. It carries out "Boards" in `docs/design/text-and-boards.md`.
 
-Files: `crates/strobe-player/src/format.rs`, new `src/board.rs`; `crates/strobe-core/src/editor.rs`, new `boards.rs`, new `tests/boards.rs`, `project.rs`, `check.rs`; `crates/strobe-cli/src/render.rs`; the template's `AGENTS.md`.
+> Boards are YAML in the form of 057, read by `scene_text.rs` (056) and written by it, one frame and one arrow per line. The JSON below shows the content.
+
+Files: `crates/strobe-core/src/scene_text.rs`; `crates/strobe-player/src/format.rs`, new `src/board.rs`; `crates/strobe-core/src/editor.rs`, new `boards.rs`, new `tests/boards.rs`, `project.rs`, `check.rs`; `crates/strobe-cli/src/render.rs`; the template's `AGENTS.md`.
 
 ## The format
 
-`boards/story.board.json`, read by the same `Scene::parse`:
+`boards/story.board.yaml`, read by the same `Scene::parse`:
 
 ```json
 {
@@ -37,11 +39,11 @@ pub enum FrameKind { Shot, Screen, Character, Sketch }
 pub struct Arrow { pub id: String, pub from: String, pub at: String /* a shape's name in it */, pub to: String, pub text: String }
 ```
 
-- `Scene` gets `pub board: Option<Board>`, left out of files without one. The end `.board.json` and the part `board` belong together; one without the other is an error.
+- `Scene` gets `pub board: Option<Board>`, left out of files without one. The end `.board.yaml` and the part `board` belong together; one without the other is an error.
 - A board has `length` 1, and each layer has one key at 1. More is an error: "A board has no timeline. Put moving things in a clip."
 - `size` is the game's screen and the size of a new frame. `fps` is used when the shots play.
 - `seconds` and `sounds` only for shots; over 0, at most 600. Left out: 2.
-- Frames: at least 1 by 1, ids unique among frames, shapes and arrows, since `boards/story.board.json#shot-2` is how other files point at one. `to_text` writes one frame and one arrow per line.
+- Frames: at least 1 by 1, ids unique among frames, shapes and arrows, since `boards/story.board.yaml#shot-2` is how other files point at one. `to_text` and `scene_text` write one frame and one arrow per line.
 - Frames may overlap or be turned over by others: a later one is in front.
 - `at` and ends of arrows that lead nowhere are kept, and `strobe check` reports them. Deleting a frame in the editor takes its arrows along.
 - `VERSION` stays 1.
@@ -85,9 +87,9 @@ pub fn extent(scene: &Scene) -> [f32; 4]
 
 ## Elsewhere
 
-- `kind()` gives `"board"` for `.board.json`. `misplaced`: "boards belong in boards/". Everything that walks over scenes and clips (checks, uses, reading files, renames of styles) also walks over boards.
+- `kind()` gives `"board"` for `.board.yaml`. `misplaced`: "boards belong in boards/". Everything that walks over scenes and clips (checks, uses, reading files, renames of styles) also walks over boards.
 - `Studio.add_board(name)` makes one with three shots in a row, empty, and four layers, front to back: Notes, Characters, Things, Background (`docs/design/script-to-boards.md`). The chosen one is Things. In the file they stand back to front, as in a scene.
-- `strobe render boards/story.board.json#shot-2 --out shot.png` makes a picture of one frame; without `#…`, of the whole board, at most 4,096 wide.
+- `strobe render boards/story.board.yaml#shot-2 --out shot.png` makes a picture of one frame; without `#…`, of the whole board, at most 4,096 wide.
 - `strobe check`: ends of arrows, sounds that are not there, two shots with one name.
 
 ## Tests
@@ -102,7 +104,7 @@ pub fn extent(scene: &Scene) -> [f32; 4]
 
 ## The guide for agents
 
-In the template's `AGENTS.md`: `boards/` holds `.board.json` files, one paragraph and the example's frames. The full skill comes in 280.
+In the template's `AGENTS.md`: `boards/` holds `.board.yaml` files, one paragraph and the example's frames. The full skill comes in 280.
 
 ## Left out
 

@@ -35,7 +35,7 @@ It stands on a scene or clip file, and on a layer, where it goes before the file
 - **Properties:** a section "AI" as in the mockup's clip view (`#clip`), with a menu "Finished": "Not decided", "Rough, redraw it", "Reference only", "Final, leave it". With nothing selected it is about the file; when a layer's name was clicked last, about that layer, and the section says which. Leave out "Made from"; it comes with the agents.
 - **Timeline:** a layer with a mark of its own shows a small sign after its name: R (reference, purple as the mockup's guide track), ~ (rough, yellow) or a check (final, green), with the full words as its accessibility label. Right click on a layer: the four choices, one line each ("Mark as rough" and so on).
 - **Library:** the same sign beside a clip's name.
-- `strobe marks [folder]` prints one line for each marked file and layer: `rough  library/Ball.clip.json`, `reference  scenes/one.scene.json: Pose sketch`. Agents use it as their list of work.
+- `strobe marks [folder]` prints one line for each marked file and layer: `rough  library/Ball.clip.yaml`, `reference  scenes/one.scene.yaml: Pose sketch`. Agents use it as their list of work.
 
 ## The guides
 

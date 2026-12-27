@@ -22,12 +22,12 @@ Dependencies: `serde` (derive), `serde_json`, `miniz_oxide = "0.9"` with its def
 ```
 
 ```json
-{ "game": { "name": "First bounce", "id": "first-bounce", "start": "scenes/first-bounce.scene.json",
+{ "game": { "name": "First bounce", "id": "first-bounce", "start": "scenes/first-bounce.scene.yaml",
             "size": [1280, 720], "background": "#fde7c3", "step": 60 },
   "needs": [],
   "ready": 1,
   "parts": [ { "size": 5120, "raw": 20480 }, { "size": 44144 } ],
-  "files": [ ["scenes/first-bounce.scene.json", 0, 0, 2211], ["audio/bounce.wav", 1, 0, 44144] ] }
+  "files": [ ["scenes/first-bounce.scene.yaml", 0, 0, 2211], ["audio/bounce.wav", 1, 0, 44144] ] }
 ```
 
 - `parts[].size` is the size in the file. With `raw`, the part is packed with raw deflate and `raw` is its size unpacked.

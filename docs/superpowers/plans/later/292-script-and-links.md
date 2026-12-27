@@ -46,16 +46,16 @@ Nothing is stored about being out of date; it is worked out from the text. Nothi
 docs/script.md: 11 passages
 
 The hill
-  line 5   same      boards/story.board.json#shot-1     "A boy stands on a hill at…"
-  line 7   CHANGED   boards/story.board.json#shot-2
+  line 5   same      boards/story.board.yaml#shot-1     "A boy stands on a hill at…"
+  line 7   CHANGED   boards/story.board.yaml#shot-2
            was: He sees a small robot stuck in a tree and laughs.
            now: He sees a tiny robot stuck in a tall tree and starts to laugh.
   line 9   not drawn "BOY: How did you get up there?"
 Gone from the script
-  boards/story.board.json#shot-9   "They fly away."
+  boards/story.board.yaml#shot-9   "They fly away."
 ```
 
-`--json` gives data, `--changed` only what needs work. `strobe script --right boards/story.board.json#shot-2` says it is still right. `strobe board` (280) shows the passage and its state below each frame. `strobe check` tells each changed or gone link once, as a hint, not as a fault: exit code 0 when there is nothing else.
+`--json` gives data, `--changed` only what needs work. `strobe script --right boards/story.board.yaml#shot-2` says it is still right. `strobe board` (280) shows the passage and its state below each frame. `strobe check` tells each changed or gone link once, as a hint, not as a fault: exit code 0 when there is nothing else.
 
 ## The list: draft.rs
 

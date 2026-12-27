@@ -31,7 +31,7 @@ All run through `strobe change <board>`, are one undo step each, and have a line
 - `points` of a path may be given in the frame's coordinates without a box; the box is worked out.
 - Ids are made here. Names must be new in the frame; else "shot-1 already has a robot. Use redraw, or another name."
 - A shape outside the frame is an error that names it, unless `"over": true`.
-- `instance` places a clip: `{"kind":"clip","src":"library/Button.clip.json","name":"playButton","x":500,"y":480,"w":280,"h":72,"set":{"label":"Play"}}`.
+- `instance` places a clip: `{"kind":"clip","src":"library/Button.clip.yaml","name":"playButton","x":500,"y":480,"w":280,"h":72,"set":{"label":"Play"}}`.
 
 **`redraw`** `{"do":"redraw","frame":"shot-1"}`, or with `"names":["boy"]`: takes away what an agent drew and nobody changed, and answers what stayed: "Kept: robot, a person changed it." Then `draw` again. See "What stays".
 
@@ -41,7 +41,7 @@ All run through `strobe change <board>`, are one undo step each, and have a line
 {"do":"figure","frame":"shot-1","clip":"Boy","name":"boy","at":[640,620],"height":320,"pose":"point","faces":"left"}
 ```
 
-- `library/Boy.clip.json` is made when it is not there: a layer "Figure" with one key for each pose and a **label** with the pose's name. In each key a group "figure" with the groups head, body, leftArm, rightArm, leftLeg, rightLeg; arms and legs hold upper, lower and hand or foot. Each has its `pivot` at its joint, so turning it moves the limb. About 14 shapes, lines and ellipses, marked rough.
+- `library/Boy.clip.yaml` is made when it is not there: a layer "Figure" with one key for each pose and a **label** with the pose's name. In each key a group "figure" with the groups head, body, leftArm, rightArm, leftLeg, rightLeg; arms and legs hold upper, lower and hand or foot. Each has its `pivot` at its joint, so turning it moves the limb. About 14 shapes, lines and ellipses, marked rough.
 - The frame gets an instance, `play: "hold"`, `first` at the label, its feet at `at`, flipped for `faces`.
 - Poses: `stand walk run sit crouch point wave fall lie`. `"build":"child" | "adult" | "round" | "robot"` changes the proportions.
 - **Own poses:** `"pose":"reach","like":"stand","turn":{"leftArm":-110,"leftArm.lower":-20,"head":10}` adds a key with a new label. Angles in degrees, from `like`.

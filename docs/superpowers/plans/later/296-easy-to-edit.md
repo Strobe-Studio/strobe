@@ -43,7 +43,7 @@ pub fn look(project: &Project, scene: &Scene, only: Option<&HashSet<String>>) ->
 
 Findings of this kind have `easy: true`, stand under their own heading "Hard to edit" and count for the exit code of `strobe check`, so an agent's work is not done while there are any. In the window's footer they count like others. `{"do":"draw"}` through the tool `change` answers with the findings of the frame it just touched, at most 5 lines, so an agent sees them at once.
 
-A person can say **It is fine**: `strobe check --fine boards/story.board.json#shot-2` takes the entries out of `made`; from then on the drawing is the person's.
+A person can say **It is fine**: `strobe check --fine boards/story.board.yaml#shot-2` takes the entries out of `made`; from then on the drawing is the person's.
 
 It must stay cheap: the check runs in the background every few seconds. A board of 200 frames with 20 shapes under 30 ms in a release build.
 

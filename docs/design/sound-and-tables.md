@@ -4,7 +4,7 @@ What steps 300 to 390 build. The pictures are `ui-mockup.html#sound`, `#midi` an
 
 ## The original is never changed
 
-What you set for a sound is kept beside it, in a file with the same name and `.json` at the end. No such file: the sound plays as it is.
+What you set for a sound is kept beside it, in a file with the same name and `.yaml` at the end. No such file: the sound plays as it is.
 
 ```yaml
 # audio/bounce.wav.yaml
@@ -21,6 +21,16 @@ vary: 0.05
 - `start` and `end` in seconds of the file. `volume` 1 is as recorded, up to 4. `pitch` in half steps; like a tape, higher is also shorter. `vary` changes pitch and volume a little each time, by at most this part, so ten footsteps are not the same footstep.
 - The Files list does not show these files. Moving or renaming a sound takes them along.
 - It applies wherever the sound is used. One use can add its own.
+
+## Sounds made of layers
+
+A finished recording of a shot or a door can be made louder or shorter, but not "heavier". So a sound may be put together, as sound designers do it: `audio/rifle.sound.yaml` names its layers (crack, body, thump, bolt), each a recording or a simple wave, with when, how loud, how high and how bright, and for the whole its punch, its place and its distance. The recordings stay as they are. The whole format is in plan 302. Picture: `ui-mockup.html#layers`.
+
+- **People and agents change the same numbers:** the page (305), `strobe sound` and MCP (303). A locked layer is left alone.
+- **The place makes the echo,** not the recording. So layers are recorded or asked for dry, and one shot fits a street and a forest.
+- **It is made once, in six versions when something varies,** and is then an ordinary sound for mixer, video and game. That takes a few milliseconds and needs no effects while playing.
+- **Where layers come from:** a file, a microphone (330), a sound model (306), or waves. `source` says it.
+- **How a game should sound** stands in `docs/sound-style.md` of the project, beside `art-style.md`; the guides send everyone there before a sound is made (303).
 
 ## In a scene
 
@@ -109,4 +119,4 @@ Beach ball,ball,4,1.6,15,=[@weight]*[@bounce]+LEVEL*2
 
 ## Left out for now
 
-Effects such as echo, sounds inside clips (they come with game logic), pitch without changing the length, cell colours and formats, sorting and filters, Excel files.
+Effects while playing, a place chosen by the map, sounds inside clips (they come with game logic), pitch without changing the length, cell colours and formats, sorting and filters, Excel files.

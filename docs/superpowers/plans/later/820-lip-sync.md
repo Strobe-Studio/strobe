@@ -12,7 +12,7 @@ Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/directed
 
 ## Files
 
-New `crates/strobe-core/src/lipsync.rs`, `tests/lipsync.rs`; `editor.rs` (three commands); `format.rs` (one field); `crates/strobe-cli/src/tools.rs`; `examples/first-bounce/library/Mouth.clip.json`; `src/timeline.tsx`, `src/properties.tsx`, `src/commands.ts`; `LipSync.test.tsx`; the template's `scenes` skill.
+New `crates/strobe-core/src/lipsync.rs`, `tests/lipsync.rs`; `editor.rs` (three commands); `format.rs` (one field); `crates/strobe-cli/src/tools.rs`; `examples/first-bounce/library/Mouth.clip.yaml`; `src/timeline.tsx`, `src/properties.tsx`, `src/commands.ts`; `LipSync.test.tsx`; the template's `scenes` skill.
 
 ## A mouth
 
@@ -23,7 +23,7 @@ A clip with labels `A` to `F` and, if wanted, `G`, `H`, `X`, one frame each. Mis
 Nothing new is drawn: the mouth is an instance with `play: "hold"`, and each change of shape is a key of its layer whose `first` is the frame of that label.
 
 ```json
-{"at": 14, "shapes": [{"id":"mouth","kind":"clip","src":"library/Mouth.clip.json","x":610,"y":300,"w":60,"h":40,"play":"hold","first":4}]}
+{"at": 14, "shapes": [{"id":"mouth","kind":"clip","src":"library/Mouth.clip.yaml","x":610,"y":300,"w":60,"h":40,"play":"hold","first":4}]}
 ```
 
 The mouth has to follow the head. So the instance normally lives **inside the head's clip or group**, and the keys are there. When the instance is in a clip, the clip's own timeline must run with the scene (`play: "follow"`); if it does not, the command offers to set it.

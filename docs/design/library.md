@@ -4,7 +4,7 @@ What the library, vector and game logic steps build. File names and field names 
 
 ## One thing: the clip
 
-A clip is a drawing with its own size, layers and timeline, saved as `library/<Name>.clip.json`. It uses the same layers, keys and shapes as a scene. A scene places **instances** of it: a shape of kind `clip` with a `src`, its own position, turn, tint and opacity, and an instance name such as `ball` that code can use.
+A clip is a drawing with its own size, layers and timeline, saved as `library/<Name>.clip.yaml`. It uses the same layers, keys and shapes as a scene. A scene places **instances** of it: a shape of kind `clip` with a `src`, its own position, turn, tint and opacity, and an instance name such as `ball` that code can use.
 
 Flash had three kinds of symbol. Here they are three ways to use one clip, so nothing has to be converted later:
 
@@ -53,7 +53,7 @@ An instance keeps only what it changes: `"set": { "label": "Play" }`.
 
 ## Code
 
-TypeScript, one file beside each clip or scene that needs one: `library/Ball.ts` next to `library/Ball.clip.json`.
+TypeScript, one file beside each clip or scene that needs one: `library/Ball.ts` next to `library/Ball.clip.yaml`.
 
 ```ts
 import { Clip } from "strobe";

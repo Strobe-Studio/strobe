@@ -80,7 +80,7 @@ Status: the first version works. You can write documents, draw shapes, set start
 - An automatic player checks that a level can be finished and reports where it got stuck.
 
 ## File formats (a project is a plain folder)
-- Prose: Markdown. Lists and stats: CSV. Scenes and animation: compact JSON. Levels: text grid with a legend, plus an object list.
+- Prose: Markdown. Lists and stats: CSV. Scenes and animation: YAML, one line for each shape. Levels: text grid with a legend, plus an object list.
 - Music: MIDI. Art: SVG and PNG. Game logic: TypeScript.
 - People never need to see these files. Agents get short summaries first.
 

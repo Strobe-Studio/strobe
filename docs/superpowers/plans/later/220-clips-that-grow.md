@@ -11,7 +11,7 @@ Files: `crates/strobe-player/src/format.rs`, `settings.rs`, new `grow.rs`, `pain
 
 ## The format
 
-On the clip, `library/Button.clip.json`:
+On the clip, `library/Button.clip.yaml`:
 
 ```json
 "size":[200,60], "resize":"pins", "grow":{"text":"words","across":24}

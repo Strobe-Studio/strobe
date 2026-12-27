@@ -42,7 +42,7 @@ In Files' dots menu: **Comments**, a list for the whole project by file, with Op
 
 ## Sending
 
-A new agent gets a task named after the first words. The message holds: the file; the place in words ("frames 12 to 15 of Ball in scenes/bounce.scene.json"); the marked text with the paragraph around it, or a picture of the frame with the area outlined in yellow (`About` from 740); the comment.
+A new agent gets a task named after the first words. The message holds: the file; the place in words ("frames 12 to 15 of Ball in scenes/bounce.scene.yaml"); the marked text with the paragraph around it, or a picture of the frame with the area outlined in yellow (`About` from 740); the comment.
 
 **The answer:** while an agent works on a comment, its last `Says` entry of that turn is added to `says`, cut at 600 letters with "More" leading to its tab. An agent can answer better itself with the tool below; then that counts instead. The state becomes `answered`. When its change waits to be kept, the box has the same Drop, Keep and Compare.
 

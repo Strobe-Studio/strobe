@@ -18,7 +18,7 @@ A symbol's own zero point can lie anywhere; a clip's box begins at its top left.
 - normally the symbol's zero point, so that `x` and `y` in game code are what `x` and `y` were in the old scripts;
 - when the instance is turned or resized by a tween: its `transformationPoint` (a `Point` in the symbol's own coordinates), or the arm turns around the wrong end.
 
-**A symbol in the library stays one clip,** even with one frame and used once: 190's rule that turns such sprites into groups is not for `.fla` files. Every movement that uses the arm names the same `Arm.clip.json`. Never copy a part's drawing into the clip that uses it. That is what makes a remaster possible: change the arm once, and it is new everywhere (583 proves it).
+**A symbol in the library stays one clip,** even with one frame and used once: 190's rule that turns such sprites into groups is not for `.fla` files. Every movement that uses the arm names the same `Arm.clip.yaml`. Never copy a part's drawing into the clip that uses it. That is what makes a remaster possible: change the arm once, and it is new everywhere (583 proves it).
 
 **Mirrored stays mirrored.** Tiles and parts are often one drawing, turned around. A `Matrix` whose `a*d - b*c` is below 0 is `flip: true`, through `set_placing` (030), which also finds the turn and slant that go with it; both sides negative is half a turn, not a flip. The box stays positive. In motion objects a `Scale_X` or `Scale_Y` below 0 is the same. When the sign changes from one key to the next there is nothing in between: the first key holds and has no tween, with a note. When it changes inside a motion object, put a key at that frame. `track` (581) never joins a mirrored with an unmirrored frame. This also holds for bitmaps, groups and masks.
 
@@ -26,7 +26,7 @@ A symbol's own zero point can lie anywhere; a clip's box begins at its top left.
 
 | In the file | In Strobe |
 |---|---|
-| `DOMTimeline` in the document | a scene each, `scenes/<name>.scene.json` |
+| `DOMTimeline` in the document | a scene each, `scenes/<name>.scene.yaml` |
 | `DOMLayer`, top first in the file | layers, back to front here, with their names. `visible="false"` is `hidden`, `locked` stays |
 | `layerType="folder"`, `parentLayerIndex` | folders (180) |
 | `layerType="mask"` and the layers that point to it | a folder with a `mask` layer |

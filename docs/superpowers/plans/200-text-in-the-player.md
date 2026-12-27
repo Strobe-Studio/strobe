@@ -106,7 +106,7 @@ A new project gets `fonts/Inter.ttf`, `fonts/Inter-OFL.txt` and `fonts/styles.ya
 
 A project made before this, without a styles file, falls back to that same built-in font in the editor, and the first new text (230) writes both files.
 
-`strobe check`: a style that does not exist ("scenes/a.scene.json: shape-4 uses the style Headline, which fonts/styles.yaml does not have"), a font file that does not exist, two styles with one name, and characters missing from the fonts, one line per scene and style.
+`strobe check`: a style that does not exist ("scenes/a.scene.yaml: shape-4 uses the style Headline, which fonts/styles.yaml does not have"), a font file that does not exist, two styles with one name, and characters missing from the fonts, one line per scene and style.
 
 ## Tests
 

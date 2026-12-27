@@ -44,7 +44,7 @@ A rule is a card: **When** something happens, **If** something is so, **Then** d
 
 ```yaml
 strobe: 1
-for: library/Hero.clip.json
+for: library/Hero.clip.yaml
 rules:
   - id: rule-1
     name: Coins

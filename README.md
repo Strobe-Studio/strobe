@@ -1,0 +1,67 @@
+# Strobe
+
+A free, open-source desktop app for making 2D animations and games by directing them: write what should happen, draw the start and the end, and let the app or an AI agent make the middle. It keeps the spirit of Flash 8: vector shapes, a timeline, tweens.
+
+![Strobe: playing the example, then drawing a ball, changing it on a later frame and letting the app make the middle](docs/media/app.webp)
+
+**This is an early version, and not ready for real work yet.** Today you can:
+
+- open a project, which is a plain folder, and edit its Markdown documents;
+- draw rectangles, ellipses, lines and pencil shapes on layers;
+- draw a start frame and an end frame, and choose how one turns into the other;
+- play the scene, with its sound files and captions. Everything saves itself;
+- turn an old Flash film (`.swf`) into a project, and a scene into an MP4 video, from the command line.
+
+AI agents, adding sound inside the app, levels, game logic and web and native exports are planned and not built yet: see [the plan](docs/plan.md).
+
+## An old Flash film, opened in Strobe
+
+![The same seven seconds twice: the original Flash film on the left, Strobe on the right](docs/media/showdown.webp)
+
+The Ultimate Showdown of Ultimate Destiny, imported from its `.swf`. Every drawing is still a vector shape you can edit, and Strobe fills in the frames between the originals: 24 a second instead of 12.
+
+The film is by Altf4 (animation) and Lemon Demon (music). It is shown here as a demonstration, belongs to its makers, and is not covered by this project's licences.
+
+## Run it
+
+Strobe needs [Rust](https://rustup.rs) and [nsh](https://nsh.dev) 0.11. It has only been tried on Linux so far. The first build takes about 15 minutes; later ones take seconds.
+
+```sh
+nsh run --target linux
+STROBE_PROJECT=examples/first-bounce nsh run --target linux   # with the example open
+scripts/test.sh                                               # engine tests, then the real window
+```
+
+## Command line
+
+```sh
+cargo build --release -p strobe-cli
+target/release/strobe import-swf film.swf my-film          # a new project folder
+target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
+```
+
+Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.srt` file beside the video. The import keeps drawings, movement, colours and the soundtrack, and turns subtitles into captions. Scripts and buttons do nothing yet.
+
+## Keys
+
+| Key | Does |
+| --- | --- |
+| V R O L P | Select, rectangle, ellipse, line, pencil |
+| Space | Play or stop |
+| Left, right | One frame back or on |
+| F6, F7 | Add a drawing, add an empty drawing |
+| Delete | Remove the selected shapes |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+
+## Where things are
+
+- `crates/strobe-player`: the file format, tweening and drawing. This is what will ship inside finished games.
+- `crates/strobe-gpu`, `crates/strobe-sound`: show that drawing with the graphics card, and play the sound. The sound file readers are built in.
+- `crates/strobe-cli`: the command line.
+- `crates/strobe-core`: projects on disk and every editing command.
+- `ext/strobe-native`: connects them to the window.
+- `App.tsx`, `src/`: the window itself.
+
+## Licence
+
+The editor is [AGPL-3.0](LICENSE). The player (`crates/strobe-player`, `crates/strobe-gpu` and `crates/strobe-sound`) is [Apache-2.0](crates/strobe-player/LICENSE), so games made with Strobe can use any licence. What you make is yours.

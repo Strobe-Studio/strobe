@@ -1,0 +1,12 @@
+[package]
+name = "strobe-gpu"
+description = "Draws a Strobe picture with the graphics card, in a window or into a file."
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+strobe-player = { path = "../strobe-player" }
+bytemuck = "1"
+# The version nsh uses, so the app and the player share this code.
+wgpu = "30"

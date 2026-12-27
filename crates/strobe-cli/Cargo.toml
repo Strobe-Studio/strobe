@@ -1,0 +1,17 @@
+[package]
+name = "strobe-cli"
+description = "Strobe from the command line: import Flash files, draw frames, make videos."
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-only"
+
+[[bin]]
+name = "strobe"
+path = "src/main.rs"
+
+[dependencies]
+strobe-core = { path = "../strobe-core" }
+strobe-player = { path = "../strobe-player" }
+strobe-gpu = { path = "../strobe-gpu" }
+swf = "0.5"
+pollster = "0.4"

@@ -1,0 +1,22 @@
+{
+  "name": "Strobe",
+  "id": "dev.strobe.editor",
+  "version": "0.1.0",
+  "build": 1,
+  "window": {
+    "title": "Strobe",
+    "defaultSize": {
+      "width": 1500,
+      "height": 920
+    },
+    "minSize": {
+      "width": 1000,
+      "height": 640
+    }
+  },
+  "dependencies": {
+    "strobe-native": {
+      "path": "ext/strobe-native"
+    }
+  }
+}

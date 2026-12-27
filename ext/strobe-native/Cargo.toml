@@ -1,0 +1,23 @@
+[package]
+name = "strobe-native"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+
+[dependencies]
+strobe-core = { path = "../../crates/strobe-core" }
+strobe-gpu = { path = "../../crates/strobe-gpu" }
+strobe-player = { path = "../../crates/strobe-player" }
+strobe-sound = { path = "../../crates/strobe-sound" }
+nsh-core = "0.11.1"
+nsh-gpu = "0.11.1"
+serde_json = "1"
+
+# The stage is drawn on every frame, so its code is optimised in development too.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev]
+opt-level = 1

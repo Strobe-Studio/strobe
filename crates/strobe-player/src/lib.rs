@@ -1,0 +1,11 @@
+//! The part of Strobe that ships inside finished work: the scene format, the
+//! in-betweens and the drawing. It knows nothing about editing.
+pub mod art;
+pub mod format;
+pub mod paint;
+pub mod tween;
+
+pub use lyon::math::point;
+pub use art::{Art, Library};
+pub use format::{Ease, Key, Kind, Layer, Scene, Shape};
+pub use paint::{Painter, Vertex};

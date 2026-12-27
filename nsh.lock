@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "strobe-native",
+      "version": "0.1.0",
+      "path": "ext/strobe-native",
+      "module": "strobe-native"
+    }
+  ]
+}

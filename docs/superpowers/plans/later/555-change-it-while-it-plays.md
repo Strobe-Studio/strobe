@@ -1,5 +1,5 @@
 # Changing the game while it plays, and actions in the window
-<!-- dangle: depends=550 -->
+<!-- dangle: depends=547 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `docs/design/window.md` and `.agents/skills/nsh-window/SKILL.md`.
 
@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 A saved change to code, a clip or a scene shows in the running game at once, without losing the place one had reached. And the things from 505 that need no code can be set in the window: actions on frames and what a button does.
 
-Files: `crates/strobe-game/js/strobe.js` (`reload`), `src/quick.rs`, `src/world.rs`; `crates/strobe-code/src/live.rs`; `ext/strobe-native/src/game.rs`; `crates/strobe-core/src/editor.rs`, `scenes.rs`; `src/properties.tsx`, `src/timeline.tsx`, `src/play.tsx`, `src/studio.ts`; new `crates/strobe-game/tests/reload.rs`, new `Actions.test.tsx`.
+Files: `crates/strobe-game/js/strobe.js` (`reload`), `src/quick.rs`, `src/world.rs`; `crates/strobe-code/src/open.rs`, `crates/strobe-core/src/live.rs`; `ext/strobe-native/src/game.rs`; `crates/strobe-core/src/editor.rs`, `scenes.rs`; `src/properties.tsx`, `src/timeline.tsx`, `src/play.tsx`, `src/studio.ts`; new `crates/strobe-game/tests/reload.rs`, new `Actions.test.tsx`.
 
 ## New code
 

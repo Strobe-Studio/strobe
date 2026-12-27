@@ -1,7 +1,7 @@
 # Scripts from a .fla of before Flash CS5
-<!-- dangle: depends=581 -->
+<!-- dangle: depends=584 -->
 
-Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-cli/src/flash/`, above all what 584 and 581 made.
+Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-cli/src/flash/`, above all what 584 made.
 
 ## Goal
 
@@ -22,7 +22,7 @@ It begins `D0 CF 11 E0` and is a compound file, a form Microsoft has published. 
 | `S 12 1230000000` | a symbol's timeline |
 | `M 3 1230000000` | a picture or sound: not read, these come from the `.swf` |
 
-The rest of the form was never described. Do **not** try to read it. What follows was checked on 16 real files of ActionScript 2 and 3, from about Flash 8 to CS4 (the versions were not read out). Every text in them that looks like the maker's script was found this way, 647 in all, and none was cut off.
+The rest of the form was never described. This plan reads only strings; keys and layers follow in 577, so keep the streams and the numbers of their symbols within reach. What follows was checked on 16 real files of ActionScript 2 and 3, from about Flash 8 to CS4 (the versions were not read out). Every text in them that looks like the maker's script was found this way, 647 in all, and none was cut off.
 
 **A string** in a stream is `FF FE FF`, its length in letters, then UTF-16 little-endian. The length is one byte; if that is `FF`, a `u16` follows; if that is `FFFF`, a `u32` follows. All three occur; one script had over 100,000 letters. Look for `FF FE FF`, take the string when it fits into the stream and is valid UTF-16, and go on **after** it; else go on one byte further. Never look for runs of readable letters instead: that also finds the words of text fields, and breaks at the first letter that is not Latin.
 
@@ -64,7 +64,7 @@ stop();
 
 - Line ends become `\n`; nothing else in a script is changed. Equal scripts in one symbol are written once: `// ---- 2 of 3, on a frame, 4 times`.
 - `library.csv` gets the column `script`.
-- The order in the stream is not the order of the frames. Never write a frame number that was not read; say it as above.
+- The order in the stream is layer by layer, not frame by frame (577 finds the frames). Never write a frame number that was not read; say it as above.
 - At the end one line: `Scripts: 41 from 30 symbols, 6,300 lines. 4 more from earlier saves are in left-over.`
 
 **Without `--swf`:** only the scripts, and: "Drawings and sounds of a .fla from before Flash CS5 cannot be read. Add its .swf: --swf game.swf". The exit code is 0.
@@ -87,7 +87,7 @@ A helper makes compound files with `cfb`'s own writer, with `Contents`, `P` and 
 
 ## Left out
 
-Drawings, timelines, sounds and pictures of older `.fla` files, frame numbers, folders of the library, names for clips (578), files of before Flash 8 (they may hold one byte a letter: when an `S` stream has no `FF FE FF` at all, say "This .fla is older than Flash 8; its scripts were not found."), the guide to the scripts and classes that exist only compiled (586).
+Drawings, sounds and pictures of older `.fla` files, keys, layers and frame numbers (577), folders of the library, names for clips (578), files of before Flash 8 (they may hold one byte a letter: when an `S` stream has no `FF FE FF` at all, say "This .fla is older than Flash 8; its scripts were not found."), the guide to the scripts and classes that exist only compiled (586).
 
 ## When you are done
 

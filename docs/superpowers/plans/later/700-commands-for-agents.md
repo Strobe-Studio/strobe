@@ -77,6 +77,8 @@ Labels: up 1, over 5
 
 More than 12 keys on a layer: the first 5, "… 4,981 more …", the last 2. With `frame`: every shape on that frame in one line: id, name, kind, place, size, turn, colors, and "between keys 1 and 12". What is inside a group or a shape stands indented under it. `all` lifts the limits. Put this in `summary.rs` as `pub fn scene(&Scene) -> String` and `pub fn frame(&Scene, u32) -> String`.
 
+A text shape (200) is shown as `words, style Title, "Press Play…"` with at most 40 letters, and `summary::difference` tells changed words and styles.
+
 ## change
 
 1. Open an `Editor` on the file, run each command, stop at the first error. The error names the command by its number: "Command 2: there is no shape called \"bal\"." Then nothing is saved.

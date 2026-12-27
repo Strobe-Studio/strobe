@@ -1,18 +1,49 @@
 # Plans
 
-Each file here is one job for one agent: it starts with nothing but the repository and the plan. These are step 4 of the build order in `docs/plan.md`: the library, movie clips and vector tools. The first ones settle the scene format, so read those before writing plans that use it.
+Each file here is one job for one agent: it starts with nothing but the repository and the plan.
 
-| Plans | What |
-|---|---|
-| 020 to 060 | The player: clipping and blending, groups, pictures, clips, settings and pins |
-| 070 to 080 | Groups, selecting, copy and paste, in the editor and the window |
-| 090 to 120 | Making clips, the Library tab, opening a clip, editing settings |
-| 130 to 136 | Zoom, grids and guides, snapping, isometric planes |
-| 140 to 175 | Drawing: points, pen, gradients, combining, knife, brush, bucket |
-| 180 to 185 | Layer folders and masks, the timeline, the mark Reference, Rough or Final |
-| 190 | Old Flash files become real clips |
+020 to 060 are the player: clipping and blending, groups, pictures, clips, settings and pins. After them comes **one chain that leads to a first game played in Strobe's window** as early as possible. Everything the first game does not need waits in `later/`.
 
-They run one after another. Nearly all of them change `editor.rs`, `format.rs` or `studio.ts`, so two at once would only make conflicts. The line `<!-- dangle: depends=... -->` in each plan says which one must land first.
+## The chain
+
+It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
+
+| Plan | What | What can be seen or tried after it | Really needs |
+|---|---|---|---|
+| 061 | Two script engines in one program: a trial | Nothing yet; a clear yes or no. **Everything with code rests on it** | 060 |
+| 500 | The running game: clips that live | Tests only | 060 |
+| 551 | Play the game in a tab | **First thing to see:** press Ctrl+Enter and clips move by themselves | 500 |
+| 584 | A `.swf` as material | Import an old game: every symbol and part is a clip you can open and play | order |
+| 585 | Scripts from an older `.fla` | Read the old scripts in `references/flash/scripts/` | 584 |
+| 577 | The maker's own keys from an older `.fla` | A walk has its layers and few keys instead of a key in every frame | 585 |
+| 578 | Names, and frames that are choices | Clips have names; a gun or clothes are a setting to pick | 577 |
+| 583 | Proof with one character | Change one arm and see it in every movement, also mirrored | 578 |
+| 505 | Buttons, presses, actions without code | By script: buttons change state, a press changes the scene | 500; order |
+| 510 | TypeScript to JavaScript | Tests only: mistakes with file and line | order |
+| 515 | Running code: the `Clip` class | Tests only: `start`, `update`, `onPress` run | 505, 510, 061 |
+| 550 | Playing with code: input, errors, console | **First thing to play:** press a button or a clip in the Play tab and code answers | 515, 551 |
+| 520 | Adding, removing, events, scenes | Clips that appear and go, sorted by depth | 515; order |
+| 522 | Moves over time, and waiting | `await this.to(…)`, `wait`, `ended` | 520 |
+| 535 | Keys and pointer in code | Steer something with the arrow keys or the mouse | 550 |
+| 565 | `strobe play`: a game played by script | Agents play and check by themselves; the skill `game-code` | 550, 535 |
+| 545 | Repeatable chance, tables of numbers | Change a number in `data/guns.csv` and the game follows | 565 |
+| 910 | The map file | `strobe check` reads a map | 545 |
+| 912 | What can be reached | Tests only | 910 |
+| 920 | Drawing maps | See an isometric map with things in front and behind | 910 |
+| 570 | Maps in code: places, standing, walking | Press a tile and a character walks there | 920, 520, 522, 535 |
+| 572 | A way, reach, sight, coloured tiles | Press a unit: where it can go turns blue | 570, 912 |
+| 200 | Text | Words in a scene and in a clip | 060; order |
+| 210 | Values in text | A number that flies up; a button with its own word | 200, 500 |
+| 300 | Sound settings and one mixer | Trim or quieten a sound with a small file beside it | 060; order |
+| 536 | Sounds from code | Hear a shot in the Play tab | 300, 565 |
+| 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
+| 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | all above |
+
+"order" means that the line in the plan also holds a plan back only to keep this order. They run one after another, because many change the same files.
+
+- **If 061 says no:** stop, and decide before 515. 500 and 551 are not touched by it, nor is the import.
+- **If 583 gets stuck,** the game can still go on: change `depends=500,583` in 505 to `depends=500`. Then 576 has to wait, too: it needs 578.
+- **After 591** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
 
 ## With dangle
 
@@ -29,10 +60,36 @@ dangle reads the plans as they are committed on `next`, so commit a changed plan
 
 ## By hand
 
-Take the lowest number that is not in `done/`. Give an agent the sentence "Carry out docs/superpowers/plans/020-....md", or do it yourself. When `scripts/test.sh` passes, commit, and move the plan to `done/`. No windows on the screen: `scripts/hidden.sh` goes before anything that opens one.
+Take the next one in the table that is not in `done/`. Give an agent the sentence "Carry out docs/superpowers/plans/061-....md", or do it yourself. When `scripts/test.sh` passes, commit, and move the plan to `done/`. No windows on the screen: `scripts/hidden.sh` goes before anything that opens one.
 
 If the code no longer fits a plan, the code is right: change the plan, and look whether later plans need the same change.
 
 ## The folder later/
 
-Plans for the steps after this one. dangle does not run plans in subfolders. They were written before the code they build on, so when a step has landed, check the next step's plans against the code, correct them, and move them up here.
+Plans for afterwards. dangle does not run plans in subfolders. Their own `depends` lines say their order. They were written before the code they build on, so check the next ones against the code, correct them, and move them up here.
+
+| Plans | What |
+|---|---|
+| 592 | The first piece of a real game, by hand |
+| 070 to 190 | Groups, clips, Library, settings, grids, drawing tools, layers in the window; old films become clips |
+| 700 to 790 | Agents |
+| 220 to 390 | Text, boards, sound and tables in the window; formulas |
+| 400 to 490 | Games for browsers and programs |
+| 507 to 567 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page |
+| 574, 915 to 950 | More maps in code; the map editor |
+| 579 to 590 | The rest of old Flash games: fewer keys, levels, lists of numbers, newer `.fla` files |
+| 600 to 690, 800 to 990 | Pixels, and everything else |
+
+**What was cut, and where the rest is**
+
+| In the chain | Left for later |
+|---|---|
+| 505 | 507: Tab, arrow keys, screen readers, checks |
+| 535, 536 | 537: gamepads, browsers, programs, `.mid` |
+| 545 | 547: saving, named values; 370: formulas |
+| 565 | 567: gamepads, saved values, the tool over MCP |
+| 570, 572 | 574: other maps, changed tiles, the camera, types |
+| 576, 584 | 579: pictures, buttons' words and areas, masks, data |
+| 910, 912, 920 | 915: changing maps |
+
+**Before 070 to 190 move up,** look at what the chain has made already: `clip_path` and `rename_clip` in `project.rs` (for 090 and 100); text styles, fonts, sound settings (`Project::beside`), maps and tile sets, which use files and must count in the Library's "Used in" and follow a rename (100); clips from a `.swf` in `flash/clips.rs` (190 has only films, folders and masks left); the Play tab beside Space (`docs/design/window.md`).

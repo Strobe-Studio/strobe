@@ -77,7 +77,7 @@ At most 8 at once; a ninth takes the place of the oldest that has ended, else -1
 
 No `AudioWorklet`: it needs a second file or a `blob:` address and a secure page, and one page from the disk (460) has neither for certain.
 
-For the code of 535: a song's `speed` is a singer made for `rate / speed`, whose samples are put into buffers of `rate`, so it goes like a tape and no seam is converted. Offer it as `new Song(…, { speed })`; nobody calls it yet.
+For the code of 537: a song's `speed` is a singer made for `rate / speed`, whose samples are put into buffers of `rate`, so it goes like a tape and no seam is converted. Offer it as `new Song(…, { speed })`; nobody calls it yet.
 
 ## Packing the instruments
 

@@ -63,7 +63,7 @@ A game whose `needs` has something the player cannot do must fail while publishi
 
 ## Left out
 
-Installers, stores, certificates, updates, phones, a 32-bit Windows player, saving a game's progress (545).
+Installers, stores, certificates, updates, phones, a 32-bit Windows player, saving a game's progress (547).
 
 ## When you are done
 

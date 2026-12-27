@@ -75,7 +75,7 @@ You can only try Linux. Build for Windows with `cargo check -p strobe-desktop --
 
 ## Left out
 
-Putting the game into the program, icons, signing (480), code, gamepads (515, 535), saving, phones.
+Putting the game into the program, icons, signing (480), code, gamepads (515, 537), saving, phones.
 
 ## When you are done
 

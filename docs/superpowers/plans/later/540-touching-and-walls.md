@@ -1,5 +1,5 @@
 # Touching things and stopping at walls
-<!-- dangle: depends=535 -->
+<!-- dangle: depends=537 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -50,7 +50,7 @@ hit.floor;                                     // stands on something: stopped w
 - `move` changes `x` and `y` of the clip, in what holds it. Holders may be moved, not turned: for a turned one, an error: "move works only in a holder that is not turned."
 - Things that carry (a moving platform) are left to the game; the skill shows six lines for it.
 
-Maps have walls of their own: 570.
+Maps have walls of their own: 574.
 
 ## Tests
 

@@ -1,5 +1,5 @@
 # Old levels become map files
-<!-- dangle: depends=586,570,950 -->
+<!-- dangle: depends=586,574,950 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `docs/design/maps.md`, `crates/strobe-map/src` and the template's `maps` skill.
 

@@ -1,5 +1,5 @@
 # Sound settings, and one mixer for playing and rendering
-<!-- dangle: depends=290 -->
+<!-- dangle: depends=210 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -67,7 +67,7 @@ impl Mix {
 
 - `Project::tuning(path) -> Result<Tuning, String>` reads the file beside a sound; a missing one is plain.
 - `files()` (the list for the window) leaves out `X.json` when `X` is a sound or a `.mid` in the same folder. `strobe check` still sees it, and says when one is broken or its sound is gone.
-- `Scenes::rename_item` and `delete_item` (100) take the settings along. Write `Project::beside(path) -> Option<String>` for it, and use it in the Library's list too, which must not show these files.
+- `Project::beside(path) -> Option<String>` gives the settings file of a sound. Renaming and deleting in the Library (100) use it when they are there.
 - The speaker looks at stamps, so an agent's change to the settings is heard at the next Play.
 
 ## Tests

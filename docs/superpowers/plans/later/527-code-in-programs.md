@@ -17,7 +17,7 @@ Files: `crates/strobe-desktop/Cargo.toml`, `src/lib.rs`, `src/shell.rs`, new `sr
 - `pass(seconds)`: full steps of `1/step`, at most a quarter of a second, the rest dropped.
 - `put(input)` gathers what came in until the next step.
 - `painter`: `Painter::living`.
-- `Out`: sounds go to the `Speaker` (for `press` and frame actions already here; 535 adds the calls from code), links to the system's browser (`open = "5"`, MIT) and only `http`, `https` and `mailto`, console lines to stderr.
+- `Out`: sounds go to the `Speaker` (for `press` and frame actions already here; 537 adds the calls from code), links to the system's browser (`open = "5"`, MIT) and only `http`, `https` and `mailto`, console lines to stderr.
 - Time limit for one call: 10 seconds, then that call is stopped and the game goes on.
 
 ## Input from winit (`src/input.rs`)
@@ -50,7 +50,7 @@ Publish to `linux` and run the result from another folder: the same.
 
 ## Left out
 
-Gamepads, sounds from code (535), saving (545), phones, code protection, reading files from code.
+Gamepads, sounds from code (537), saving (547), phones, code protection, reading files from code.
 
 ## When you are done
 

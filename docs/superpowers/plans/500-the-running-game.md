@@ -1,11 +1,11 @@
 # The running game: clips that live
-<!-- dangle: depends=490 -->
+<!-- dangle: depends=060 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
-Today a clip's frame is worked out from the scene's frame number (`play.rs` of plan 050). That is right for films, scrubbing and video, and stays. A game needs clips that stop, jump, move and appear on their own. This plan makes `crates/strobe-game` (Apache-2.0): the state of a running game, moved on in fixed steps, and drawn. No code and no input yet.
+Today a clip's frame is worked out from the scene's frame number (`play.rs` of plan 050). That is right for films, scrubbing and video, and stays. A game needs clips that stop, jump, move and appear on their own. This plan makes `crates/strobe-game` (Apache-2.0): the state of a running game, moved on in fixed steps, and drawn. No code and no input yet. 551 shows it in the window right after.
 
 Files: new `crates/strobe-game/Cargo.toml`, `LICENSE`, `src/lib.rs`, `src/world.rs`, `src/node.rs`, `tests/world.rs`; `crates/strobe-player/src/paint.rs`, `play.rs`, `format.rs` (the reserved names only), `lib.rs`; `AGENTS.md`.
 
@@ -64,7 +64,7 @@ The scene is a node like others: it plays and repeats by itself.
 
 **Who decides.** A property that code has set keeps that value until the node goes. Everything else keeps following the timeline, tweens included. The effective shape is the timeline's shape with the set properties put over it.
 
-**Settings.** `values` gives what `settings::values` gives, with what code has set on top. The scene has settings too (210): `set_value` on node 0 changes `{score}` in its texts. Draw with the way of `Painter::scene_with`. A clip that grows with its text (220) grows when code changes the text. `set_value` checks the name and type by the clip's list: `Button has no setting "lable". It has label, color and icon.`; `label takes text, not a number.` Passed-on settings (`tie: set.x`) of nodes inside follow at once.
+**Settings.** `values` gives what `settings::values` gives, with what code has set on top. The scene has settings too: `set_value` on node 0 keeps them, and shapes of the scene that are tied follow (210 shows them in texts). `set_value` checks the name and type by the clip's list: `Button has no setting "lable". It has label, color and icon.`; `label takes text, not a number.` Passed-on settings (`tie: set.x`) of nodes inside follow at once.
 
 **Depth.** Children of one holder that have `Depth` set (by code) are sorted by it, equal ones in their order; the group of them is drawn where the first of them would have been.
 
@@ -86,7 +86,7 @@ pub struct Shown<'a> { pub id: u32, pub frame: u32, pub shape: Cow<'a, Shape>, p
 pub fn living(&mut self, root: &dyn Living, scene: &Scene, frame: u32, library: &Library)
 ```
 
-Change the names or the cut if the code after 020 to 190 asks for it; what counts is that there is **one** function that draws a clip's layers, used by both, and that a scene in which code has changed nothing looks the same through both.
+Change the names or the cut if the code after 020 to 060 asks for it; what counts is that there is **one** function that draws a clip's layers, used by both, and that a scene in which code has changed nothing looks the same through both.
 
 ## Reserved names
 

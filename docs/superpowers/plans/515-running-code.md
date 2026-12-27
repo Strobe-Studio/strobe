@@ -1,5 +1,5 @@
 # Running code: the Clip class in QuickJS
-<!-- dangle: depends=510 -->
+<!-- dangle: depends=510,061 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -20,7 +20,7 @@ quick = ["dep:rquickjs"]
 rquickjs = { package = "quickjs-jit", version = "=0.15.3", default-features = false, features = ["std", "loader"], optional = true }
 ```
 
-MIT, QuickJS-ng 0.18 inside, built with a C compiler (every Rust setup has one). Its Rust name is `rquickjs`, and its calls are those of `rquickjs` 0.14. Features must be the same as, or part of, what nsh turns on. Do not use its JIT. In `strobe-web` the feature is off.
+MIT, QuickJS-ng 0.18 inside, built with a C compiler (every Rust setup has one). Its Rust name is `rquickjs`, and its calls are those of `rquickjs` 0.14. Features must be the same as, or part of, what nsh turns on. Do not use its JIT. Features and version are those that 061 tried in the window. A player for browsers has its own engine and leaves the feature off.
 
 Measured with it: 1,000 clips with a small `update`, two calls into Rust each, take 2.3 ms a step.
 
@@ -49,6 +49,7 @@ In `host.rs`, engine-free: `pub fn ask(world: &mut World, text: &str) -> String`
 - After `new`, look at the object's own fields: one that hides something of `Clip` (`x = 5;`) is an error: "library/Ball.ts sets x as a field. Set this.x in start() instead."
 - `play(what, { once, then })`, `stop()`, `goto(what)`, `part`, `name`, `parent`, `scene` (the object of node 0).
 - `Scene extends Clip`. Its `goto` with a scene's name tells `World` to change (505).
+- `gameMath`, which 510 puts in the place of `Math`, is a copy of `Math` for now; 545 gives it a `random` that can be repeated.
 - Frozen after set-up: `api`, `Clip.prototype`, so a game cannot break it for itself by accident.
 
 ## A step
@@ -94,7 +95,7 @@ Projects in memory, code given as TypeScript through `strobe-code` as a dev-depe
 - A field called `x`; NaN; `new Ball()`; `setTimeout`.
 - 100,000 rounds of making and forgetting objects: memory does not grow (`Runtime::memory_usage`).
 - The same game twice for 1,000 steps: every place of every node is the same.
-- With the feature off the crate builds for `wasm32-unknown-unknown`.
+- With the feature off the crate builds; also for `wasm32-unknown-unknown` when that target is installed.
 
 ## Left out
 

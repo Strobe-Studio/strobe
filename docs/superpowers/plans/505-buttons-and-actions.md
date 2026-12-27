@@ -1,13 +1,13 @@
 # Buttons, presses, and actions without code
-<!-- dangle: depends=500 -->
+<!-- dangle: depends=500,583 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `.agents/skills/scene-format/SKILL.md`.
 
 ## Goal
 
-The running game reacts to a pointer, the Tab key and a gamepad's cross: buttons show `up`, `over`, `down` and `off` by themselves. Frames and buttons can do simple things without code: stop, play a label, go to a scene, play a sound, open a link, or call a method by name.
+The running game reacts to a pointer: buttons show `up`, `over`, `down` and `off` by themselves. Frames and buttons can do simple things without code: stop, play a label, go to a scene, play a sound, open a link, or call a method by name.
 
-Files: `crates/strobe-player/src/format.rs`, `tween.rs`; `crates/strobe-game/src/world.rs`, new `src/input.rs`, `src/buttons.rs`, `src/actions.rs`, new `tests/buttons.rs`; `crates/strobe-core/src/check.rs`; the project template's `scenes` skill.
+Files: `crates/strobe-player/src/format.rs`, `tween.rs`; `crates/strobe-game/src/world.rs`, new `src/input.rs`, `src/buttons.rs`, `src/actions.rs`, new `tests/buttons.rs`; `ext/strobe-native/src/game.rs` (the call of `step`); the project template's `scenes` skill.
 
 ## The format
 
@@ -78,17 +78,9 @@ A node is a **button** when its clip has a label `up`. Any other instance reacts
 
 **Under the pointer:** go through the tree from front to back and take the first **reacting** node whose area has the point. The area: the outlines of what is on the clip's layer called `hit`, on the frame it shows, or on that layer's first drawing if it has none there; without such a layer, the painted shapes as `hits` in the editor finds them (move that function to `strobe-player` if it is in `strobe-core`; it must not be written twice). What does not react lets the pointer through, but a **menu** does not: while a visible node with `menu` is there, only what is in the front-most one reacts. Invisible, `off` or fully see-through nodes do not react. The `hit` layer is not drawn, here and in `Painter::scene`; the editor still shows it while the clip itself is open.
 
-**States:** `off` when switched off; `down` while the finger that pressed it is down and on it; `over` when the mouse is on it or it is chosen by key; else `up`. A changed state calls `play(state)`, if the clip has that label; without `over` or `down` it stays as it is; without `off` it shows `up` at half strength. A touch has no `over`: lifting the finger goes to `up`.
+**States:** `off` when switched off; `down` while the finger that pressed it is down and on it; `over` when the mouse is on it; else `up`. A changed state calls `play(state)`, if the clip has that label; without `over` or `down` it stays as it is; without `off` it shows `up` at half strength. A touch has no `over`: lifting the finger goes to `up`.
 
 **Press:** down and up of the same finger on the same button. Sliding off while down shows `over`, and letting go there tells `Release` but not `Press`. `Press` runs the instance's `press` action after `News::Press`. A button that goes away while it is down is forgotten.
-
-**Without a mouse:** `chosen: Option<Id>`. Tab and Shift+Tab go through the reacting nodes in the order they are drawn. Enter, Space or `a` presses the chosen one: `down` while held, `Press` when let go. Arrow keys, the cross and the left stick choose the nearest one in that direction only while a menu is open, or when something is chosen already by Tab; in a menu the first is chosen from the start, but shows `over` only once a key or gamepad was used. Moving the mouse ends choosing. `World::uses(&Input) -> bool` tells whether such a key was used up, so that 535 does not hand it to the game as well.
-
-`World::buttons(&self) -> Vec<{ id, says, off, x, y, w, h }>` for screen readers: `says`, else the value of a text setting `label`, else the instance's name, else the clip's name.
-
-## Checks
-
-`strobe check`: a `goto` that is neither label nor scene, or both ("goto "end" in scenes/main.scene.json is a label here and also a scene. The label wins."); a `play` label or sound that does not exist; a clip with `over` or `down` but no `up`.
 
 ## Tests
 
@@ -97,8 +89,8 @@ A node is a **button** when its clip has a label `up`. Any other instance reacts
 - Press and release within one step still presses.
 - Two overlapping buttons: the front one. One behind an open menu: nothing.
 - A `hit` layer larger than the picture; it is not among the painted vertices.
-- Tab, Enter, and the cross in a menu of 2 by 2 buttons.
 - Frame calls: passed over by speed, jumped over, on frame 1, in a loop without end.
+- `keys` in `Input` do nothing yet.
 - `off`: no news, half strength or the `off` label.
 - `press: goto` opens the other scene after the step, and its nodes are new.
 
@@ -108,7 +100,7 @@ In `scenes`: buttons, `press`, `calls`, `menu`, `says`, with one example of each
 
 ## Left out
 
-Fields for this in the window, showing calls in the timeline (555), code, playing the sounds, dragging.
+Fields for this in the window, showing calls in the timeline (555), code, playing the sounds, dragging. Choosing buttons without a mouse, the list for screen readers, and `strobe check` for actions: 507. `says` is read and kept already.
 
 ## When you are done
 

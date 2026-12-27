@@ -1,6 +1,6 @@
 # The map file and the strobe-map crate
 
-<!-- dangle: depends=490,515 -->
+<!-- dangle: depends=545 -->
 
 Carries out "Maps" and "Where the code lives" of `docs/design/maps.md`: the file, the tile set, and the sums between tiles and the screen. Nothing is drawn or edited yet.
 
@@ -12,7 +12,7 @@ Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`
 
 | File | What |
 |---|---|
-| `crates/strobe-map/Cargo.toml`, `LICENSE` | Apache-2.0 (copy the licence of `strobe-player`). Depends on `serde` and `serde_json` only |
+| `crates/strobe-map/Cargo.toml`, `LICENSE` | Apache-2.0 (copy the licence of `strobe-player`). Depends on `serde`, `serde_json` and `strobe-table` (545) only |
 | `crates/strobe-map/src/lib.rs` | |
 | `crates/strobe-map/src/format.rs` | `Map`, reading, checking, writing |
 | `crates/strobe-map/src/tiles.rs` | `TileSet`, `Tile` |
@@ -90,11 +90,12 @@ house,H,library/tiles/house.png,3x2,4,,no,
 | `covers` | columns by rows; empty is `1x1`, at most 16x16 |
 | `high` | how many steps tall it is, for what is in front; empty is 0, flat |
 | `slope` | `north`, `east`, `south`, `west`: the side that is one step higher |
+| `set` | settings for a clip in `show`: `look=water; tone=#336699`. So many tiles can come from **one** clip with a choice (060), as imported games have them |
 | `dx`, `dy` | moves the picture, in scene units |
 
 Every other column belongs to the game. Values become yes or no (`yes`, `no`, `true`, `false`), numbers, or text; empty means not set. North is towards smaller rows, east towards larger columns.
 
-Write the CSV reader yourself (quotes, doubled quotes, line breaks in quotes; `,` or `;` or a tab, by what the first line has), unless the table plans (200 to 390) left one in an Apache-2.0 crate that has no other dependencies.
+The CSV is read by `strobe-table`'s `Table::read` (545). Do not write a second reader.
 
 ## The crate's functions
 
@@ -131,7 +132,7 @@ Player maps from strangers go through `parse`. It must answer with a sentence, n
 
 ## In strobe-core
 
-`kind()`: `.map.json` is `map`, `.tiles.csv` is `tiles` (opens as a table). `misplaced`: both belong in `levels/`. `strobe check` reads every map and says: does not load; a legend name that the tile set does not have; a `show` or `clip` that does not exist; two wide tiles on one cell in one layer; an object outside the map; an object's `set` that the clip does not have (use the function plan 060 made for instances). Clips used only by maps count as used.
+`kind()`: `.map.json` is `map`, `.tiles.csv` is `tiles` (opens as a table). `misplaced`: both belong in `levels/`. `strobe check` reads every map and says: does not load; a legend name that the tile set does not have; a `show` or `clip` that does not exist; two wide tiles on one cell in one layer; an object outside the map; an object's or a tile's `set` that the clip does not have (use the function plan 060 made for instances).
 
 ## Tests
 
@@ -149,6 +150,6 @@ Skill `maps` in the template: the two files above, how rows line up with columns
 
 ## Left out
 
-Drawing (920), changing maps (915), edges (940), maps without end, six-cornered tiles.
+Drawing (920), ways and reach (912), changing maps (915), edges (940), maps without end, six-cornered tiles.
 
 Done when: `cargo test -q -p strobe-map -p strobe-core` and `scripts/test.sh`

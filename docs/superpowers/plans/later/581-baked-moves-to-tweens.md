@@ -1,11 +1,13 @@
 # Baked movements become a few keys again
-<!-- dangle: depends=584 -->
+<!-- dangle: depends=583 -->
 
 Read first: `AGENTS.md`, `docs/design/library.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `play`, `shape`, `flows`, `on_the_way` and `keys` in `crates/strobe-cli/src/flash.rs` (190 may have moved them), `tween.rs` of `strobe-player`, and plan 584.
 
 ## Goal
 
 A `.swf` has no tweens: every frame places every part again. This plan turns that back into few keys with tweens, so that a person can change a walk by moving four keys instead of fifteen. Effects keep their shape tweens, colour changes and fading as real tweens.
+
+Where there is an older `.fla`, 577 has taken the maker's own keys from it already, and those stay as they are. This plan is for everything else: no `.fla`, clips and layers where the two do not agree, and Flash CS4's own kind of tween. So `track` must be usable for one layer or one stretch between two given keys.
 
 Files: new `crates/strobe-cli/src/flash/moves.rs`; `flash/clips.rs` (calls it); new `crates/strobe-cli/tests/moves.rs`.
 
@@ -70,7 +72,7 @@ Without `--game`, `keys()` stays in use and gives the same files as before.
 
 ## Left out
 
-Guessing curves in time beyond the four eases, joining layers, paths, changing how the editor shows keys, choices (578).
+Guessing curves in time beyond the four eases, joining layers, keys from a `.fla` (577), paths, changing how the editor shows keys, choices (578).
 
 ## When you are done
 

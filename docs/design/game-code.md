@@ -1,6 +1,6 @@
 # Game code
 
-What plans 500 to 590 build. It fills in "Code", "Settings" and "Buttons" of `library.md`; where a detail differs, this file wins. The library, clips and settings (020 to 190), text and tables (200 to 390) and maps (`maps.md`, 910 to 950) come first.
+What plans 500 to 592 build. It fills in "Code", "Settings" and "Buttons" of `library.md`; where a detail differs, this file wins. Clips and settings (020 to 060) come first. What a first game needs of this is built before everything else, in the order that `docs/superpowers/plans/README.md` gives.
 
 ## The idea, for someone who knows Flash
 
@@ -170,7 +170,7 @@ Both run the same small library, `crates/strobe-game/js/strobe.js`, over the sam
 
 The aim is a **remaster or a remix**, made by an agent from what the old game leaves behind. Not a copy that runs the same.
 
-1. **The library comes first.** The `.swf` gives every drawing, part, movement, effect, picture and sound. Its movements are baked, one place for every frame; the import turns them back into few keys with tweens. Every part stays one clip. Names come from the `.swf`, from the `.fla` where the match is proven, and else from a list that the maker or an agent fills in before the import runs again. A clip whose frames were a choice, such as what a hand holds, becomes one clip with a setting of named choices, shared by all movements, so a change shows everywhere. Of an older `.fla` only the scripts can be read. A `.fla` of Flash CS5 or later is a zip of readable XML with real names and tweens; it is read too, but that comes last (580, 582).
+1. **The library comes first.** The `.swf` gives every drawing, part, movement, effect, picture and sound. An older `.fla` gives the maker's own layers, keys, tweens, names and scripts. The `.swf` has a place for every frame, and these frames decide for each clip whether the keys are right; where they are not, or there is no `.fla`, the import works few keys out of the frames. Every part stays one clip. What gets no proven name this way stands in a list that the maker or an agent fills in before the import runs again. A clip whose frames were a choice, such as what a hand holds, becomes one clip with a setting of named choices, shared by all movements, so a change shows everywhere. A strong glow around text becomes an outline; other filters are only noted. A `.fla` of Flash CS5 or later is a zip of readable XML with real names and tweens; it is read too, but that comes last (580, 582).
 2. **Scripts are for reading.** They lie in `references/flash/scripts/`, sorted like the library, with a guide to who does what and a table of all named numbers. A class that exists only compiled is listed with its names, its methods and what they use. We decompile no further, translate nothing and run nothing. The maker may put a decompiler's output beside the listing.
 3. **Levels become map files** by a short recipe, whether they were XML in a class, nested arrays in a function, or text. Lists of numbers, such as guns, become tables with column names in `data/`.
 4. **A skill, `remaster`,** leads the agent: learn the old game, agree on the new one with the person, put the material in order, build one piece that can be played, then more.

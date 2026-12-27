@@ -1,5 +1,5 @@
 # Text as a shape, in named styles
-<!-- dangle: depends=710 -->
+<!-- dangle: depends=572 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A scene can hold text. The player lays it out itself from font files in the project, so the editor, videos and the web show the same thing. This plan does the format, the styles file, layout and drawing. It carries out "Text is a shape", "Text styles" and "The same everywhere" in `docs/design/text-and-boards.md`.
 
-Files: `crates/strobe-player/Cargo.toml`, `src/format.rs`, new `src/text.rs`, `src/paint.rs`, `src/tween.rs`, `src/art.rs` (`Library`); `crates/strobe-core/src/project.rs`, `check.rs`, `summary.rs` (from 700); the template's `scenes` skill, `fonts/`.
+Files: `crates/strobe-player/Cargo.toml`, `src/format.rs`, new `src/text.rs`, `src/paint.rs`, `src/tween.rs`, `src/art.rs` (`Library`); `crates/strobe-core/src/project.rs`, `check.rs`; the template's `scenes` skill, `fonts/`.
 
 ## The format
 
@@ -92,8 +92,6 @@ pub fn look(styles: &Styles, shape: &Shape) -> Letters;
 
 `project::library` reads `fonts/styles.json` and every font that a used style, its `also`, or a shape's `letters` names, with the reader for bytes that 040 made for pictures (limit 40 MB). Clips' texts count too. The editor keeps their stamps as it does for art, so changing a style outside changes the stage. A broken styles file is a problem in the list, not a stop.
 
-`Shelf` (100) counts a font as used once for each style that names it and each shape whose `letters` do.
-
 A new project gets `fonts/Inter.ttf`, `fonts/Inter-OFL.txt` and `fonts/styles.json` with the style `Text`. Template files are text today; add `pub const FONT: (&str, &[u8])` with `include_bytes!` and write it in `create` when nothing is there. Fetch it once into `crates/strobe-core/template/fonts/`:
 
 - `https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf`, 876,576 bytes, sha256 `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`
@@ -103,8 +101,6 @@ A project made before this, without a styles file, falls back to that same built
 
 `strobe check`: a style that does not exist ("scenes/a.scene.json: shape-4 uses the style Headline, which fonts/styles.json does not have"), a font file that does not exist, two styles with one name, and characters missing from the fonts, one line per scene and style.
 
-**For agents** (700): `look` shows a text as `words, style Title, "Press Play…"` with at most 40 letters, and `summary::difference` tells changed words and styles.
-
 ## Tests
 
 - Round trip of both examples and of a styles file. Errors for `"text"` on a rectangle, `"size":0`, `"align":"justify"`, `"font"` on a style that is not in the project folder.
@@ -112,6 +108,7 @@ A project made before this, without a styles file, falls back to that same built
 - Centre: the middle of `bounds` is the middle of the box within 0.5 units, for `line` too.
 - `also`: a character only the second font has is drawn and not in `missing`; one that neither has is in `missing`. Make a tiny second font by fetching nothing: use Inter for both and a character outside it, such as `漢`.
 - `weight` 400 and 800 give different widths. The same call twice gives the same `Arc`.
+- The Play tab shows text that stands in a scene and in a clip (551).
 - In `strobe-gpu/tests/picture.rs`: a big "O" has the background in its middle; a picture inside "I" is seen only in the letter.
 - Release build: 1,000 different short texts in under 1 second; print the time.
 - `cargo build -p strobe-player --no-default-features` and `--target wasm32-unknown-unknown` (only when that target is installed).

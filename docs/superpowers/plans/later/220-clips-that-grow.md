@@ -1,5 +1,5 @@
 # Clips that grow to fit their text
-<!-- dangle: depends=210 -->
+<!-- dangle: depends=710 -->
 
 Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 

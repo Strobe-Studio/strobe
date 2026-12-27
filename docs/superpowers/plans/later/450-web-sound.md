@@ -74,7 +74,7 @@ The browser of 430 runs without speakers but with a working clock. Replace nothi
 
 ## Left out
 
-MIDI songs (355), sounds from code (535), sounds within clips unless the format has them by now, effects such as echo.
+MIDI songs (355), sounds from code (537), sounds within clips unless the format has them by now, effects such as echo.
 
 ## When you are done
 

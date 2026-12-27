@@ -1,21 +1,23 @@
 # Names from every sure source, and frames that are choices
-<!-- dangle: depends=585 -->
+<!-- dangle: depends=577 -->
 
-Read first: `AGENTS.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-cli/src/flash/` (584, 581, 585) and plan 060 (settings).
+Read first: `AGENTS.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-cli/src/flash/` (584, 585, 577) and plan 060 (settings).
 
 ## Goal
 
 A `.swf` keeps few names, and a clip that holds 50 things in 50 frames is of no use as a timeline. This plan gives symbols the names that can be **proven**, puts the rest into a list that a person or an agent fills in, and turns frames that were a choice into a setting with named choices. Then the import is run again and follows the lists.
 
-Files: new `crates/strobe-cli/src/flash/names.rs`, `flash/choices.rs`; `flash/library.rs`, `flash/older.rs`, `main.rs`; new `crates/strobe-cli/tests/names_and_looks.rs`.
+Files: new `crates/strobe-cli/src/flash/names.rs`, `flash/choices.rs`; `flash/library.rs`, `flash/older.rs`, `main.rs`; `crates/strobe-core/src/project.rs`; new `crates/strobe-cli/tests/names_and_looks.rs`.
 
 **Test files are made by the tests.** Never use, copy or name a file of the user's in this repository, its tests or your report's examples. Files on this computer may be read for trying things out, never written, and results go to the system's temporary folder.
 
 ## Names: names.rs
 
-In this order: what the maker wrote in the list, the exported name, a **proven** name from the older `.fla` (585), the instance's name, the number.
+In this order: what the maker wrote in the list, the exported name, a **proven** name from the older `.fla`, the instance's name, the number.
 
-**The proof.** For each symbol of the `.fla`, 585 has its stream: scripts and all strings. For each sprite of the `.swf`: its frame labels, its instance names, its number of frame scripts, and the words in their actions (constant pool and pushed strings of `swf::avm1`; for ActionScript 3 the names in the methods of `addFrameScript`). A sprite and a symbol **fit** when
+**The first proof is the placing** (577): a clip and a symbol that hold the same parts at the same places in every frame, or that stand at the same place in such a pair, are the same thing. In one real game this named all 28 movements of a character and its parts, 114 clips in all, where comparing words had proven 3; in three others about nine in ten clips. `from` is `fla`, `why` says how: "in walk_front, frame 1 to 15". Two symbols of one name get the stream's number behind, as in 585.
+
+**The second, for clips without such a pair,** is words. For each symbol of the `.fla`, 585 has its stream: scripts and all strings. For each sprite of the `.swf`: its frame labels, its instance names, its number of frame scripts, and the words in their actions (constant pool and pushed strings of `swf::avm1`; for ActionScript 3 the names in the methods of `addFrameScript`). A sprite and a symbol **fit** when
 
 1. every label and every instance name of the sprite is a string of the stream;
 2. both have the same number of frame scripts;
@@ -23,7 +25,7 @@ In this order: what the maker wrote in the list, the exported name, a **proven**
 
 The name is **proven** when they share at least 5 such facts, one of them from a script or a label, and **the sprite fits only this symbol and the symbol only this sprite.** A source text and compiled actions cannot be compared as such; words can. The same exported name on both sides is proof too. Drawings, sizes, the order in the file and similar names are never proof.
 
-Expect few: in one real game most movements existed twice, seen from the front and from the back, with the same parts and scripts. Each then fits two symbols. That is not proven, but it is worth much to the reader:
+Words alone prove few: movements that exist twice, seen from the front and from the back, have the same parts and scripts, and each fits two symbols. That is not proven, but it is worth much to the reader:
 
 `references/flash/names.csv`: `symbol,file,name,from,maybe,why`
 
@@ -31,9 +33,10 @@ Expect few: in one real game most movements existed twice, seen from the front a
 symbol,file,name,from,maybe,why
 40,library/Sprite 40.clip.json,,number,shoot_front / shoot_back,"8 parts, 1 script; fits both"
 52,library/message.clip.json,message,fla,,"7 names, 1 script; fits only this"
+61,library/walk_front.clip.json,walk_front,fla,,"in front, frame 2; same 14 parts in 15 frames"
 ```
 
-- The maker or an agent writes into `name` (folders with `/` are allowed: `soldier/back/shoot`). `--again` then renames through the Library's own rename (090), so every scene and clip that names it follows, also files changed since. `from` becomes `maker`. Such a name is never changed again by the import.
+- The maker or an agent writes into `name` (folders with `/` are allowed: `soldier/back/shoot`). `import-fla` and `import-swf` get `--again <project>`: it reads the lists and applies them, and touches nothing else. A rename moves the file and changes `src`, `set` and settings' defaults in every scene and clip that names it, also in files changed since; each file is read, changed and written with its stamp. Write it as `pub fn rename_clip(project, from, to) -> Result<Vec<String>, String>` in `strobe-core/src/project.rs` (all files are read and checked before the first is written); the Library (100) uses it later. `from` becomes `maker`. Such a name is never changed again by the import.
 - Two rows with one name, a name `clip_path` refuses: said with the line's number; nothing is renamed until it is right.
 - `references/flash/pictures/names.png`: all clips without a sure name, 8 in a row, each with its number and what it may be, at its middle frame. Whoever names them needs to see them.
 - Scripts of 585 get their clip in `library.csv` when the name is proven or the maker gave it, and only then.
@@ -44,7 +47,7 @@ Old games often use frames to choose a **look**: dozens of things in one hand cl
 
 **Recognised** when all of these hold:
 
-1. It has 2 frames or more, and nothing moves in it (581).
+1. It has 2 frames or more, and nothing moves in it: no part has a tween, or changes its place or size from frame to frame.
 2. It stands still: its first frame's script is `stop()`, or every frame's is, or some script stops it from outside.
 3. Something chooses: a script has its instance name before `.gotoAndStop(`; or `gotoAndStop(` in its own frames with something else than a fixed number or label.
 4. Nothing plays it: no `play()` or `gotoAndPlay(` on it.
@@ -75,7 +78,8 @@ Options with no name of their own can often be named from a table in the scripts
 
 ## Tests
 
-- Names: a sprite and a symbol with 6 shared facts: proven. The same twice: both in `maybe`, none named. 4 facts: not proven. A word more on one side: does not fit. An exported name wins.
+- Names by placing, from 577's pairs: a character's parts and movements, front and back, all named. A pair beats what the words say.
+- Names by words: a sprite and a symbol with 6 shared facts: proven. The same twice: both in `maybe`, none named. 4 facts: not proven. A word more on one side: does not fit. An exported name wins.
 - A name written into the list, with a folder: file moved, scenes and clips follow, one of them changed by hand before. The next `--again` changes nothing. A name given twice: an error with both lines.
 - Choices, each made in the test: a hand with 5 things, one of them nothing, chosen by a script, in three movements: one clip with five options, and `gun` on the character changes all three. Labels `idle` and `walk` that hold moving clips: stays labels. Eight frames drawn one by one: stays an animation, not listed. A still clip without a script that chooses: unsure; with `yes` in the list and `--again` it becomes a choice. Clothes for three parts, with one word under `setting`.
 - Without a `.fla`: exported names, and choices from the actions as unsure.
@@ -83,7 +87,7 @@ Options with no name of their own can often be named from a table in the scripts
 
 ## Left out
 
-Understanding scripts, comparing drawings, naming by a language model (an agent can do it with the list and the picture), names of layers.
+Understanding scripts, comparing drawings, finding pairs (577), naming by a language model (an agent can do it with the list and the picture).
 
 ## When you are done
 

@@ -7,7 +7,9 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A small engine reads a CSV with formulas in its cells, works them out, and writes back only what changed. Games will use it too. It carries out "Tables" in `docs/design/sound-and-tables.md`.
 
-Files: new crate `crates/strobe-table` (`Cargo.toml`, `src/lib.rs`, `src/csv.rs`, `src/formula.rs`, `src/work.rs`, `tests/table.rs`); `crates/strobe-cli/Cargo.toml`, `src/tools.rs`, `src/main.rs`, `tests/table.rs`.
+`crates/strobe-table` with `csv.rs` is there since 545: it reads and tells numbers from text. Here it learns to write, and gets formulas. Maps (910) and games (545) use `Table::read`, `raw` and `plain`; these stay.
+
+Files: `crates/strobe-table/src/lib.rs`, `src/csv.rs`, new `src/formula.rs`, `src/work.rs`, `tests/table.rs`; `crates/strobe-cli/Cargo.toml`, `src/tools.rs`, `src/main.rs`, `tests/table.rs`.
 
 ## The crate
 

@@ -22,7 +22,7 @@ Files: new `crates/strobe-core/template/.agents/skills/remaster/SKILL.md` and `f
 | Remaster | rules, levels, characters, feeling | drawing, screens, comfort, code |
 | Remix | what the person names | everything else |
 
-**3. Put the material in order.** Imported things are Rough unless the person says otherwise (the marks of plan 185). Tidy names once, at the beginning, with the Library's own rename. One Button clip with a `label` for all the old ones. Names first: fill in `names.csv` and `choices.csv` with the help of `pictures/names.png` and the scripts, and import again. Lists such as weapons and ranks become tables in `data/` (589), so that the person can turn them; single numbers are in `numbers.csv`. Levels into `levels/` (587).
+**3. Put the material in order.** Imported things are Rough unless the person says otherwise (the marks of plan 185). Tidy names once, at the beginning, with the Library's own rename. One Button clip with a `label` for all the old ones. Names first: fill in what is left in `names.csv` and `choices.csv` with the help of `pictures/names.png` and the scripts, and import again. Lists such as weapons and ranks become tables in `data/` (589), so that the person can turn them; single numbers are in `numbers.csv`. Levels into `levels/` (587).
 
 **4. Build one piece that can be played,** from start to end: one level, one of each kind of thing. `strobe check`, a play script, a picture, after each step. Then show it. Only then more.
 
@@ -52,7 +52,7 @@ Files: new `crates/strobe-core/template/.agents/skills/remaster/SKILL.md` and `f
 
 **Never:** copy a class into `library/` and change it until it runs; keep names such as `mc3`; bring over everything because it is there.
 
-**Where the names are from:** class files that are missing are listed in `names/` with their methods. If `scripts/decompiled/` has the class, read it there: its numbers and calls are good, its conditions can be wrong, so check a formula with a worked example. If a class matters and is not there, tell the person that they may put a decompiler's output into that folder. Scripts from an older `.fla` do not say on which frame they stood; look at the clip's labels and what the script does. `left-over/` is from earlier saves: only when something is missing elsewhere. Do not guess what a method did beyond what its name, its strings and its callers say; ask, or decide anew.
+**Where the names are from:** class files that are missing are listed in `names/` with their methods. If `scripts/decompiled/` has the class, read it there: its numbers and calls are good, its conditions can be wrong, so check a formula with a worked example. If a class matters and is not there, tell the person that they may put a decompiler's output into that folder. Scripts from an older `.fla` have their frame and layer above them, when it could be read. `left-over/` is from earlier saves: only when something is missing elsewhere. Do not guess what a method did beyond what its name, its strings and its callers say; ask, or decide anew.
 
 ## flash-words.md
 
@@ -60,7 +60,7 @@ At most 120 lines: ActionScript names an agent meets while reading and what they
 
 ## Proving it
 
-`tests/remaster.rs` makes a tiny old game: a baked `.swf` by 581's helper and its older `.fla` by 585's, in ActionScript 2, with a character of 4 parts and the labels `idle`, `walk`, `shoot`, tiles as the frames of one clip, a button, a dynamic text, a sound; one long script on the main timeline with two levels as nested arrays in a `switch`, a list of three guns, and rules (health, a hit chance); one clip whose script is only in the `.swf`.
+`tests/remaster.rs` makes a tiny old game: a baked `.swf` by 581's helper and its older `.fla` by 577's, in ActionScript 2, with a character of 4 parts and the labels `idle`, `walk`, `shoot`, tiles as the frames of one clip, a button, a dynamic text, a sound; one long script on the main timeline with two levels as nested arrays in a `switch`, a list of three guns, and rules (health, a hit chance); one clip whose script is only in the `.swf`.
 
 1. The import, levels by a kept recipe, `strobe check` is quiet.
 2. A small remix that **you** made by following only the skill, kept in `tests/remaster/` as the few files that differ: choose the unit, press a tile, it walks, it shoots, the target's health falls by the old formula, the text shows it.

@@ -70,7 +70,7 @@ All mistakes of all files are gathered; one bad file does not hide another. Read
 - `classes` for a clip in a folder: `library/ui/Button.clip.json` gives `library/ui/Button`.
 - The result of a sample of 10 files parses as JavaScript (with the same parser, TypeScript off).
 - `strobe check` for each place a file may lie.
-- `cargo tree -p strobe-player`, `-p strobe-game` and `-p strobe-web` have no `swc`.
+- `cargo tree -p strobe-player` and `-p strobe-game` have no `swc`.
 
 Say in your report how much larger `target/release/strobe` got (about 5 MB expected) and how long the build takes now.
 

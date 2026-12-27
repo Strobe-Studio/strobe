@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 Strobe writes the types of every clip, instance, label, setting and scene, and `strobe check` finds a wrong name in the code before anything runs, with TypeScript's own compiler.
 
-Files: new `crates/strobe-code/types/strobe.d.ts`, `crates/strobe-code/src/types.rs`, `src/checker.rs`, new `tests/types.rs`; `crates/strobe-cli/src/main.rs`; `crates/strobe-core/src/check.rs` and `project.rs` (template); new template skill `game-code`, the template's `AGENTS.md` and `check-your-work`.
+Files: new `crates/strobe-code/types/strobe.d.ts`, `crates/strobe-code/src/types.rs`, `src/checker.rs`, new `tests/types.rs`; `crates/strobe-cli/src/main.rs`; `crates/strobe-core/src/check.rs` and `project.rs` (template); the template skill `game-code` (there since 565), the template's `AGENTS.md` and `check-your-work`.
 
 ## The files
 
@@ -91,7 +91,7 @@ declare module "strobe" {
 
 ## The skill game-code
 
-`crates/strobe-core/template/.agents/skills/game-code/SKILL.md`, at most 150 lines: where files go, one full example of a clip and of a scene, the tables of `game-code.md` in short, `press` and `calls` without code, the rules (no `Date`, no `setTimeout`, multiply by `dt`, no two files that import each other, values over scenes in `logic/`), and "run `strobe check` after every change". Add the row in `AGENTS.md`, and "Game code: beside its clip or scene, or in logic/".
+`crates/strobe-core/template/.agents/skills/game-code/SKILL.md` is there since 565. Correct and complete it, at most 180 lines: where files go, one full example of a clip and of a scene, the tables of `game-code.md` in short, `press` and `calls` without code, the rules (no `Date`, no `setTimeout`, multiply by `dt`, no two files that import each other, values over scenes in `logic/`), and "run `strobe check` after every change". Add the row in `AGENTS.md`, and "Game code: beside its clip or scene, or in logic/".
 
 ## Tests (`tests/types.rs`)
 
@@ -103,7 +103,7 @@ declare module "strobe" {
 
 ## Left out
 
-Completion and marks in the window (560), types of tables (545), our own type checker, types for old browsers.
+Completion and marks in the window (560), types of tables (547), our own type checker, types for old browsers.
 
 ## When you are done
 

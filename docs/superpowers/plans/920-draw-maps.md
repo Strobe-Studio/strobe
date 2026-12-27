@@ -1,6 +1,6 @@
 # Draw maps, with the right things in front
 
-<!-- dangle: depends=910 -->
+<!-- dangle: depends=912 -->
 
 Carries out "What is in front", "Tall things" and "Large maps" of `docs/design/maps.md`.
 
@@ -52,6 +52,7 @@ What the items are: each cell's **ground** (height 0 to its height, with the fla
 
 ## Drawing
 
+- A tile whose `show` is a clip is drawn as an instance of it with the tile's `set` (060).
 - A tile's picture is drawn at its own size, its lower middle on the front corner of the cells it covers (isometric) or on their lower edge (square), plus `dx` and `dy`.
 - **Cliffs:** a cell that is higher than its front neighbours shows its sides. If the tile set has the tile's name with `-side-left` and `-side-right`, those are repeated for each step; otherwise the sides are the average color of the tile's picture, at 80% and 60% brightness.
 - Clips as tiles play in step with each other from the scene's clock (`passed`), so water moves as one.
@@ -80,6 +81,7 @@ pub struct Mark { pub map: String /* shape id */, pub cells: Vec<[i32; 2]>, pub 
 
 1. `order` against a slow method for 2,000 random sets of up to 12 boxes with sizes from 0.3 to 4: every pair that overlaps on the screen is in the order the rule gives, unless it is part of a circle.
 2. The cases that games get wrong, one test each: a 3 by 2 house with a character in front of each of its four sides; the same character walking past it in 40 steps; a character behind a cliff of two steps; one on top of it; one under a bridge that is 2 steps up; two wide things in an L.
+   Two tiles from one clip, with another `set`.
 3. `strobe-gpu/tests/picture.rs`: 3 by 3 blocks of different colors with heights, read back at six points.
 4. `look` and `zoom` in a tween, halfway.
    Marks, by reading points of a picture, in both views: over a flat tile of a second layer, on a slope, under a tree and a character on the same cell, hidden behind a cliff, two marks on one cell, one cell twice in a mark. Marks taken away: the first picture again, exactly.

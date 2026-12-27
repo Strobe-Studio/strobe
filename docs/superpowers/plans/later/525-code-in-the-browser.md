@@ -1,5 +1,5 @@
 # Games with code in the browser
-<!-- dangle: depends=522 -->
+<!-- dangle: depends=507 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `docs/design/publish.md`.
 
@@ -88,7 +88,7 @@ The larger player has little room: 760 KB, 60 for songs (355), and this. If it g
 
 ## Left out
 
-Code in programs (527), gamepads and sound from code (535), saving (545), shrinking names in code.
+Code in programs (527), gamepads and sound from code (537), saving (547), shrinking names in code.
 
 ## When you are done
 

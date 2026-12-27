@@ -1,6 +1,6 @@
 # Change a map: paint, fill, stamp, undo
 
-<!-- dangle: depends=910 -->
+<!-- dangle: depends=490 -->
 
 Carries out the working part of "The map editor" in `docs/design/maps.md`, with no window.
 
@@ -10,7 +10,7 @@ Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`
 
 ## Files
 
-`crates/strobe-map/Cargo.toml` (a feature `edit`, off by default: a game that does not change maps must not carry this), new `src/edit.rs`, `src/shapes.rs` (lines and boxes of cells), `src/check.rs`, `tests/edit.rs`; new `src/reach.rs` and `tests/reach.rs`, **outside** the feature `edit`, because games ask this too (570).
+`crates/strobe-map/Cargo.toml` (a feature `edit`, off by default: a game that does not change maps must not carry this), new `src/edit.rs`, `src/shapes.rs` (lines and boxes of cells), `src/check.rs`, `tests/edit.rs`.
 
 ## The editor
 
@@ -63,27 +63,9 @@ pub fn problems(map: &Map, tiles: &TileSet, limits: &Limits) -> Vec<Problem>;   
 
 The editor refuses what a limit forbids; `problems` says what is still missing ("The map needs one start.").
 
-## What can be reached: reach.rs, in every build
+## What can be reached
 
-```rust
-pub struct Step<'a> { pub from: [i32; 2], pub to: [i32; 2], pub heights: [u8; 2], pub tiles: [Option<&'a Tile>; 2] }
-pub fn can_walk(step: &Step) -> bool;
-/// What a step costs by the tile set: None when `can_walk` says no, else the column `cost` of the cell stepped on, 1 when empty.
-pub fn usual(step: &Step) -> Option<f32>;
-/// Every cell that can be reached for at most `most` in all. `f32::INFINITY`: no limit.
-pub fn reach(map: &Map, tiles: &TileSet, from: [i32; 2], most: f32, corners: bool, rule: &mut dyn FnMut(&Step) -> Option<f32>) -> Reach;
-impl Reach {
-    pub fn cells(&self) -> Vec<[i32; 2]>;                    // by row, then column; without the start
-    pub fn cost(&self, cell: [i32; 2]) -> Option<f32>;       // the start: 0
-    pub fn way(&self, cell: [i32; 2]) -> Option<Vec<[i32; 2]>>; // the cheapest, without the start
-}
-```
-
-- `can_walk`: the top tile's `walk` is not no, and the height differs by at most 1, or a slope joins them.
-- The cheapest cell first, with a heap, no recursion. The rule's `None` blocks the step. A cost under 0.01 or that is no number counts as 0.01. Equal ways: always the same one (total, then row, then column).
-- Four neighbours; with `corners` also across, but not between two blocked cells.
-- Keep for each cell its cost and the cell before it; work out a way only when asked. With a small `most` the memory follows the cells looked at, not the map's size.
-- `check.rs` gives `reach` and `can_walk` on (`pub use`), so 950 and 990 find them there. They and 570 use this one; nobody writes a second.
+`reach.rs` is there since 912, outside the feature `edit`. `check.rs` gives `reach` and `can_walk` on (`pub use`), so 950 and 990 find them there. Nobody writes a second.
 
 ## Tests
 
@@ -92,9 +74,8 @@ impl Reach {
 3. Fill on 1024 by 1024 takes under 100 ms in a release build and does not use recursion.
 4. A line between any two cells of a 12 by 12 map is joined by sides.
 5. `copy`, `turn` four times, `stamp`: nothing changed.
-6. In `tests/reach.rs`, which runs without the feature: on the example the start reaches the road's end, not across the water. With `most` 3 and costs of 0.5, 1 and 2: the right cells, costs and ways, compared with a slow search on 300 random maps. A rule that blocks one cell more. The start alone when all is blocked.
-7. 5,000 random changes on a small map: every one gives a map that `Map::parse` takes, and undoing all gives the first map.
-8. Without the feature, `cargo tree -p strobe-map` shows only `serde` and `serde_json` and theirs.
+6. 5,000 random changes on a small map: every one gives a map that `Map::parse` takes, and undoing all gives the first map.
+7. Without the feature, `cargo tree -p strobe-map` shows only `serde`, `serde_json` and `strobe-table`, and theirs.
 
 ## Left out
 

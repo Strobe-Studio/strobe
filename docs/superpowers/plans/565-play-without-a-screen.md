@@ -1,5 +1,5 @@
 # strobe play: a game played by a script, without a screen
-<!-- dangle: depends=560 -->
+<!-- dangle: depends=535 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
@@ -7,12 +7,12 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 An agent or a test plays a game as fast as the computer can, presses things by name, checks what happened, and takes pictures. The same script gives the same result every time.
 
-Files: new `crates/strobe-code/src/play.rs`; `crates/strobe-code/src/live.rs` (new here if 550 has not made it: a project as `strobe_game::Files`); `crates/strobe-cli/src/main.rs`, `src/tools.rs`, new `tests/play.rs`; the template's `check-your-work` and `game-code` skills; `README.md`; `examples/first-bounce/tests/bounce.play.json`.
+Files: new `crates/strobe-code/src/play.rs`; `crates/strobe-cli/Cargo.toml`, `src/main.rs`, new `tests/play.rs`; `crates/strobe-core/src/project.rs` and `check.rs` (template, the folder `tests/`); a new template skill `game-code` and the template's `AGENTS.md`; `README.md`; `examples/first-bounce/tests/bounce.play.json`.
 
 ## The script
 
 ```json
-{ "scene": "level-1", "data": { "lives": 3 }, "seed": 7, "saves": { "progress": { "level": 2 } }, "steps": [
+{ "scene": "level-1", "data": { "lives": 3 }, "steps": [
   { "wait": 30 },
   { "hold": ["right"], "for": 60 },
   { "press": "playButton" },
@@ -30,7 +30,7 @@ Files: new `crates/strobe-code/src/play.rs`; `crates/strobe-code/src/live.rs` (n
 | Step | |
 |---|---|
 | `wait` | that many steps of the game with nothing held |
-| `hold` + `for` | keys; also `pad:a` for the first gamepad, `pad:left` for its stick |
+| `hold` + `for` | keys |
 | `press` | an instance by name, or `dialog.okButton` for one inside; or a place in the scene. Moves the pointer there, down for 2 steps, up. If something else is in the way or it is off: "playButton was not pressed: Panel is in front of it." |
 | `tap` | a key, down for 2 steps |
 | `until` + `most` | plays on until it is true; not true after `most` (600 when left out) is a failure |
@@ -51,22 +51,18 @@ level-1, 900 steps, 15.0 seconds of play in 0.4 seconds
   step 8  expect hero.x > 400   it is 312.5
 Console:
   step 211  library/Coin.ts:9  taken 3
-Sounds: step 31 bounce, step 62 bounce
 ```
 
 - Exit code 0 when all went well, 1 for a failure or an error in the code (a published game would go on; here it stops), 2 when it could not start.
-- `--json`: `{ ok, steps, seconds, failed: [{step, says}], errors: [{path,line,column,says}], console, sounds, said, pictures }`.
+- `--json`: `{ ok, steps, seconds, failed: [{step, says}], errors: [{path,line,column,says}], console, said, pictures }`.
 - `strobe play [folder] --all` runs every `tests/**/*.play.json`, several at once, and prints one line each and a sum. `strobe check --play` does it too, so one command checks everything.
-- `--seed` wins over the script's. `--watch` is left out.
 - `tests/` in a project becomes a known folder: "Play scripts, as `name.play.json`", in `check.rs` and the template's table. `strobe check` reads each one and says what does not fit, without playing.
 
 If `strobe play` means something else by now, keep that under its own option and report it.
 
-Agents reach it over MCP as well: add `play` to the list in `crates/strobe-cli/src/tools.rs` (700), with the script as its input and pictures as pictures.
-
 ## The engine's side
 
-`play.rs`: `pub fn play(project: &Project, script: &Script) -> Report`. Steps the `Game` directly; draws only for `picture`, with `strobe-gpu` as `render.rs` does, so `strobe-code` gets the picture through a function that is handed in and needs no graphics card itself. Saves are in memory, from `saves`. No sound. The clock is never asked, except to print how long it took and to stop: 60 seconds of real time at most (`--seconds`).
+`play.rs`: `pub fn play(project: &Project, script: &Script) -> Report`. Steps the `Game` directly; draws only for `picture`, as `strobe render` does, so `strobe-code` gets the picture through a function that is handed in and needs no graphics card itself. The project is opened with `open` of 550. No sound. The clock is never asked, except to print how long it took and to stop: 60 seconds of real time at most (`--seconds`).
 
 ## Tests
 
@@ -80,11 +76,11 @@ Agents reach it over MCP as well: add `play` to the list in `crates/strobe-cli/s
 
 ## The guides
 
-`check-your-work`: "After changing code: `strobe check`, then `strobe play --all`. After making a level or a rule: write a play script for it, short, that would fail without it." With the table and one example.
+New skill `crates/strobe-core/template/.agents/skills/game-code/SKILL.md`, at most 150 lines: where files go, one full example of a clip and of a scene, the tables of `game-code.md` in short **with only what works by now** (look into `strobe.js`), `press` and `calls` without code, the rules (no `Date`, no `setTimeout`, multiply by `dt`, no two files that import each other, values over scenes in `logic/`). Then: "After changing code: `strobe check`, then `strobe play --all`. After making a level or a rule: write a play script for it, short, that would fail without it", with the table of steps and one example. A test takes the code blocks out of the skill and runs them. Add the row in the template's `AGENTS.md`, and "Game code: beside its clip or scene, or in logic/". Later plans add their part to this skill.
 
 ## Left out
 
-Recording a script from playing by hand, finding a way by itself (990), comparing pictures, playing in a browser.
+Seeds (545), sounds in the answer (536), gamepads, saved values and the tool for agents over MCP (567), types (530). Recording a script from playing by hand, finding a way by itself (990), comparing pictures, playing in a browser.
 
 ## When you are done
 

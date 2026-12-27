@@ -29,7 +29,7 @@ Files: `crates/strobe-core/src/editor.rs`, `tests/text.rs`; `src/studio.ts`, `sr
 With only texts selected, the section **Text** stands above Color:
 
 - **Words:** a field with several lines (up to 4 shown). It sends `write`; one stay in the field is one undo step. While somebody writes on the stage it follows, and the other way round.
-- **`{ }`**, "Show a value", at the field's corner, when `names` (210) is not empty: a menu of names with what they show now. It puts `{score}` where the cursor is: on the stage while writing there (`type`, then the focus goes back to the stage), else in the field.
+- **`{ }`**, "Show a value", at the field's corner, when there is something to show: a menu of names with what they show now (new in `state()` of `editor.rs`, for a selected text: `text` as written, `shown`, and `names: [{name, from: "setting" | "table", shows}]`). It puts `{score}` where the cursor is: on the stage while writing there (`type`, then the focus goes back to the stage), else in the field.
 - **Style:** a menu with the project's styles, each name in the interface's font with its size in grey, then a line and "Edit styles" (left out until 245).
 - **Size, Line, Spacing:** scrub numbers. A value that differs from the style has a small dot before its label; pressing the dot takes it back ("Back to the style").
 - **Weight:** a scrub number, only for a font with a range.

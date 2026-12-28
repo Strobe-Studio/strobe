@@ -49,6 +49,8 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 565 | `strobe play`: a game played by script | Agents play and check by themselves; the skill `game-code` | 550, 535 |
 | 545 | Repeatable chance, tables of numbers | Change a number in `data/guns.csv` and the game follows | 565 |
 | 566 | `strobe test`: one command, and tests for rules | Write `logic/rules.test.ts`, run `strobe test`, see file, line, expected and came | 545, 565 |
+| 300 | Sound settings and one mixer | Trim or quieten a sound with a small file beside it | 060; order |
+| 536 | Sounds from code | Hear a shot in the Play tab | 300, 565 |
 | 563 | Play scripts in YAML | `tests/level-1.play.yaml`; old ones still play | 566, 062 |
 | 564 | Hundreds of games, and agents who know the tests | 300 games by the computer with the seed that failed; the skill `game-testing`; the rule in `AGENTS.md` | 563 |
 | 910 | The map file | `strobe check` reads a map | 545; order |
@@ -58,8 +60,6 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 572 | A way, reach, sight, coloured tiles | Press a unit: where it can go turns blue | 570, 912 |
 | 200 | Text | Words in a scene and in a clip | 060; order |
 | 210 | Values in text | A number that flies up; a button with its own word | 200, 500 |
-| 300 | Sound settings and one mixer | Trim or quieten a sound with a small file beside it | 060; order |
-| 536 | Sounds from code | Hear a shot in the Play tab | 300, 565 |
 | 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
 | 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | all above |
 | 302 | Sounds made of layers | A shot from crack, body, thump and bolt, with the echo of a street | 300 |

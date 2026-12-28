@@ -1,5 +1,5 @@
 # Sounds, texts and frame actions out of a .swf
-<!-- dangle: depends=536 -->
+<!-- dangle: depends=210,536 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `crates/strobe-cli/src/flash/` (584, 577, 578), plans 200, 210, 505 and 536 (perhaps in `done/`).
 

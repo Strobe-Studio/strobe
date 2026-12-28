@@ -8,6 +8,7 @@ pub mod scene_text;
 pub mod scenes;
 pub mod script;
 pub mod settings;
+pub mod summary;
 pub mod yaml;
 
 pub use check::{Checker, Finding, check};

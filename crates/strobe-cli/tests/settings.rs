@@ -50,7 +50,7 @@ fn settings_are_found_changed_and_put_back() {
     assert_eq!(r.json("outside", &["get", "drawing.width"])["from"], "default");
     let (code, _, err) = r.run("outside", &["set", "drawing.width", "wide"]);
     assert_eq!((code, err.as_str()), (1, "drawing.width takes a number from 0 to 200, not \"wide\".\n"));
-    assert!(r.json("outside", &["get", "drawing.widht"])["error"].as_str().unwrap().contains("Did you mean drawing.width?"));
+    assert!(r.json("outside", &["get", "drawing.widht"])["message"].as_str().unwrap().contains("Did you mean drawing.width?"));
 }
 
 #[test]
@@ -63,7 +63,8 @@ fn a_project_has_its_own() {
     assert!(r.says("film", &["set", "drawing.width", "9"]).ends_with("In this project, its own value wins.\n"));
     assert_eq!((r.says("film", &["get", "drawing.width"]), r.says("outside", &["get", "drawing.width"])), ("3\n".into(), "9\n".into()));
     assert!(r.says("film", &["unset", "drawing.width", "--here"]).starts_with("drawing.width is 9 now"));
-    assert_eq!(r.run("film", &["get", "drawing.width", "--here"]).0, 1);
+    // Written wrong.
+    assert_eq!(r.run("film", &["get", "drawing.width", "--here"]).0, 2);
 }
 
 #[test]
@@ -87,7 +88,7 @@ fn mistakes_examples_and_files() {
     assert_eq!((r.says("outside", &["files"]).lines().count(), r.says("film", &["files"]).lines().count()), (7, 8));
     let files = r.json("film", &["files"]);
     assert_eq!((&files[0]["there"], &files[1]["there"], &files[7]["file"]), (&json!(true), &json!(false), &json!("strobe.yaml")));
-    assert!(r.run("outside", &["wrong"]).2.contains("strobe settings list [word]"));
+    assert!({ let (code, _, err) = r.run("outside", &["wrong"]); code == 2 && err.contains("do is \"wrong\". It takes one of list, get, set,") });
 }
 
 #[test]

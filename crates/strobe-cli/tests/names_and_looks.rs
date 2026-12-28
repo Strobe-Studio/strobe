@@ -519,7 +519,7 @@ fn without_a_source_the_swf_can_only_hint() {
 
 #[test]
 fn options_that_do_not_fit_are_refused() {
-    let says = |args: &[&str]| { let r = strobe(args); assert_eq!(r.status.code(), Some(1)); text(&r.stderr) };
+    let says = |args: &[&str]| { let r = strobe(args); assert_eq!(r.status.code(), Some(2)); text(&r.stderr) };
     assert!(says(&["import-swf", "a.swf", "b", "--as", "c"]).contains("--as goes with"));
     assert!(says(&["import-swf", "a.swf", "b", "--again"]).contains("--again needs the folder"));
     assert!(says(&["import-swf", "a.swf", "b", "--again", "c"]).contains("needs only the project"));

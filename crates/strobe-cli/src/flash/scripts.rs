@@ -149,14 +149,13 @@ pub fn sheets(old: &Old, links: &HashMap<String, Link>, known: &HashMap<u32, Lin
 }
 
 /// Makes a project from a .fla of before Flash CS5: its scripts, and the rest from the .swf when there is one.
-pub fn import_fla(file: &str, folder: &str, swf: Option<&str>, components: bool, more: &[String]) -> Result<(), String> {
+pub fn import_fla(file: &str, folder: &str, swf: Option<&str>, components: bool, more: &[String]) -> Result<String, String> {
     let fla = older::open(file)?;
     let old = Old { title: title(file), rows: fla.streams.iter().map(|s| keys::read(&s.bytes)).collect(), fla };
     let (title, fla) = (&old.title, &old.fla);
     if let Some(swf) = swf {
-        game(swf, folder, components, Some(&old), more)?;
-        if fla.too_old { println!("{}", older::TOO_OLD); }
-        return Ok(())
+        let says = game(swf, folder, components, Some(&old), more)?;
+        return Ok(if fla.too_old { format!("{says}\n{}", older::TOO_OLD) } else { says })
     }
     if fla.too_old { return Err(older::TOO_OLD.into()) }
     let mut notes = Notes::default();
@@ -165,8 +164,6 @@ pub fn import_fla(file: &str, folder: &str, swf: Option<&str>, components: bool,
     let name = begin(&project, title)?;
     for (path, text) in &sheets.files { project.add(&format!("{FOLDER}/{path}"), text)?; }
     project.add("references/flash/README.md", &report(&name, NO_SWF.trim_end_matches(": --swf game.swf"), &[], &notes, &sheets.about()))?;
-    for ((_, says), places) in &notes.0 { println!("  {says} {}", places.join("; ")); }
-    println!("{NO_SWF}");
-    println!("{}", sheets.says);
-    Ok(())
+    let lines = notes.0.iter().map(|((_, says), places)| format!("  {says} {}", places.join("; ")));
+    Ok(lines.chain([NO_SWF.into(), sheets.says]).collect::<Vec<_>>().join("\n"))
 }

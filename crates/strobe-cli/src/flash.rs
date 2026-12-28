@@ -12,6 +12,7 @@ mod names;
 mod older;
 mod scripts;
 pub use library::{again, game};
+pub use names::write as letters;
 pub use scripts::import_fla;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -439,7 +440,7 @@ fn fresh(folder: &str) -> Result<Project, String> {
 /// What a project made from this file is called.
 fn title(file: &str) -> String { Path::new(file).file_stem().map_or("Animation".into(), |n| n.to_string_lossy().replace('_', " ")) }
 
-pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> Result<(), String> {
+pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> Result<String, String> {
     let buf = unpack(file)?;
     let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
     let root = Path::new(folder);
@@ -551,9 +552,9 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
     project.add("docs/game-design.md", &doc)?;
 
     let drawn: usize = scene.layers.iter().map(|l| l.keys.len()).sum();
-    println!("{folder}: {} drawings, {} layers, {drawn} drawn frames, {:.0} seconds", kept.len(), scene.layers.len(), scene.length as f32 / scene.fps);
-    for n in notes { println!("  {n}"); }
-    Ok(())
+    let mut says = format!("{folder}: {} drawings, {} layers, {drawn} drawn frames, {:.0} seconds", kept.len(), scene.layers.len(), scene.length as f32 / scene.fps);
+    for n in notes { let _ = write!(says, "\n  {n}"); }
+    Ok(says)
 }
 
 /// Text without Flash's HTML.

@@ -5,6 +5,30 @@ description: Use when making or changing a Strobe scene (scenes/*.scene.yaml), o
 
 # Scenes
 
+## Look first, and change little
+
+Before you read a scene file, let Strobe tell what is in it. That is short, however long the file is:
+
+```sh
+strobe look scenes/a.scene.yaml                # its layers, front first, with their ids and keys
+strobe look scenes/a.scene.yaml --frame 13     # every shape on frame 13, with its id, place, size and colors
+```
+
+For one thing in a scene that is there already, a command is safer than writing the file: the rest stays as it is, and it says what is different.
+
+```sh
+strobe change scenes/a.scene.yaml '{"do":"set_layer","layer":"layer-2"}' '{"do":"set_frame","frame":13}' '{"do":"select","ids":["ball"]}' '{"do":"place","h":84}'
+```
+
+- Each call begins on frame 1 of the layer in front, with nothing selected. So go to the layer and the frame first.
+- A change between two keys makes a key there. When one command fails, nothing is saved. `--try` only says what would be different.
+- `strobe commands` lists the editing commands, and `strobe commands shape` shows those about shapes, with examples.
+- Then look at it: `strobe picture scenes/a.scene.yaml --frames 11-16`.
+
+For a new scene, or much at once, write the file.
+
+## The file
+
 A scene is one YAML file in `scenes/`. This one is complete: a ball falls, squashes and springs back.
 
 ```yaml

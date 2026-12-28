@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use strobe_core::{Project, project::library};
-use strobe_player::{Library, Painter, Scene};
+use strobe_player::{Kind, Library, Painter, Scene, Shape};
 use strobe_sound::{Mix, Take, take};
 
 /// What to make. It owns its scene, so the original can change meanwhile.
@@ -35,6 +35,9 @@ pub struct Job {
 struct Plan { first: u32, last: u32, size: (u32, u32), video: bool }
 
 impl Job {
+    /// How many frames it will make, or what cannot be done about it.
+    pub fn frames(&self) -> Result<u32, String> { self.plan().map(|p| p.last - p.first + 1) }
+
     /// Works out the frames and the size, and says at once what cannot be done.
     fn plan(&self) -> Result<Plan, String> {
         let video = !self.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
@@ -66,6 +69,45 @@ pub fn still(size: [f32; 2], back: &str, out: &Path, paint: impl FnOnce(&mut Pai
     let draft = Draft::new(out);
     picture(&draft.temp, size, &pixels).map_err(|e| format!("{} could not be saved: {e}", out.display()))?;
     draft.finish()
+}
+
+/// Several frames in one picture, in rows, each `width` wide with a band above it. "band" draws what stands there, such
+/// as the frame's number, with the band's height in pixels. Gives how many are in a row, and how many rows there are.
+pub fn sheet(scene: &Scene, art: &Library, frames: &[u32], width: u32, out: &Path, band: &dyn Fn(u32, f32) -> Vec<Shape>) -> Result<(u32, u32), String> {
+    const BAND: u32 = 26;
+    const GAP: u32 = 4;
+    if let Some(f) = frames.iter().find(|f| !(1..=scene.length).contains(*f)) { return Err(format!("There is no frame {f}. The scene has {} frames.", scene.length)) }
+    let across = (1..).find(|n| n * n >= frames.len() as u32).unwrap_or(1).max(1);
+    let down = (frames.len() as u32).div_ceil(across);
+    let (w, _) = fit(scene.size, Some(width), out)?;
+    // Only a video needs an even height. Here it would leave a line below the scene.
+    let h = ((w as f32 * scene.size[1] / scene.size[0]).round() as u32).max(1);
+    let cell = (w, h + BAND);
+    let size = (across * (w + GAP) - GAP, down * (cell.1 + GAP) - GAP);
+    if size.0.max(size.1) > LARGEST { return Err(format!("That would be {} by {}, and {LARGEST} is the most. Make it narrower, or take fewer frames.", size.0, size.1)) }
+    let mut all = [0x3f, 0x3f, 0x46, 0xff].repeat(size.0 as usize * size.1 as usize);
+    let mut camera = Camera::new(cell)?;
+    for (i, frame) in frames.iter().enumerate() {
+        let k = w as f32 / scene.size[0];
+        let pixels = camera.take(&scene.background, |p| {
+            p.begin([0.0, BAND as f32], k);
+            p.scene(scene, *frame, art);
+            // Over what the scene has above its edge.
+            let high = BAND as f32 / k;
+            p.fill(&Shape::new("", Kind::Rect, 0.0, -high, scene.size[0], high).path(), [0.12, 0.14, 0.19, 1.0]);
+            for mut s in band(*frame, BAND as f32) {
+                s.set_box(s.x / k, s.y / k - high, s.w / k, s.h / k);
+                s.width /= k;
+                p.shape(&s, art);
+            }
+        })?;
+        let (x, y) = (i as u32 % across * (w + GAP), i as u32 / across * (cell.1 + GAP));
+        for (r, row) in pixels.chunks(w as usize * 4).enumerate() { let at = ((y as usize + r) * size.0 as usize + x as usize) * 4; all[at..at + row.len()].copy_from_slice(row); }
+    }
+    let draft = Draft::new(out);
+    picture(&draft.temp, size, &all).map_err(|e| format!("{} could not be saved: {e}", out.display()))?;
+    draft.finish()?;
+    Ok((across, down))
 }
 
 const LARGEST: u32 = 8192;

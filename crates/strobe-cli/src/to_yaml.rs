@@ -1,21 +1,19 @@
 //! strobe to-yaml: makes the scenes and clips of a project YAML files, and changes everything that names them.
+use crate::tools::Answer;
+use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use strobe_core::{Project, project::Together};
 
-const WAYS: &str = "strobe to-yaml [folder]          makes every scene and clip of a project a YAML file, and changes what names them
-strobe to-yaml [folder] --try    says what would change, and changes nothing";
-
 /// The files in which people and agents name others.
 const TEXTS: [&str; 5] = [".ts", ".md", ".csv", ".json", ".yaml"];
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let (tries, folders): (Vec<&str>, Vec<&str>) = args.iter().map(String::as_str).partition(|a| a.starts_with("--"));
-    let (true, [] | [_]) = (tries.iter().all(|t| *t == "--try"), folders.as_slice()) else { return Err(WAYS.into()) };
-    let project = crate::around(Path::new(folders.first().unwrap_or(&".")))?;
+/// Changes a project over, or with `tries` only says what would change.
+pub fn run(folder: &str, tries: bool) -> Result<Answer, String> {
+    let project = crate::around(Path::new(folder))?;
     let mut all = Together::read(&project)?;
     let (moves, named) = all.to_yaml()?;
-    if moves.is_empty() { println!("Nothing to change."); return Ok(()) }
+    if moves.is_empty() { return Ok(Answer::new("Nothing to change.", json!({ "changed": false, "moves": {}, "mentions": {} }))) }
     // Those that are YAML already are other files, too.
     let mut others: BTreeMap<String, usize> = named.into_iter().filter(|(p, _)| !moves.contains_key(p)).collect();
     let names = Names::new(moves.keys());
@@ -28,15 +26,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
         if n > 0 { all.texts.insert(path.clone(), new); others.insert(path, n); }
     }
     let says = said(&moves, &others);
-    if tries.is_empty() { all.write()?; println!("Changed {says}."); }
-    else {
+    let mut out = vec![];
+    if tries {
         all.check()?;
-        for (from, to) in &moves { println!("{from} becomes {to}"); }
-        for (path, n) in &others { println!("{path}: {}", many(*n, "mention")); }
-        println!("This would change {says}. Nothing was changed.");
-    }
-    for p in unread { println!("{p} could not be read as text. If it names a scene or a clip, change that by hand."); }
-    Ok(())
+        out.extend(moves.iter().map(|(from, to)| format!("{from} becomes {to}")));
+        out.extend(others.iter().map(|(path, n)| format!("{path}: {}", many(*n, "mention"))));
+        out.push(format!("This would change {says}. Nothing was changed."));
+    } else { all.write()?; out.push(format!("Changed {says}.")); }
+    out.extend(unread.iter().map(|p| format!("{p} could not be read as text. If it names a scene or a clip, change that by hand.")));
+    Ok(Answer::new(out.join("\n"), json!({ "changed": !tries, "moves": moves, "mentions": others, "unread": unread })))
 }
 
 fn many(n: usize, one: &str) -> String { format!("{n} {one}{}", if n == 1 { "" } else { "s" }) }

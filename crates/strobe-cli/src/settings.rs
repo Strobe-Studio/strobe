@@ -1,89 +1,100 @@
 //! strobe settings: lists, reads, changes and checks the settings, yours and the project's.
+use crate::tools::{Answer, Wrong, listed};
 use serde_json::{Value, json};
-use std::path::Path;
 use strobe_core::settings::{File, From, Got, Home, Kind, Place, Setting};
-use strobe_core::{Settings, yaml};
+use strobe_core::{Project, Settings, yaml};
 
-const WAYS: &str = "strobe settings                          what is not the default, and where it is written
+/// What can be done, as the first word in the shell and as "do" everywhere else.
+pub const WAYS: [&str; 9] = ["list", "get", "set", "unset", "rename", "check", "example", "files", "changed"];
+
+pub const MORE: &str = "strobe settings                          what is not the default, and where it is written
 strobe settings list [word]              all of them, or those with a word in the name or explanation
 strobe settings get <name>
 strobe settings set <name> <value>       --here: for this project
 strobe settings unset <name>             back to the default, or to yours with --here; also a whole layouts.<name>
 strobe settings rename <name> <new>      another name for something you named: layouts.Night Evening
-strobe settings check                    every mistake, with its line
+strobe settings check                    every mistake, with its line; nothing when all is well
 strobe settings example <file>           a whole file with explanations: preferences, layouts, shortcuts or project
-strobe settings files                    where each file lies, and whether it is there
---json goes with each";
+strobe settings files                    where each file lies, and whether it is there";
 
-/// Does it and gives the exit code: 0 when all went well, 1 for an error or when the check found something.
-pub fn run(list: &[String]) -> i32 {
-    let json = list.iter().any(|a| a == "--json");
-    match done(list, json) {
-        Ok(code) => code,
-        Err(e) => { if json { println!("{}", json!({ "error": e })); } else { eprintln!("{e}"); } 1 }
-    }
+/// The words after "strobe settings" as fields: "list new shapes" looks for both words together.
+pub fn words(words: &[String]) -> Result<Vec<(&'static str, String)>, Wrong> {
+    let Some((way, rest)) = words.split_first() else { return Ok(vec![]) };
+    let mut out = vec![("do", way.clone())];
+    if way == "list" { if !rest.is_empty() { out.push(("about", rest.join(" "))); } return Ok(out) }
+    let most: usize = match way.as_str() { "set" | "rename" => 2, "get" | "unset" | "example" => 1, _ => 0 };
+    // A word that is no way at all is told as that.
+    if WAYS.contains(&way.as_str()) && rest.len() > most { return Err(Wrong::written(format!("strobe settings {way} takes {}, and {} is one too many.", ["nothing more", "one name", "a name and a value"][most], rest[most]), "A value with spaces needs quotes.")) }
+    out.extend(["name", "value"].into_iter().zip(rest.iter().cloned()));
+    Ok(out)
 }
 
-fn done(list: &[String], json: bool) -> Result<i32, String> {
-    let (mut words, mut here) = (vec![], false);
-    for a in list {
-        match a.as_str() { "--json" => {} "--here" => here = true, a if a.starts_with("--") => return Err(format!("strobe settings does not know {a}. It takes --here and --json.")), a => words.push(a) }
-    }
-    if here && !matches!(words.first(), Some(&("set" | "unset"))) { return Err("--here goes with set and unset.".into()) }
-    let project = crate::around(Path::new("."));
-    if here && let Err(e) = &project { return Err(e.clone()) }
-    let mut all = Settings::open(&Home::here(), project.as_ref().ok());
+/// Does it, for the project if there is one.
+pub fn run(project: Option<&Project>, input: &Value) -> Result<Answer, Wrong> {
+    let here = input["here"] == true;
+    let way = input["do"].as_str().unwrap_or("changed");
+    if here && !matches!(way, "set" | "unset") { return Err(Wrong::written("--here goes with set and unset.", "Without it, the project's own values count already.")) }
+    if here && project.is_none() { return Err(Wrong::new("no-project", "Which project?", Some("Say it with --project <folder>.".into()))) }
+    let name = || input["name"].as_str().ok_or_else(|| Wrong::new("missing-field", format!("strobe settings {way} needs a name, such as {}.", if way == "example" { "preferences" } else { "drawing.width" }), Some("strobe settings list shows them all.".into())));
+    let mut all = Settings::open(&Home::here(), project);
     let place = if here { Place::Project } else { Place::Mine };
-    match words.as_slice() {
-        [] => {
+    let known = |all: &Settings, name: &str| all.setting(name).map_err(|e| Wrong::new("unknown-setting", e, None));
+    let lines = |l: Vec<String>| l.join("\n");
+    Ok(match way {
+        "changed" => {
             let changed: Vec<Got> = all.all().into_iter().filter(|g| g.changed).collect();
-            if json { println!("{}", json!(changed)); return Ok(0) }
-            if changed.is_empty() { println!("Everything is at its default. strobe settings list shows what there is."); }
             let wide = changed.iter().map(|g| g.name.chars().count() + shown(&g.value).chars().count()).max().unwrap_or(0) + 2;
-            for g in &changed { println!("{:wide$}   {}", format!("{}: {}", g.name, shown(&g.value)), written(g)); }
-            for f in all.wrong() { eprintln!("{f}"); }
+            let mut out: Vec<String> = changed.iter().map(|g| format!("{:wide$}   {}", format!("{}: {}", g.name, shown(&g.value)), written(g))).collect();
+            if changed.is_empty() { out.push("Everything is at its default. strobe settings list shows what there is.".into()); }
+            out.extend(all.wrong().iter().map(|f| format!("Wrong: {f}")));
+            Answer::new(lines(out), json!(changed))
         }
-        ["list", word @ ..] => {
-            let word = word.join(" ").to_lowercase();
+        "list" => {
+            let word = input["about"].as_str().unwrap_or_default().to_lowercase();
             let found: Vec<(&Setting, Got)> = all.all().into_iter().filter_map(|g| Some((all.setting(&g.name).ok()?, g))).filter(|(s, g)| g.name.to_lowercase().contains(&word) || s.about(&g.name).to_lowercase().contains(&word)).collect();
-            if json { println!("{}", Value::from(found.iter().map(|(s, g)| whole(&all, s, g)).collect::<Vec<_>>())); return Ok(0) }
-            if found.is_empty() { return Err(format!("No setting has \"{word}\" in its name or explanation. strobe settings list shows them all.")) }
-            for (s, g) in found { println!("{}: {}{}\n    {} It takes {}.", g.name, shown(&g.value), if g.from == From::Default { String::new() } else { format!("   {}", written(&g)) }, s.about(&g.name), s.kind.takes()); }
+            let text = if found.is_empty() { format!("No setting has \"{word}\" in its name or explanation. strobe settings list shows them all.") }
+                else { lines(found.iter().map(|(s, g)| format!("{}: {}{}\n    {} It takes {}.", g.name, shown(&g.value), if g.from == From::Default { String::new() } else { format!("   {}", written(g)) }, s.about(&g.name), s.kind.takes())).collect()) };
+            Answer::new(text, found.iter().map(|(s, g)| whole(&all, s, g)).collect::<Vec<_>>().into())
         }
-        ["get", name] => { let g = all.get(name)?; if json { println!("{}", whole(&all, all.setting(name)?, &g)); } else { println!("{}", shown(&g.value)); } }
-        ["set", name, value] => {
-            let value = read(all.setting(name)?.kind, value);
+        "get" => { let name = name()?; let s = known(&all, name)?; let g = all.get(name)?; Answer::new(shown(&g.value), whole(&all, s, &g)) }
+        "set" => {
+            let name = name()?;
+            let kind = known(&all, name)?.kind;
+            let value = match &input["value"] {
+                Value::Null => return Err(Wrong::new("missing-field", format!("strobe settings set needs a value for {name}."), Some(format!("It takes {}.", kind.takes())))),
+                Value::String(s) => read(kind, s),
+                v => v.clone(),
+            };
             all.set(name, Some(value), place)?;
-            tell(&all, name, here, json)?;
+            tell(&all, name, here)?
         }
-        ["unset", name] => {
+        "unset" => {
+            let name = name()?;
             all.set(name, None, place)?;
-            if all.setting(name).is_ok() { tell(&all, name, here, json)?; }
-            else if json { println!("{}", json!({ "unset": name })); }
-            else { println!("{name} is out of your file."); }
+            if all.setting(name).is_ok() { tell(&all, name, here)? } else { Answer::new(format!("{name} is out of your file."), json!({ "unset": name })) }
         }
-        ["rename", name, to] => {
+        "rename" => {
+            let name = name()?;
+            let to = input["value"].as_str().ok_or_else(|| Wrong::new("missing-field", format!("What is {name} to be called?"), Some("strobe settings rename layouts.Night Evening".into())))?;
             all.rename(name, to)?;
-            if json { println!("{}", json!({ "renamed": name, "to": to })); } else { println!("{name} is called {to} now."); }
+            Answer::new(format!("{name} is called {to} now."), json!({ "renamed": name, "to": to }))
         }
-        ["check"] => {
+        "check" => {
             let wrong = all.wrong();
-            if json { println!("{}", json!(wrong)); } else { for f in &wrong { println!("{f}"); } }
-            return Ok(i32::from(!wrong.is_empty()))
+            let text = if wrong.is_empty() { "Nothing is wrong.".into() } else { lines(wrong.iter().map(|f| f.to_string()).collect()) };
+            Answer { found: !wrong.is_empty(), ..Answer::new(text, json!(wrong)) }
         }
-        ["example", word] => {
-            let file = File::ALL.into_iter().find(|f| f.word() == *word || f.name() == *word || f.name().strip_suffix(".yaml") == Some(word)).ok_or_else(|| format!("There is no settings file {word}. There are {}.", File::ALL.map(File::word).join(", ")))?;
+        "example" => {
+            let word = name()?;
+            let file = File::ALL.into_iter().find(|f| f.word() == word || f.name() == word || f.name().strip_suffix(".yaml") == Some(word)).ok_or_else(|| Wrong::written(format!("There is no settings file {word}."), format!("There are {}.", listed(&File::ALL.map(File::word)))))?;
             let text = all.explained(file);
-            if json { println!("{}", json!({ "file": file.name(), "text": text })); } else { print!("{text}"); }
+            Answer::new(text.clone(), json!({ "file": file.name(), "text": text }))
         }
-        ["files"] => {
+        _ => {
             let files = all.places();
-            if json { println!("{}", Value::from(files.iter().map(|(f, p)| json!({ "file": f.name(), "path": p, "there": p.exists() })).collect::<Vec<_>>())); return Ok(0) }
-            for (_, p) in files { println!("{}{}", p.display(), if p.exists() { "" } else { "   not there" }); }
+            Answer::new(lines(files.iter().map(|(_, p)| format!("{}{}", p.display(), if p.exists() { "" } else { "   not there" })).collect()), files.iter().map(|(f, p)| json!({ "file": f.name(), "path": p, "there": p.exists() })).collect::<Vec<_>>().into())
         }
-        _ => return Err(WAYS.into()),
-    }
-    Ok(0)
+    })
 }
 
 /// A value from the shell, as YAML. There, #fff would be a comment.
@@ -109,9 +120,8 @@ fn whole(all: &Settings, s: &Setting, g: &Got) -> Value {
 }
 
 /// Says what counts after a change.
-fn tell(all: &Settings, name: &str, here: bool, json: bool) -> Result<(), String> {
+fn tell(all: &Settings, name: &str, here: bool) -> Result<Answer, Wrong> {
     let g = all.get(name)?;
-    if json { println!("{}", whole(all, all.setting(name)?, &g)); return Ok(()) }
-    println!("{} is {} now: {}.{}", g.name, shown(&g.value), written(&g), if !here && g.from == From::Project { " In this project, its own value wins." } else { "" });
-    Ok(())
+    let text = format!("{} is {} now: {}.{}", g.name, shown(&g.value), written(&g), if !here && g.from == From::Project { " In this project, its own value wins." } else { "" });
+    Ok(Answer::new(text, whole(all, all.setting(name)?, &g)))
 }

@@ -389,7 +389,8 @@ const LETTERS: &[(char, &str)] = &[
     (')', "10313510"),
 ];
 
-fn write(text: &str, at: [f32; 2], size: f32, color: &str, id: &str, out: &mut Vec<Shape>) {
+/// Writes a line of words as shapes. A letter is 4 wide and 6 high, times the size.
+pub fn write(text: &str, at: [f32; 2], size: f32, color: &str, id: &str, out: &mut Vec<Shape>) {
     for (n, c) in text.to_uppercase().chars().enumerate() {
         if c == ' ' { continue }
         let strokes = LETTERS.iter().find(|l| l.0 == c).map_or("0040460600", |l| l.1);

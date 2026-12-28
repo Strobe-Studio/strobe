@@ -287,7 +287,7 @@ fn damaged_files_are_no_danger() {
 
 #[test]
 fn options_that_do_not_fit_are_refused() {
-    let says = |args: &[&str]| { let r = strobe(args); assert_eq!(r.status.code(), Some(1)); text(&r.stderr) };
+    let says = |args: &[&str]| { let r = strobe(args); assert_eq!(r.status.code(), Some(2)); text(&r.stderr) };
     assert!(says(&["import-fla", "a.fla", "b", "--components"]).contains("--components goes with --swf"));
     assert!(says(&["import-fla", "a.fla", "b", "--from", "3"]).contains("Leave out"));
     assert!(says(&["import-swf", "a.swf", "b", "--swf", "c.swf"]).contains("--swf goes with import-fla"));

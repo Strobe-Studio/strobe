@@ -35,12 +35,13 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 ## Check your work
 
 ```sh
-strobe check                                                   # in the project's folder
-strobe render scenes/scene-1.scene.yaml /tmp/look.png --from 12   # one frame, to look at
-strobe play --all                                              # every play script in tests/, after changing code
+strobe check                                                # in the project's folder
+strobe look scenes/scene-1.scene.yaml                       # a scene in short, before you read its file
+strobe picture scenes/scene-1.scene.yaml --frames 1-12      # these frames in one picture, to look at
+strobe play --all                                           # every play script in tests/, after changing code
 ```
 
-`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do.
+`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do, `strobe help look` tells all about one command, and `strobe commands <words>` finds one.
 
 ## Skills
 

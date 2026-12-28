@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 license = "AGPL-3.0-only"
 
+[lib]
+path = "src/lib.rs"
+
 [[bin]]
 name = "strobe"
 path = "src/main.rs"

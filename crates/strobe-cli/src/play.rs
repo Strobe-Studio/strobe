@@ -48,14 +48,14 @@ pub fn run(list: &[String]) -> i32 {
     let (a, project) = match told {
         Ok(t) => t,
         Err(e) => {
-            if list.iter().any(|a| a == "--json") { println!("{}", data(&refused(vec![Wrong { path: String::new(), line: 0, column: 0, says: e }]))); } else { eprintln!("{e}"); }
+            if list.iter().any(|a| a == "--json") { say!("{}", data(&refused(vec![Wrong { path: String::new(), line: 0, column: 0, says: e }]))); } else { complain!("{e}"); }
             return NOT_STARTED
         }
     };
     let most = Duration::from_secs_f64(a.seconds.unwrap_or(60.0));
     if a.all { return all(&project, How { most, seed: a.seed }, a.json) }
     let one = one(&project, &a, How { most, seed: a.seed });
-    if a.json { println!("{}", data(&one.report)); } else { tell(&one); }
+    if a.json { say!("{}", data(&one.report)); } else { tell(&one); }
     code(&one.report)
 }
 
@@ -122,18 +122,18 @@ fn all(project: &Project, how: How, json: bool) -> i32 {
     done.sort_by(|a, b| a.path.cmp(&b.path));
     let well = done.iter().filter(|d| d.report.ok).count();
     if json {
-        println!("{}", data(&All { ok: well == done.len(), scripts: done.iter().map(|d| Named { path: &d.path, report: &d.report }).collect() }));
+        say!("{}", data(&All { ok: well == done.len(), scripts: done.iter().map(|d| Named { path: &d.path, report: &d.report }).collect() }));
     } else if done.is_empty() {
-        println!("There are no play scripts in tests/. Their names end in {}.", script::END);
+        say!("There are no play scripts in tests/. Their names end in {}.", script::END);
     } else {
         for d in &done {
             let wrong = wrong(d);
             match wrong.first() {
-                None => println!("{}  ok, {} steps", d.path, d.report.steps),
-                Some(w) => println!("{w}{}", if wrong.len() > 1 { format!("   and {} more", wrong.len() - 1) } else { String::new() }),
+                None => say!("{}  ok, {} steps", d.path, d.report.steps),
+                Some(w) => say!("{w}{}", if wrong.len() > 1 { format!("   and {} more", wrong.len() - 1) } else { String::new() }),
             }
         }
-        println!("{well} of {} went well, in {:.1} seconds", done.len(), began.elapsed().as_secs_f32());
+        say!("{well} of {} went well, in {:.1} seconds", done.len(), began.elapsed().as_secs_f32());
     }
     done.iter().map(|d| code(&d.report)).max().unwrap_or(0)
 }
@@ -159,12 +159,12 @@ fn wrong(d: &Played) -> Vec<String> {
 
 fn tell(d: &Played) {
     let r = &d.report;
-    if !r.started { for w in wrong(d) { eprintln!("{w}"); } return }
-    println!("{}, {} step{}, {:.1} seconds of play in {:.1} seconds", d.scene, r.steps, if r.steps == 1 { "" } else { "s" }, r.seconds, d.took.as_secs_f32());
-    for f in &r.failed { println!("  {}", at(place(&d.path, f.line, 0), &format!("step {}  {}", f.step, f.says))); }
-    for e in &r.errors { println!("  {}", at(place(&e.path, e.line, e.column), &e.says)); }
-    for s in &r.said { println!("  {}", at(place(&d.path, s.line, 0), &format!("step {}  {} is {}", s.step, s.what, shown(&s.value)))); }
-    for p in &r.pictures { println!("  {p}"); }
-    if !r.console.is_empty() { println!("Console:"); }
-    for l in &r.console { println!("  step {}  {}", l.step, at(place(&l.path, l.line, 0), &l.says)); }
+    if !r.started { for w in wrong(d) { complain!("{w}"); } return }
+    say!("{}, {} step{}, {:.1} seconds of play in {:.1} seconds", d.scene, r.steps, if r.steps == 1 { "" } else { "s" }, r.seconds, d.took.as_secs_f32());
+    for f in &r.failed { say!("  {}", at(place(&d.path, f.line, 0), &format!("step {}  {}", f.step, f.says))); }
+    for e in &r.errors { say!("  {}", at(place(&e.path, e.line, e.column), &e.says)); }
+    for s in &r.said { say!("  {}", at(place(&d.path, s.line, 0), &format!("step {}  {} is {}", s.step, s.what, shown(&s.value)))); }
+    for p in &r.pictures { say!("  {p}"); }
+    if !r.console.is_empty() { say!("Console:"); }
+    for l in &r.console { say!("  step {}  {}", l.step, at(place(&l.path, l.line, 0), &l.says)); }
 }

@@ -16,18 +16,21 @@ It prints one line for each thing that is wrong, such as `scenes/a.scene.yaml: u
 ## 2. Draw it and look
 
 ```sh
-strobe render scenes/a.scene.yaml /tmp/a-13.png --from 13               # frame 13 as a picture
+strobe picture scenes/a.scene.yaml --frames 13                          # frame 13. It says where the picture is
+strobe picture scenes/a.scene.yaml --frames 11-16 --width 480           # six frames in one picture, with their numbers
+strobe picture scenes/a.scene.yaml --frames 1,12,24 --out /tmp/a.png    # these three, into a file you name
 strobe render scenes/a.scene.yaml /tmp/a.mp4 --width 960                # the whole scene, with sound
 strobe render scenes/a.scene.yaml /tmp/a.mp4 --from 25 --to 72          # a part of it
 ```
 
 - Open the picture and look at it. A scene that loads can still look wrong.
 - Look at every key you changed, one frame in the middle of each tween, and the last frame.
+- `strobe look scenes/a.scene.yaml --frame 13` tells in words what is on a frame: every shape with its place, size and colors.
 - Is it in the picture, the right way up, in front of what it should be in front of? Do the feet touch the ground? Did a turn go the long way round? Do the colors match `docs/art-style.md`?
-- For movement, make a video, or five or six frames in a row if you cannot watch one.
+- For movement, take six to nine frames in one picture with `--frames`, or make a video if you can watch one.
 - Give a picture or video a name outside the project. Only a finished film the person asked for goes in the top folder.
 
-Both need a graphics card, and a video needs FFmpeg. A video of a scene with captions also gets an `.srt` file beside it. A message about a drawing while rendering means that drawing was left out.
+All of these need a graphics card, and a video needs FFmpeg. A video of a scene with captions also gets an `.srt` file beside it. A message about a drawing while rendering means that drawing was left out.
 
 ## 3. Play it, if it has code
 

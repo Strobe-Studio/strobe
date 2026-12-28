@@ -43,14 +43,14 @@ fn choose(mut plain: Vec<String>) -> Result<(Project, Vec<String>), String> {
 /// Does it and gives the exit code: 0 when all is well, 1 when there is something to mend, 2 when it could not start.
 pub fn run(list: &[String]) -> i32 {
     let told = args(list).and_then(|(plain, what, json)| { let (project, words) = choose(plain)?; Ok((project, What { words, ..what }, json)) });
-    let refuse = |says: String| { if list.iter().any(|a| a == "--json") { println!("{}", json!({ "ok": false, "error": says })); } else { eprintln!("{says}"); } NOT_STARTED };
+    let refuse = |says: String| { if list.iter().any(|a| a == "--json") { say!("{}", json!({ "ok": false, "error": says })); } else { complain!("{says}"); } NOT_STARTED };
     let (project, what, json) = match told { Ok(t) => t, Err(e) => return refuse(e) };
     let t = test(&project, &what, &mut |_| {});
     // A word with a mistake in it must not look as if all were well.
     if !what.words.is_empty() && what.only != Some(Part::Check) && t.count() == 0 && t.not_run.is_empty() && t.rules.as_ref().is_none_or(|r| r.failed.is_empty()) {
         return refuse(format!("No test has {} in its path or name.", what.words.join(" or ")))
     }
-    if json { println!("{}", data(&t)); } else { print!("{}", answer(&t, &what)); }
+    if json { say!("{}", data(&t)); } else { say!("{}", answer(&t, &what)); }
     i32::from(!t.ok)
 }
 

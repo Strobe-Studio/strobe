@@ -72,6 +72,41 @@ pub enum Command {
 
 fn one() -> u32 { 1 }
 
+/// An example of every command, and what it does. People and agents learn them from here: "strobe commands place".
+pub const EXAMPLES: &[(&str, &str)] = &[
+    (r#"{"do":"state"}"#, "Changes nothing. The window asks with it how things stand."),
+    (r#"{"do":"pointer","phase":"down","x":100,"y":80,"w":1280,"h":720}"#, "What the pointer does on the stage, in the window's points."),
+    (r#"{"do":"tool","tool":"rect"}"#, "Takes a tool: select, rect, ellipse, line or pencil."),
+    (r#"{"do":"set_frame","frame":13}"#, "Goes to a frame. What follows happens there."),
+    (r#"{"do":"set_length","length":72}"#, "Makes the scene this many frames long."),
+    (r#"{"do":"set_fps","fps":24}"#, "Sets how many frames are shown in a second."),
+    (r##"{"do":"set_background","color":"#fde7c3"}"##, "Gives the scene another background color."),
+    (r#"{"do":"set_layer","layer":"layer-2"}"#, "Goes to a layer, by its id. What follows happens there. At first it is the one in front."),
+    (r#"{"do":"add_layer"}"#, "Adds an empty layer in front of the current one, and goes to it."),
+    (r#"{"do":"remove_layer","layer":"layer-2"}"#, "Takes a layer away, with its drawings."),
+    (r#"{"do":"rename_layer","layer":"layer-2","name":"Sun"}"#, "Gives a layer another name. Its id stays."),
+    (r#"{"do":"layer_flags","layer":"layer-2","hidden":false,"locked":true}"#, "Hides, shows, locks or unlocks a layer. What is left out stays."),
+    (r#"{"do":"add_key"}"#, "Makes this frame a key, a drawing of its own, from what it shows. With \"empty\": true it is empty."),
+    (r#"{"do":"remove_key"}"#, "Takes the key on this frame away, so that it shows the one before."),
+    (r#"{"do":"add_frames","count":5}"#, "Holds the drawing on this frame longer. Later keys of the layer move along."),
+    (r#"{"do":"remove_frames","count":2}"#, "Holds the drawing on this frame shorter, down to one frame."),
+    (r#"{"do":"set_tween","tween":"smooth"}"#, "How the drawing turns into the next key: linear, in, out, smooth, or null to hold it."),
+    (r##"{"do":"add_shape","shape":{"id":"box","kind":"rect","x":100,"y":80,"w":200,"h":120,"fill":"#3b82f6"}}"##, "Draws a shape on this frame, in front, and selects it. The fields are those of a scene file."),
+    (r#"{"do":"select","ids":["ball"]}"#, "Selects shapes on this frame of the current layer, by their ids."),
+    (r##"{"do":"style","fill":"#ef4444","stroke":"none","width":4,"opacity":1}"##, "Changes colors, outline and opacity of what is selected. What is left out stays."),
+    (r#"{"do":"place","x":480,"y":490,"w":160,"h":84,"rot":0}"#, "Moves, sizes and turns the one selected shape. What is left out stays."),
+    (r#"{"do":"order","front":true}"#, "Brings what is selected to the front of its layer, or with false to the back."),
+    (r#"{"do":"delete"}"#, "Takes what is selected away from this frame."),
+    (r#"{"do":"undo"}"#, "Takes the last change back, in the window."),
+    (r#"{"do":"redo"}"#, "Makes a change again that was taken back, in the window."),
+    (r#"{"do":"save"}"#, "Saves the scene, in the window."),
+    (r#"{"do":"reload"}"#, "Takes the file as it is on disk, and drops the window's changes."),
+    (r#"{"do":"overwrite"}"#, "Writes the window's scene over what is on disk."),
+];
+
+/// The name of the command in an example, or in whatever else is to be one.
+pub fn command_name(json: &str) -> String { serde_json::from_str::<Value>(json).ok().and_then(|v| v["do"].as_str().map(str::to_owned)).unwrap_or_default() }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Handle { Size(i8, i8), Turn }
 
@@ -176,6 +211,11 @@ impl Editor {
     pub fn back(&mut self) -> Result<bool, String> { self.refresh() }
 
     pub fn frame(&self) -> u32 { self.frame }
+    /// The id of the current layer.
+    pub fn layer(&self) -> &str { &self.layer }
+    pub fn selected(&self) -> &[String] { &self.selected }
+    /// Whether the file is not as it was read, so that saving did not write.
+    pub fn conflict(&self) -> bool { self.conflict }
     fn now(&self) -> Now { Now { frame: self.frame, passed: self.frame - 1, fps: self.scene.fps } }
 
     pub fn run(&mut self, c: Command) -> Result<(), String> {
@@ -625,5 +665,23 @@ impl Editor {
                 p.stroke(&dot.path(), 1.5 * unit, blue);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_has_an_example_that_is_right() {
+        for (json, says) in EXAMPLES {
+            serde_json::from_str::<Command>(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+            assert!(says.ends_with('.'), "{says}");
+        }
+        // serde lists them all: unknown variant `?`, expected one of `state`, `pointer`, ...
+        let error = serde_json::from_str::<Command>(r#"{"do":"?"}"#).unwrap_err().to_string();
+        let known: Vec<&str> = error.split('`').skip(3).step_by(2).collect();
+        assert!(known.len() > 20, "{error}");
+        assert_eq!(EXAMPLES.iter().map(|e| command_name(e.0)).collect::<Vec<_>>(), known, "each command has one example in EXAMPLES, in the same order");
     }
 }

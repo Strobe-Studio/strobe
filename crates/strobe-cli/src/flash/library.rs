@@ -42,7 +42,7 @@ struct Name { name: String, from: &'static str, place: String }
 /// Brings in everything a game is made of: each symbol as a clip, also those that only code uses.
 /// `older` is the .fla it was made from: it has the scripts and the maker's keys, and the project is called after it.
 /// `more` are folders with old scripts, which only say what is chosen.
-pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, more: &[String]) -> Result<(), String> {
+pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, more: &[String]) -> Result<String, String> {
     let buf = unpack(file)?;
     let movie = swf::parse_swf(&buf).map_err(|e| format!("The animation is damaged: {e}"))?;
     let mut notes = Notes::default();
@@ -281,14 +281,14 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
     let waits: Vec<Waits> = names.iter().filter(|n| n.1.from == "number").map(|(id, _)| { let s = &made[&files[id]]; Waits { number: *id, maybe: heard.get(id).map_or(vec![], |t| t.maybe.clone()), file: files[id].clone(), size: s.size, frames: s.length } }).collect();
     let picture = names::picture(&project, &waits);
 
-    println!("{first}");
-    for k in &kinds { println!("  {k}"); }
-    println!("  Notes: {} kinds, in {folder}/references/flash/README.md", notes.0.len());
+    let mut lines = vec![first];
+    lines.extend(kinds.iter().map(|k| format!("  {k}")));
+    lines.push(format!("  Notes: {} kinds, in {folder}/references/flash/README.md", notes.0.len()));
     // A computer without a graphics card can bring in a game all the same.
-    if let Err(e) = picture { println!("  The picture of the clips without a name could not be made. {e}"); }
-    if let Some(s) = choices::says(&found) { println!("{s}"); }
-    if let Some(s) = &sheets { println!("{}", s.says); }
-    Ok(())
+    if let Err(e) = picture { lines.push(format!("  The picture of the clips without a name could not be made. {e}")); }
+    lines.extend(choices::says(&found));
+    lines.extend(sheets.map(|s| s.says));
+    Ok(lines.join("\n"))
 }
 
 /// Whether a file of scripts says what the game does. What an earlier save left does not.
@@ -296,7 +296,7 @@ fn is_sheet(sheet: &str) -> bool { sheet.ends_with(".as") && !sheet.starts_with(
 fn last(place: &str) -> &str { place.rsplit('/').next().unwrap_or(place) }
 
 /// Follows the lists of names and choices in a project that was imported before, and touches nothing else.
-pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
+pub fn again(folder: &str, more: &[String]) -> Result<String, String> {
     let project = crate::around(Path::new(folder))?;
     let mut all = Together::read(&project)?;
     let list = all.text(names::LIST)?.ok_or(format!("{folder} has no {}. Import the game with this version of Strobe first, into a new folder.", names::LIST))?;
@@ -394,8 +394,7 @@ pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
     if new > 0 { says.push(many(new, "clip became a choice.", "clips became choices.")); }
     if back > 0 { says.push(many(back, "clip got its frames back.", "clips got their frames back.")); }
     if changed.is_empty() { says = vec!["The project is as the lists say. Nothing was changed.".into()]; } else { says.push(format!("{} written.", many(changed.len(), "file was", "files were"))); }
-    println!("{}", says.join(" "));
-    Ok(())
+    Ok(says.join(" "))
 }
 
 /// Puts a list back, when something in it is new. Otherwise it stays letter by letter as somebody wrote it.

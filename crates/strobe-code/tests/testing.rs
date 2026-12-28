@@ -8,7 +8,7 @@ use strobe_code::{program, with_tests};
 use strobe_core::{Project, script::NO_CARD};
 use strobe_game::World;
 
-const HEAD: &str = "import { test, it, describe, before, after, beforeEach, afterEach } from \"node:test\"; import assert from \"node:assert/strict\"; import { near } from \"strobe/test\";\n";
+const HEAD: &str = "import { test, it, describe, before, after, beforeEach, afterEach } from \"node:test\"; import assert from \"node:assert/strict\"; import { near, many } from \"strobe/test\";\n";
 
 /// A project in a folder that goes away again.
 struct Temp(PathBuf);
@@ -371,6 +371,91 @@ test(\"bad\", () => {{ assert.fail(); }});
         format!("logic/rules.ts:7 loop: {LATE} (from tests/a.test.ts:3)"), format!("logic/rules.ts:7 behind await: {LATE} (from tests/a.test.ts:4)"),
         format!("tests/a.test.ts:5 promises: {LATE}"), format!("tests/a.test.ts:6 all in it > loop: {LATE}"), "tests/a.test.ts:8 bad: failed".into(),
     ]);
+}
+
+/// Logic with a value that outlives a game, and one that does not.
+const GAMES: &str = "import { random } from \"strobe\";
+let played = 0;
+export const kept = () => ++played;
+export const drawn = () => [random.seed, random(), Math.random()].join();
+";
+
+/// A project with one file of tests that play GAMES.
+fn games(body: &str) -> Temp { Temp::new(&[("logic/games.ts", GAMES), ("tests/a.test.ts", &format!("{HEAD}import {{ kept, drawn }} from \"../logic/games.ts\";\n{body}"))]) }
+fn rules(more: What) -> What { What { only: Some(Part::Rules), ..more } }
+
+#[test]
+fn many_games_with_every_seed() {
+    let t = games("many(\"all pass\", 300, (seed) => { assert.ok(Number.isInteger(seed) && seed >= 1); assert.ok(drawn().startsWith(`${seed},`)); });
+many(\"some fail\", 300, async (seed) => { await null; console.log(drawn()); assert.ok(seed !== 17 && seed !== 40, `turn ${seed}`); });
+test(\"one more\", () => { assert.ok(drawn().startsWith(\"1,\")); });
+many(\"left out\", 5, { skip: true }, () => { assert.fail(); });
+");
+    let r = t.run(&[]).rules.unwrap();
+    assert_eq!((r.count, r.skipped, r.games.as_ref().unwrap().count, r.failed.len()), (4, 1, 600, 1));
+    let f = &r.failed[0];
+    assert_eq!((line(f).as_str(), f.seed), ("tests/a.test.ts:4 some fail: 2 of 300 failed. Seed 17: turn 17: expected something true, came false. Again: strobe test tests/a.test.ts --seed 17", Some(17)));
+    // Only what this game printed. Its chance is that of its seed, whoever was before it.
+    assert!(f.printed.len() == 1 && f.printed[0].starts_with("17,0."), "{f:#?}");
+    // One seed, and nothing but games.
+    let one = |seed: u32| t.with(rules(What { seed: Some(seed), ..Default::default() })).rules.unwrap();
+    let r = one(17);
+    assert_eq!((r.count, r.games.unwrap().count, r.failed.len()), (3, 2, 1));
+    assert_eq!((r.failed[0].says.as_str(), &r.failed[0].printed), ("Seed 17: turn 17: expected something true, came false", &f.printed));
+    assert_eq!(one(18).failed, []);
+    let all = t.with(What { seed: Some(18), ..Default::default() });
+    assert!(all.ok && all.check.is_none() && all.play.is_none());
+    // As many as one likes.
+    let some = |games: u32| { let r = t.with(rules(What { games: Some(games), ..Default::default() })).rules.unwrap(); (r.games.unwrap().count, r.failed.first().map(|f| f.says.split('.').next().unwrap().to_owned())) };
+    assert_eq!(some(10), (20, None));
+    assert_eq!(some(1000), (2000, Some("2 of 1000 failed".into())));
+}
+
+#[test]
+fn many_stops_after_twenty_failures_and_always_says_the_same() {
+    let t = games("many(\"every third\", 3000, (seed) => { assert.notEqual(seed % 3, 0); });
+many(\"always\", 90, () => { assert.fail(\"no\"); });
+many(\"leans\", 100, () => { assert.ok(kept() < 4); });
+many(\"good\", 100, () => {});
+");
+    let with = |threads: usize| { let mut r = t.with(rules(What { threads: Some(threads), ..Default::default() })).rules.unwrap(); r.games.as_mut().unwrap().seconds = 0.0; r };
+    let one = with(1);
+    assert_eq!(one.failed.iter().map(|f| f.says.as_str()).collect::<Vec<_>>(), [
+        "20 of the first 60 failed, and no more were played. Seed 3: expected anything but 0, came 0. Again: strobe test tests/a.test.ts --seed 3",
+        "20 of the first 20 failed, and no more were played. Seed 1: no. Again: strobe test tests/a.test.ts --seed 1",
+        "20 of the first 99 failed, and no more were played. Seed 4: expected something true, came false. Seed 4 fails only after other games. Something in logic/ keeps a value from one game to the next.",
+    ]);
+    assert_eq!(one.games.as_ref().unwrap().count, 60 + 20 + 99 + 100);
+    for _ in 0..3 { assert_eq!(with(8), one); }
+}
+
+#[test]
+fn many_has_a_time_for_all_of_its_games() {
+    let t = games("many(\"loop\", 30, { timeout: 500 }, (seed) => { while (seed === 7) {} });
+many(\"good\", 30, () => {});
+");
+    for threads in [1, 8] {
+        assert_eq!(t.with(rules(What { threads: Some(threads), ..Default::default() })).rules.unwrap().failed.iter().map(line).collect::<Vec<_>>(),
+            ["tests/a.test.ts:3 loop: Seed 7 was not over when the 0.5 seconds were. Is there a loop that never ends? Again: strobe test tests/a.test.ts --seed 7"], "{threads}");
+    }
+    // Each game is short, and there are too many of them.
+    let t = games("many(\"slow\", 100000, { timeout: 600 }, () => { const end = Date.now() + 20; while (Date.now() < end) {} });");
+    let f = &t.failed()[0];
+    assert!(f.says.starts_with("Only ") && f.says.ends_with(" of 100000 games were over in 0.6 seconds. Give them more time, in milliseconds: many(name, 100000, { timeout: 2400 }, …)"), "{f:?}");
+    // The time for the whole run is another one.
+    let t = games("many(\"loop\", 30, () => { for (;;) {} });");
+    let r = t.with(rules(What { most: Duration::from_millis(400), ..Default::default() }));
+    assert_eq!((r.ok, r.not_run, r.rules.unwrap().failed), (false, vec!["tests/a.test.ts".to_owned()], vec![]));
+}
+
+#[test]
+fn many_says_how_it_is_written() {
+    let says = |body: &str| games(body).says().join("");
+    assert_eq!(says("many(\"a\", () => {});"), "tests/a.test.ts:3 while loading: many takes how many games as its second value, a whole number from 1 to 1000000, not function without a name.");
+    assert!(says("many(300, () => {});").contains("many takes a name first"));
+    assert!(says("many(\"a\", 3, { seeds: 1 }, () => {});").contains("many takes skip, only and timeout, not seeds."));
+    // What stands around a test stands around each game.
+    assert_eq!(says("let n = 0; beforeEach(() => { n = 0; }); many(\"a\", 50, () => { n++; assert.equal(n, 1); });"), "");
 }
 
 #[test]

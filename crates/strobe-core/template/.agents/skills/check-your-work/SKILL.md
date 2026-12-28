@@ -45,9 +45,9 @@ strobe window picture --of window --out /tmp/window.png  # without --of window, 
 
 They may be working there, so change what they look at only when it helps them. Strobe is not open? Go on without it: everything else works the same.
 
-## 4. Play it, if it has code
+## 4. Test it, if it has code
 
-`strobe play --all` plays every script in `tests/` and says what failed, in which line. How to write one is in `.agents/skills/game-code/SKILL.md`.
+`strobe test` runs the check, the rule tests and every play script in `tests/`, and says what failed, in which line. What to test and how to write it is in `.agents/skills/game-testing/SKILL.md`.
 
 ## 5. Say what you did
 

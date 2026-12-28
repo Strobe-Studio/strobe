@@ -6,6 +6,8 @@ const NO_GAME = "There is no game in a rule test. Use a play script.";
 const FREE = ["table", "data", "random", "gameMath"];
 /** The most letters of one value in an answer. An answer has two of them. */
 const MOST = 80;
+/** The most games of one `many`. */
+const MOST_GAMES = 1000000;
 const has = Object.hasOwn;
 const isObject = (v) => typeof v === "object" && v !== null;
 
@@ -356,6 +358,13 @@ export function tests(host, api) {
     if (typeof fn !== "function") throw new Error(`${when} takes a function, not ${show(fn)}.`);
     now[when].push(fn);
   };
+  /** One test that is a game played `count` times, with the seeds from 1 on. */
+  const many = (...args) => {
+    const [name, count] = args;
+    if (typeof name !== "string") throw new Error(`many takes a name first, such as many("every battle ends", 300, (seed) => { … }), not ${show(name)}.`);
+    if (!Number.isInteger(count) || count < 1 || count > MOST_GAMES) throw new Error(`many takes how many games as its second value, a whole number from 1 to ${MOST_GAMES}, not ${show(count)}.`);
+    return noting("many", { games: count })(name, ...args.slice(2));
+  };
   const ways = (make) => Object.assign(make(), { skip: make({ skip: true }), only: make({ only: true }) });
   const it = guard(ways((more) => noting("it", more)), "node:test", "node:test's it.");
   const describe = guard(ways(describing), "node:test", "node:test's describe.");
@@ -406,20 +415,23 @@ export function tests(host, api) {
         // In a describe.only everything counts, unless something in it says only once more.
         only: t.only || suites.some((s) => s.only && !s.holdsOnly),
         timeout: t.timeout ?? suites.findLast((s) => s.timeout !== undefined)?.timeout,
+        games: t.games,
       };
     }));
   }
-  /** Runs one test with all that belongs around it. Gives the first error in JSON, or empty text. */
-  async function run(index, name) {
+  /** Runs one test with all that belongs around it. Gives the first error in JSON, or empty text. Of `many` it is one game,
+   * that with this seed, as if it were a test of its own. */
+  async function run(index, name, seed) {
     const t = all[index];
     if (!t || nameOf(t) !== name) return tell(new Error("The tests of this file are others when it is loaded again. They must not depend on the time."));
     running = true;
+    if (seed !== undefined) api.random.seed = seed;
     const suites = around(t);
     let failed = null;
     const each = async (list) => { for (const fn of list) try { await fn(); } catch (e) { failed ??= [e]; return false; } return true; };
     // What cleans up runs also after a failure, and the first failure is the one that is told.
     if (await each(suites.flatMap((s) => s.before))) {
-      if (await each(suites.flatMap((s) => s.beforeEach))) await each([() => t.fn(guard({ name: t.name }, "node:test", "What a test is given has only its name: "))]);
+      if (await each(suites.flatMap((s) => s.beforeEach))) await each([() => t.fn(seed ?? guard({ name: t.name }, "node:test", "What a test is given has only its name: "))]);
       await each(suites.toReversed().flatMap((s) => s.afterEach));
     }
     await each(suites.toReversed().flatMap((s) => s.after));
@@ -428,7 +440,7 @@ export function tests(host, api) {
 
   const modules = {
     strobe: { ...strobe, Clip, Scene },
-    "strobe/test": { near },
+    "strobe/test": { near, many },
     "node:test": { default: testing, test: testing, it, describe, ...hooks },
     "node:assert": asserting, "node:assert/strict": asserting,
     "node:fs": { readFileSync },

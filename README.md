@@ -76,6 +76,10 @@ target/release/strobe play my-game --all                              # every sc
 
 `strobe test` answers in one line when all is well, and else says what failed, in which file and line, what was expected and what came. Rule tests are files called `name.test.ts` in `tests/` or `logic/`, written as for Node with `node:test` and `node:assert/strict`, but they need no Node. `strobe test my-game shooting` runs only those with that word in their path or name, `--only rules` leaves out the rest, and `--json` gives everything as data.
 
+`many` from `strobe/test` plays a game with hundreds of seeds on all processors and names the smallest one that failed; `--seed 17` plays only that one again.
+
+The guides in each project tell agents about the tests. `strobe guides` says which guides an older project lacks, and `strobe guides --add` puts them in without writing over any.
+
 A play script holds keys, presses things by name and checks what happened, as fast as the computer can. It gives the same result every time. `strobe play` says which line failed and what the value was, shows the console and errors in the code, and can take pictures. The guide in each project, `.agents/skills/game-code/SKILL.md`, has all of it.
 
 Videos need [FFmpeg](https://ffmpeg.org). A scene with captions also gets an `.srt` file beside the video. The import keeps drawings, movement, colours and the soundtrack, and turns subtitles into captions. Scripts and buttons do nothing yet.

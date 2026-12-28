@@ -4,6 +4,8 @@ This is a [Strobe](https://github.com/Strobe-Studio/strobe) project: a 2D animat
 
 Before you make anything, read `docs/game-design.md` for what it is and `docs/art-style.md` for how it looks. Where they are still empty, go by what the person asks for.
 
+**There is a test suite.** After changing code, a level or a table, run `strobe test`. The change is done when it passes. A new rule or a mended mistake gets a test of its own. How: `.agents/skills/game-testing/SKILL.md`.
+
 ## Folders
 
 | Folder | What belongs there |
@@ -19,7 +21,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
 | `levels/` | Levels, as text or tables. |
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |
-| `tests/` | Play scripts, as `name.play.yaml`. |
+| `tests/` | Tests: `name.test.ts` for rules, `name.play.yaml` for play scripts. |
 
 - Make a folder when its first file needs it. Do not add other folders at the top. `art/` exists only in projects imported from Flash, and holds their drawings.
 - In the top folder lie only `strobe.yaml` (what makes it a project: its name and settings), `README.md`, these guides and finished films. Trial pictures and videos go outside the project.
@@ -38,10 +40,10 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 strobe check                                                # in the project's folder
 strobe look scenes/scene-1.scene.yaml                       # a scene in short, before you read its file
 strobe picture scenes/scene-1.scene.yaml --frames 1-12      # these frames in one picture, to look at
-strobe play --all                                           # every play script in tests/, after changing code
+strobe test                                                 # the check, the rules and the play scripts, after changing code
 ```
 
-`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do, `strobe help look` tells all about one command, and `strobe commands <words>` finds one.
+`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, `strobe test` passes and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do, `strobe help look` tells all about one command, and `strobe commands <words>` finds one.
 
 The same commands are there over MCP: Claude Code and opencode find them by themselves in this folder, and `strobe mcp --setup` shows how other agents connect.
 
@@ -55,6 +57,7 @@ The same commands are there over MCP: Claude Code and opencode find them by them
 | Making or changing a scene, or what is drawn in a clip: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
 | Making or showing a clip: things used twice, settings, buttons, menus, actions | `.agents/skills/clips/SKILL.md` |
 | Writing or changing code, or playing the game by a script | `.agents/skills/game-code/SKILL.md` |
+| Testing: after changing code, a level or a table, or when mending a mistake | `.agents/skills/game-testing/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |
 | Reading or changing a setting: how new drawings and scenes begin, sizes, saving, playing | `.agents/skills/settings/SKILL.md` |

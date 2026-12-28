@@ -269,6 +269,8 @@ impl Layer {
     pub fn called(&self) -> &str { self.name.as_deref().unwrap_or(&self.id) }
     /// The characters with the names of their tiles.
     pub fn legend(&self) -> &[(char, String)] { &self.legend }
+    /// Which tile of the legend stands in a cell, counted row by row. None where it is empty.
+    pub(crate) fn sign(&self, place: usize) -> Option<usize> { (*self.cells.get(place)? as usize).checked_sub(1) }
 
     fn to_value(&self, cols: usize) -> Value {
         let mut o = Values::new();

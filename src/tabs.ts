@@ -303,7 +303,7 @@ let kept: Partial<KeptWindow> = (!isTest() && remembered<KeptWindow>("window")) 
 
 const between = (n: unknown, least: number, most: number, usual: number) => (typeof n === "number" && n >= least && n <= most ? n : usual);
 const tidy = (n: number) => Math.round(n * 100) / 100;
-const layoutNow = (): Omit<Layout, "name"> => ({
+export const layoutNow = (): Omit<Layout, "name"> => ({
   panel: panelOn() ? panelSide() : "hidden", width: Math.round(panelWidth()), show: panelBoth() ? "both" : panelTab(), share: tidy(panelShare()), split: split() ? tidy(ratio()) : "none", footer: footerOn(),
 });
 /** Shows the panel and the footer like this. The sides are not touched. */
@@ -435,7 +435,9 @@ export async function openProject(root: string, create = false) {
 /** Shows a layout. No tab is closed. */
 export function pickLayout(name: string) {
   const l = layouts().find((x) => x.name === name);
-  if (!l) return;
+  if (l) showLayout(l);
+}
+export function showLayout(l: Omit<Layout, "name">) {
   focusMode.set(false);
   if ((l.split !== "none") !== split()) toggleSplit();
   const sides = ratio();
@@ -457,7 +459,7 @@ export function saveLayout(name: string): boolean {
 }
 
 /** Saves everything. False when something could not be saved and would be lost; it is brought to the front. */
-function settled(): boolean {
+export function settled(): boolean {
   saveAll();
   const left = unsaved();
   if (!left.length) return true;
@@ -508,7 +510,7 @@ let missing = new Set<string>();
 /** The message about a mistake in your own settings, while it stands. */
 let told: { words: string; shown: object } | null = null;
 /** Follows the settings files, and says what is wrong in them, one after the other. */
-function lookAtOwn() {
+export function lookAtOwn() {
   lookAtSettings();
   if (told && message() !== told.shown) told = null;
   if (told && !mistakes().some((m) => wordsOf(m) === told!.words)) message.set((told = null));

@@ -1,11 +1,11 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, render, settings};
+use crate::{flash, render, settings, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
 use strobe_core::project::{CHANGED, Entry, kind, new_scene, slug};
-use strobe_core::settings::{ACTIONS, Home, SETTINGS};
+use strobe_core::settings::{ACTIONS, Action, Home, SETTINGS};
 use strobe_core::summary::{Difference, difference, head, many, short_frame, short_scene, thousands};
 use strobe_core::{Drawing, Project, Settings, check, scene_text};
 use strobe_game::hint;
@@ -151,7 +151,7 @@ pub const TOOLS: &[Tool] = &[
             r##"echo '{"do":"set_background","color":"#dbeafe"}' | strobe change scenes/first-bounce.scene.yaml -"##,
             r#"strobe change scenes/first-bounce.scene.yaml --try '{"do":"set_layer","layer":"layer-2"}' '{"do":"set_frame","frame":24}' '{"do":"delete"}'"#],
         more: "It begins on frame 1 of the layer in front, with nothing selected, each time: frame, layer and selection are not kept between two calls.\nWhen one command fails, nothing is saved. strobe commands lists them, and strobe look shows the ids of layers and shapes.\nWith - they are read from the pipe, one in each line.",
-        run: |place, input| change(place.project()?, &input, &mut || {}) },
+        run: |place, input| beside(place.project()?, &input, |p| change(p, &input, &mut || {})) },
     Tool { name: "write", about: "Writes a text file of the project, new or over the one that was read.", group: Group::Change, changes: true, front: false,
         input: || schema(&["path", "text"], json!({
             "path": { "type": "string", "description": "The file, from the project's folder. Folders are made." },
@@ -161,7 +161,7 @@ pub const TOOLS: &[Tool] = &[
         example: r##"{"path":"docs/hero.md","text":"# Hero\n\nA red ball.\n"}"##, args: &["path", "text"],
         shell: &["strobe write docs/villain.md --text '# Villain'", "echo '# Ground' | strobe write docs/ground.md -", "strobe write docs/copy.md --text-file docs/game-design.md --try"],
         more: "When someone else changed the file after it was read, nothing is written: read it again.\nFor one thing in a scene, strobe change is shorter and safer.",
-        run: |place, input| write(place.project()?, &input) },
+        run: |place, input| beside(place.project()?, &input, |p| write(p, &input)) },
     Tool { name: "new", about: "Makes a project in a folder, with a first scene and guides for agents.", group: Group::Make, changes: true, front: false,
         input: || schema(&["folder"], json!({ "folder": { "type": "string", "description": "The folder. It is made when it is not there." } })),
         example: r#"{"folder":"../my-film"}"#, args: &["folder"],
@@ -213,8 +213,26 @@ pub const TOOLS: &[Tool] = &[
         example: r#"{"do":"get","name":"drawing.width"}"#, args: &["do", "name", "value"],
         shell: &["strobe settings", "strobe settings list drawing", "strobe settings set drawing.width 6 --here"],
         more: settings::MORE,
-        run: |place, input| settings::run(place.project.as_ref(), &input) },
+        run: |place, input| {
+            let done = settings::run(place.project.as_ref(), &input)?;
+            if matches!(input["do"].as_str(), Some("set" | "unset" | "rename")) { window::look_at_settings(); }
+            Ok(done)
+        } },
+    Tool { name: "window", about: "Shows and steers the window that is open: files, frame, selection, playing, menus.", group: Group::Agents, changes: true, front: false,
+        input: window::input, example: r#"{"do":"open","path":"scenes/first-bounce.scene.yaml"}"#, args: &["do"],
+        shell: &["strobe window", "strobe window open scenes/first-bounce.scene.yaml", "strobe window frame 13", "strobe window picture --of window --out ../window.png"],
+        more: window::MORE,
+        run: |place, input| window::run(place.project.as_ref(), &input) },
 ];
+
+/// Changes a file while the window may have it open: it saves before, and looks after.
+fn beside(p: &Project, input: &Value, work: impl FnOnce(&Project) -> Result<Answer, Wrong>) -> Result<Answer, Wrong> {
+    if yes(input, "try") { return work(p) }
+    window::save(p);
+    let done = work(p);
+    window::look(p);
+    done
+}
 
 pub fn find(name: &str) -> Option<&'static Tool> { TOOLS.iter().find(|t| t.name == name) }
 
@@ -399,7 +417,8 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
     let others: Vec<&crate::words::Word> = crate::words::WORDS.iter().filter(|w| fits(w.name, w.about)).collect();
     let editing: Vec<(String, &str, &str)> = EXAMPLES.iter().map(|(example, about)| (command_name(example), *about, *example)).filter(|(name, about, _)| !in_the_window(name) && fits(name, about)).collect();
     let settings: Vec<_> = SETTINGS.iter().filter(|s| fits(s.name, s.about)).collect();
-    let total = tools.len() + others.len() + editing.len() + settings.len();
+    let actions: Vec<&Action> = ACTIONS.iter().filter(|a| fits(&a.id, &a.label)).collect();
+    let total = tools.len() + others.len() + editing.len() + settings.len() + actions.len();
     let mut out: Vec<String> = vec![];
     let mut shown = total;
     if words.is_empty() {
@@ -410,6 +429,7 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
         let mut parts: Vec<&str> = SETTINGS.iter().map(|s| s.name.split('.').next().unwrap_or(s.name)).collect();
         parts.dedup();
         out.push(format!("Settings: {}.", listed(&parts)));
+        out.push(format!("In the window, for strobe window run: {}.", listed(&actions.iter().map(|a| a.id.as_str()).collect::<Vec<_>>())));
         out.push("More about some of them: strobe commands <words>. The whole of one: strobe help <command>.".into());
     } else {
         for t in &tools {
@@ -420,6 +440,7 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
         out.extend(others.iter().map(|w| format!("{}: {}\n    Only in the shell. See: strobe help {}", w.name, w.about, w.name)));
         out.extend(editing.iter().map(|(name, about, example)| format!("{name}, for strobe change: {about}\n    Example: {example}")));
         out.extend(settings.iter().map(|s| format!("{}, a setting: {}\n    It takes {}. See: strobe settings {}", s.name, s.about, s.kind.takes(), match s.name.split_once(".*") { Some((part, _)) => format!("list {part}"), None => format!("get {}", s.name) })));
+        out.extend(actions.iter().map(|a| format!("{}, in the window: {}\n    See: strobe window run {}{}", a.id, a.label, a.id, elsewhere(&a.outside))));
         if out.is_empty() { out.push(format!("Nothing has \"{}\" in its name or sentence. strobe commands lists all.", words.join(" "))); }
         else if total > MOST && !yes(input, "all") {
             out.truncate(MOST);
@@ -433,8 +454,19 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
         "shell": others.iter().map(|w| json!({ "name": w.name, "about": w.about })).collect::<Vec<_>>(),
         "editing": editing.iter().map(|(name, about, example)| json!({ "do": name, "about": about, "example": example })).collect::<Vec<_>>(),
         "settings": settings.iter().map(|s| json!({ "name": s.name, "about": s.about, "takes": s.kind.takes(), "default": s.usual() })).collect::<Vec<_>>(),
-        "window": ACTIONS.iter().filter(|a| fits(&a.id, &a.label)).map(|a| json!({ "id": a.id, "label": a.label, "menu": a.menu, "keys": a.keys })).collect::<Vec<_>>(),
+        "window": actions.iter().map(|a| json!({ "id": a.id, "label": a.label, "menu": a.menu, "keys": a.keys, "outside": a.outside })).collect::<Vec<_>>(),
         "truncated": false, "total": total, "shown": shown })))
+}
+
+/// What does the same as an entry of the window's menus, to go on in the next line.
+fn elsewhere(outside: &str) -> String {
+    match outside.split_once(':') {
+        Some(("edit", name)) if in_the_window(name) => String::new(),
+        Some(("edit", name)) => format!("\n    Without the window: {name}, for strobe change"),
+        Some(("tool", name)) => format!("\n    Without the window: strobe {name}"),
+        Some(("setting", name)) => format!("\n    Without the window: strobe settings set {name}"),
+        _ => String::new(),
+    }
 }
 
 // --- Changing ----------------------------------------------------------------------------
@@ -442,8 +474,8 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
 /// Editing commands that make sense only where a scene stays open.
 fn in_the_window(name: &str) -> bool { matches!(name, "pointer" | "undo" | "redo" | "save" | "reload" | "overwrite" | "state") }
 
-/// One editing command, from the JSON it was written in.
-fn command(v: &Value) -> Result<Command, Wrong> {
+/// One editing command, from the JSON it was written in, and that JSON. `open`: it is for the scene in the window.
+pub(crate) fn command(v: &Value, open: bool) -> Result<(Value, Command), Wrong> {
     let v: Value = match v { Value::String(s) => serde_json::from_str(s).map_err(|e| Wrong::written(format!("{s} is not JSON: {e}."), "One looks like {\"do\":\"set_frame\",\"frame\":13}, in the shell within '…'."))?, v => v.clone() };
     let name = v["do"].as_str().unwrap_or_default().to_owned();
     let name = name.as_str();
@@ -451,7 +483,8 @@ fn command(v: &Value) -> Result<Command, Wrong> {
         let known: Vec<String> = EXAMPLES.iter().map(|e| command_name(e.0)).filter(|n| !in_the_window(n)).collect();
         return Err(Wrong::new("unknown-command", if name.is_empty() { format!("{v} has no \"do\".") } else { format!("there is no editing command \"{name}\".{}", hint(name, known.iter().map(String::as_str))) }, Some(format!("There are {}.", listed(&known)))))
     };
-    if in_the_window(name) {
+    if open && name == "pointer" { return Err(Wrong::new("wrong-value", "pointer is what a hand does. select and place do the same with numbers.", None)) }
+    if !open && in_the_window(name) {
         return Err(Wrong::new("wrong-value", match name {
             "save" => "save is not needed: strobe change saves by itself.".into(),
             "state" => "state shows nothing here. strobe look does.".into(),
@@ -459,7 +492,8 @@ fn command(v: &Value) -> Result<Command, Wrong> {
             _ => format!("{name} makes sense only in the window, where the scene stays open. Here nothing is kept between two calls."),
         }, None))
     }
-    serde_json::from_value(v).map_err(|e| Wrong::written(format!("{name}: {e}."), format!("An example: {example}")))
+    let known = serde_json::from_value(v.clone()).map_err(|e| Wrong::written(format!("{name}: {e}."), format!("An example: {example}")))?;
+    Ok((v, known))
 }
 
 /// Selecting what is not there does nothing in the window. Here it has to be said, or what follows goes wrong.
@@ -486,7 +520,7 @@ pub fn change(p: &Project, input: &Value, saving: &mut dyn FnMut()) -> Result<An
     let list = input["commands"].as_array().map_or(&[][..], Vec::as_slice);
     // Which one it was, counted from 1.
     let nth = |i: usize| move |w: Wrong| Wrong { message: format!("Command {}: {}", i + 1, w.message), ..w };
-    let commands: Vec<Command> = list.iter().enumerate().map(|(i, v)| command(v).map_err(nth(i))).collect::<Result<_, _>>()?;
+    let commands: Vec<Command> = list.iter().enumerate().map(|(i, v)| command(v, false).map(|c| c.1).map_err(nth(i))).collect::<Result<_, _>>()?;
     if commands.is_empty() { return Err(Wrong::new("missing-field", "There are no commands to run.", Some("strobe commands lists them.".into()))) }
     let drawing = Drawing::of(&Settings::open(&Home::here(), Some(p)));
     let tries = yes(input, "try");

@@ -32,7 +32,7 @@ fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(D
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 22);
+    assert_eq!(SETTINGS.len(), 23);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {

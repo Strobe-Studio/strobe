@@ -26,7 +26,8 @@ Start with strobe_project, and read the project's AGENTS.md before you make anyt
 Change scenes with strobe_change. Texts and code are ordinary files: edit them as you always do.
 Look at strobe_picture before you say that it is done, and run strobe_check.
 strobe_commands finds everything else, settings too, and strobe_do runs it.
-Every tool takes project, the project's folder. Without it, it is the one around the folder this server started in.
+Every tool takes project, the project's folder. Without it, it is the one around the folder this server started in, or else the one open in the window.
+strobe_do with window shows and steers the window that the person has open.
 Use the ids that tools return. Never make one up.
 \"truncated\": true means that there is more than you see.
 Change only what was asked.
@@ -88,7 +89,7 @@ fn front(name: &str) -> Option<&'static Tool> { name.strip_prefix("strobe_").and
 /// All tools, always in the same order, which lets clients keep them.
 fn all() -> Vec<rmcp::model::Tool> {
     let object = |v: Value| match v { Value::Object(o) => Arc::new(o), _ => Arc::default() };
-    let project = json!({ "type": "string", "description": "The project's folder, such as /home/me/my-game. Left out: the one the server was started in." });
+    let project = json!({ "type": "string", "description": "The project's folder, such as /home/me/my-game. Left out: the one the server was started in, or else the one in the open window." });
     let mut out: Vec<rmcp::model::Tool> = TOOLS.iter().filter(|t| t.front).map(|t| {
         let mut schema = (t.input)();
         schema["properties"]["project"] = project.clone();
@@ -123,7 +124,7 @@ impl Server {
         let mut input = tools::fit(tool, input)?;
         let place = Place { project: match project.as_ref().or(self.said.as_ref()) {
             Some(folder) => Some(crate::around(Path::new(folder)).map_err(|e| Wrong::new("no-project", e, Some(WHICH.into())))?),
-            None => Project::around(Path::new(".")).ok(),
+            None => Project::around(Path::new(".")).ok().or_else(crate::window::project),
         } };
         let root = place.project.as_ref().map(Project::root);
         paths(tool, &mut input, root)?;
@@ -152,7 +153,7 @@ impl Server {
             (_, Some(out)) => names.push(out.into()),
             // Without a place of their own, pictures share a folder.
             ("picture", None) => names.push("pictures".into()),
-            ("settings", _) => names.push("settings".into()),
+            ("settings" | "window", _) => names.push(tool.name.into()),
             _ => {}
         }
         names.sort();

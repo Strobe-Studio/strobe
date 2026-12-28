@@ -36,18 +36,28 @@ pub fn text(all: &[Agent]) -> String {
     all.iter().map(|a| format!("# {}: type this\n{}\n{}\n# or put this into {}\n{}\n", a.title, a.command, a.then.map_or(String::new(), |t| format!("# then {t}\n")), a.file, a.lines.trim_end())).collect::<Vec<_>>().join("\n")
 }
 
+/// For the window, which is another program: what starts strobe, and where that was found: on the "path", "beside" the
+/// window's program, or "no", nowhere.
+pub fn from_window() -> (String, &'static str) {
+    if on_path().is_some() { return ("strobe".into(), "path") }
+    let beside = std::env::current_exe().and_then(std::fs::canonicalize).map(|p| p.with_file_name(name())).ok().filter(|p| p.is_file());
+    beside.map_or(("strobe".into(), "no"), |p| (shown(&p), "beside"))
+}
+
+fn name() -> String { format!("strobe{}", std::env::consts::EXE_SUFFIX) }
+fn on_path() -> Option<PathBuf> { std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(name())).find(|f| f.is_file())) }
+
 /// "strobe" when that starts the program that runs now, and else its whole path.
 fn program() -> String {
     let me = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_else(|_| PathBuf::from("strobe"));
-    let file = format!("strobe{}", std::env::consts::EXE_SUFFIX);
-    let first = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(&file)).find(|f| f.is_file()));
-    if first.and_then(|f| std::fs::canonicalize(f).ok()).is_some_and(|f| f == me) { "strobe".into() } else { shown(&me) }
+    if on_path().and_then(|f| std::fs::canonicalize(f).ok()).is_some_and(|f| f == me) { "strobe".into() } else { shown(&me) }
 }
 
 /// Windows puts \\?\ before a whole path, which other programs do not understand.
 fn shown(path: &Path) -> String { let p = path.to_string_lossy(); p.strip_prefix(r"\\?\").unwrap_or(&p).to_owned() }
 
-fn with(program: &str) -> Vec<Agent> {
+/// The lines for a program of this name, or at this path.
+pub fn with(program: &str) -> Vec<Agent> {
     let typed = crate::tools::quoted(program);
     // JSON's way to write text is also right in YAML and TOML.
     let text = json!(program).to_string();

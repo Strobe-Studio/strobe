@@ -11,6 +11,7 @@ pub mod shell;
 mod test;
 mod to_yaml;
 pub mod tools;
+pub mod window;
 pub mod words;
 
 use std::path::Path;

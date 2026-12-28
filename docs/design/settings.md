@@ -68,6 +68,7 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `playback.loop` | true | true, false | yours |
 | `playback.captions` | true | true, false | yours |
 | `sound.on` | true | true, false | yours |
+| `outside.window` | true | true, false | yours |
 | `stage.around` | "#17181c" | a color | yours |
 | `drawing.fill` | "#3b82f6" | a color or none | both |
 | `drawing.outline` | none | a color or none | both |

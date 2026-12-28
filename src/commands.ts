@@ -12,6 +12,9 @@ import { TOOLS } from "./tools";
 
 export type Command = {
   id: string; menu: "File" | "Edit" | "View" | "Insert" | "Help" | "Tools" | "Layouts"; /** What a menu says, when it is less. */ short?: string;
+  /** What does the same without the window: an editing command (edit:undo), a command of strobe (tool:add) or a setting
+   * (setting:playback.loop). "window" when it is about the window alone. What opens a dialog has one of the others. */
+  outside: `${"edit" | "tool" | "setting"}:${string}` | "window";
   /** The keys it comes with. Which it has now says keysOf. */
   keys?: string; also?: string; repeat?: boolean; off?: () => boolean; /** A line above it in the menu. */ line?: boolean; run: () => void;
 } & ({ label: string } | { label: () => string; /** What it is called where it must not change. */ name: string });
@@ -22,57 +25,57 @@ const noProject = () => !playable() && !inFront() && !scene();
 const go = (by: number) => run({ do: "set_frame", frame: Math.max(1, (scene()?.frame ?? 1) + by) });
 
 export const COMMANDS: Command[] = [
-  { id: "new-doc", label: "New document", menu: "File", run: () => naming.set("doc") },
-  { id: "new-scene", label: "New scene", menu: "File", run: () => naming.set("scene") },
-  { id: "open-project", label: "Open project", menu: "File", keys: "mod+o", line: true, run: () => void pickProject(false) },
-  { id: "new-project", label: "New project", menu: "File", run: () => void pickProject(true) },
-  { id: "save", label: "Save now", menu: "File", keys: "mod+s", line: true, run: saveAll },
-  { id: "export-mp4", label: "Export a video", menu: "File", keys: "mod+shift+e", line: true, off: () => !playable(), run: () => exporting.set("mp4") },
-  { id: "export-png", label: "Export this frame as a picture", menu: "File", off: () => !playable(), run: () => exporting.set("png") },
-  { id: "close", label: "Close tab", menu: "File", keys: "mod+w", line: true, off: () => !inFront() && !split(), run: closeFront },
-  { id: "reopen", label: "Open closed tab", menu: "File", keys: "mod+shift+t", off: () => !canReopen(), run: reopen },
-  { id: "quit", label: "Quit", menu: "File", line: true, run: quit },
+  { id: "new-doc", outside: "tool:add", label: "New document", menu: "File", run: () => naming.set("doc") },
+  { id: "new-scene", outside: "tool:add", label: "New scene", menu: "File", run: () => naming.set("scene") },
+  { id: "open-project", outside: "tool:window", label: "Open project", menu: "File", keys: "mod+o", line: true, run: () => void pickProject(false) },
+  { id: "new-project", outside: "tool:new", label: "New project", menu: "File", run: () => void pickProject(true) },
+  { id: "save", outside: "edit:save", label: "Save now", menu: "File", keys: "mod+s", line: true, run: saveAll },
+  { id: "export-mp4", outside: "tool:export", label: "Export a video", menu: "File", keys: "mod+shift+e", line: true, off: () => !playable(), run: () => exporting.set("mp4") },
+  { id: "export-png", outside: "tool:export", label: "Export this frame as a picture", menu: "File", off: () => !playable(), run: () => exporting.set("png") },
+  { id: "close", outside: "window", label: "Close tab", menu: "File", keys: "mod+w", line: true, off: () => !inFront() && !split(), run: closeFront },
+  { id: "reopen", outside: "window", label: "Open closed tab", menu: "File", keys: "mod+shift+t", off: () => !canReopen(), run: reopen },
+  { id: "quit", outside: "window", label: "Quit", menu: "File", line: true, run: quit },
 
-  { id: "undo", label: "Undo", menu: "Edit", keys: "mod+z", off: () => noScene() || !scene()?.canUndo, run: () => run({ do: "undo" }) },
-  { id: "redo", label: "Redo", menu: "Edit", keys: "mod+shift+z", also: "mod+y", off: () => noScene() || !scene()?.canRedo, run: () => run({ do: "redo" }) },
-  { id: "front", label: "Bring to front", menu: "Edit", line: true, off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: true }) },
-  { id: "back", label: "Send to back", menu: "Edit", off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: false }) },
-  { id: "delete", label: "Delete", menu: "Edit", keys: "delete", also: "backspace", off: () => noScene() || !scene()?.selected, run: () => run({ do: "delete" }) },
-  { id: "preferences", label: "Preferences", menu: "Edit", keys: "mod+,", line: true, run: () => openPreferences() },
+  { id: "undo", outside: "edit:undo", label: "Undo", menu: "Edit", keys: "mod+z", off: () => noScene() || !scene()?.canUndo, run: () => run({ do: "undo" }) },
+  { id: "redo", outside: "edit:redo", label: "Redo", menu: "Edit", keys: "mod+shift+z", also: "mod+y", off: () => noScene() || !scene()?.canRedo, run: () => run({ do: "redo" }) },
+  { id: "front", outside: "edit:order", label: "Bring to front", menu: "Edit", line: true, off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: true }) },
+  { id: "back", outside: "edit:order", label: "Send to back", menu: "Edit", off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: false }) },
+  { id: "delete", outside: "edit:delete", label: "Delete", menu: "Edit", keys: "delete", also: "backspace", off: () => noScene() || !scene()?.selected, run: () => run({ do: "delete" }) },
+  { id: "preferences", outside: "window", label: "Preferences", menu: "Edit", keys: "mod+,", line: true, run: () => openPreferences() },
 
-  { id: "find", label: "Find a file or a command", menu: "View", keys: "mod+k", run: () => finderOn.update((on) => !on) },
-  { id: "panel", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), name: "Show or hide the panel", menu: "View", keys: "mod+b", line: true, run: () => (panelOn.update((on) => !on), remember()) },
-  { id: "focus", label: () => (focusMode() ? "Show everything" : "Only the page"), name: "Only the page", menu: "View", keys: "mod+.", run: () => focusMode.update((on) => !on) },
-  { id: "split", label: () => (split() ? "Close the split" : "Split"), name: "Split", menu: "View", keys: "mod+\\", run: toggleSplit },
-  { id: "closer", label: "Closer", menu: "View", keys: "mod+plus", repeat: true, line: true, off: noPicture, run: closer },
-  { id: "further", label: "Further", menu: "View", keys: "mod+minus", repeat: true, off: noPicture, run: further },
-  { id: "fit", label: "Fit the picture", menu: "View", keys: "mod+0", off: noPicture, run: fit },
-  { id: "actual", label: "Actual size", menu: "View", keys: "mod+1", off: noPicture, run: actual },
-  { id: "next", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
-  { id: "previous", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
-  { id: "game", label: () => (inFront() === PLAY ? "Stop" : "Play"), name: "Play", menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
-  { id: "play", label: () => (playing() ? "Stop the timeline" : "Play the timeline"), name: "Play the timeline", menu: "View", keys: "space", off: noScene, run: togglePlay },
-  { id: "console", label: () => (below() === "console" ? "Hide the console" : "Show the console"), name: "Show or hide the console", menu: "View", run: () => showBelow("console") },
-  { id: "captions", label: () => (captionsOn() ? "Hide captions" : "Show captions"), name: "Show or hide captions", menu: "View", off: () => noScene() || !scene()?.captions.length, run: () => captionsOn.update((on) => !on) },
-  { id: "left", label: "One frame back", menu: "View", keys: "left", repeat: true, off: noScene, run: () => go(-1) },
-  { id: "right", label: "One frame on", menu: "View", keys: "right", repeat: true, off: noScene, run: () => go(1) },
+  { id: "find", outside: "tool:files", label: "Find a file or a command", menu: "View", keys: "mod+k", run: () => finderOn.update((on) => !on) },
+  { id: "panel", outside: "window", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), name: "Show or hide the panel", menu: "View", keys: "mod+b", line: true, run: () => (panelOn.update((on) => !on), remember()) },
+  { id: "focus", outside: "window", label: () => (focusMode() ? "Show everything" : "Only the page"), name: "Only the page", menu: "View", keys: "mod+.", run: () => focusMode.update((on) => !on) },
+  { id: "split", outside: "window", label: () => (split() ? "Close the split" : "Split"), name: "Split", menu: "View", keys: "mod+\\", run: toggleSplit },
+  { id: "closer", outside: "window", label: "Closer", menu: "View", keys: "mod+plus", repeat: true, line: true, off: noPicture, run: closer },
+  { id: "further", outside: "window", label: "Further", menu: "View", keys: "mod+minus", repeat: true, off: noPicture, run: further },
+  { id: "fit", outside: "window", label: "Fit the picture", menu: "View", keys: "mod+0", off: noPicture, run: fit },
+  { id: "actual", outside: "window", label: "Actual size", menu: "View", keys: "mod+1", off: noPicture, run: actual },
+  { id: "next", outside: "window", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
+  { id: "previous", outside: "window", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
+  { id: "game", outside: "window", label: () => (inFront() === PLAY ? "Stop" : "Play"), name: "Play", menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
+  { id: "play", outside: "window", label: () => (playing() ? "Stop the timeline" : "Play the timeline"), name: "Play the timeline", menu: "View", keys: "space", off: noScene, run: togglePlay },
+  { id: "console", outside: "window", label: () => (below() === "console" ? "Hide the console" : "Show the console"), name: "Show or hide the console", menu: "View", run: () => showBelow("console") },
+  { id: "captions", outside: "setting:playback.captions", label: () => (captionsOn() ? "Hide captions" : "Show captions"), name: "Show or hide captions", menu: "View", off: () => noScene() || !scene()?.captions.length, run: () => captionsOn.update((on) => !on) },
+  { id: "left", outside: "edit:set_frame", label: "One frame back", menu: "View", keys: "left", repeat: true, off: noScene, run: () => go(-1) },
+  { id: "right", outside: "edit:set_frame", label: "One frame on", menu: "View", keys: "right", repeat: true, off: noScene, run: () => go(1) },
 
-  { id: "first", label: "First frame", menu: "View", keys: "home", off: noScene, run: () => run({ do: "set_frame", frame: 1 }) },
-  { id: "last", label: "Last frame", menu: "View", keys: "end", off: noScene, run: () => run({ do: "set_frame", frame: scene()!.length }) },
-  { id: "loop", label: () => (looping() ? "Play once" : "Play in a loop"), name: "Play in a loop", menu: "View", off: noScene, run: () => (looping.update((on) => !on), remember()) },
+  { id: "first", outside: "edit:set_frame", label: "First frame", menu: "View", keys: "home", off: noScene, run: () => run({ do: "set_frame", frame: 1 }) },
+  { id: "last", outside: "edit:set_frame", label: "Last frame", menu: "View", keys: "end", off: noScene, run: () => run({ do: "set_frame", frame: scene()!.length }) },
+  { id: "loop", outside: "setting:playback.loop", label: () => (looping() ? "Play once" : "Play in a loop"), name: "Play in a loop", menu: "View", off: noScene, run: () => (looping.update((on) => !on), remember()) },
 
-  { id: "key", label: "Keyframe", menu: "Insert", keys: "k", off: () => noScene() || !!scene()?.onKey, run: () => run({ do: "add_key" }) },
-  { id: "blank", label: "Empty keyframe", menu: "Insert", keys: "shift+k", off: () => noScene() || !!scene()?.onKey, run: () => run({ do: "add_key", empty: true }) },
-  { id: "unkey", label: "Remove the keyframe", menu: "Insert", off: () => noScene() || !scene()?.onKey, run: () => run({ do: "remove_key" }) },
-  { id: "more", label: "More frames", menu: "Insert", keys: ".", repeat: true, line: true, off: noScene, run: () => run({ do: "add_frames" }) },
-  { id: "fewer", label: "Fewer frames", menu: "Insert", keys: ",", repeat: true, off: noScene, run: () => run({ do: "remove_frames" }) },
-  { id: "layer", label: "Layer", menu: "Insert", line: true, off: noScene, run: () => run({ do: "add_layer" }) },
+  { id: "key", outside: "edit:add_key", label: "Keyframe", menu: "Insert", keys: "k", off: () => noScene() || !!scene()?.onKey, run: () => run({ do: "add_key" }) },
+  { id: "blank", outside: "edit:add_key", label: "Empty keyframe", menu: "Insert", keys: "shift+k", off: () => noScene() || !!scene()?.onKey, run: () => run({ do: "add_key", empty: true }) },
+  { id: "unkey", outside: "edit:remove_key", label: "Remove the keyframe", menu: "Insert", off: () => noScene() || !scene()?.onKey, run: () => run({ do: "remove_key" }) },
+  { id: "more", outside: "edit:add_frames", label: "More frames", menu: "Insert", keys: ".", repeat: true, line: true, off: noScene, run: () => run({ do: "add_frames" }) },
+  { id: "fewer", outside: "edit:remove_frames", label: "Fewer frames", menu: "Insert", keys: ",", repeat: true, off: noScene, run: () => run({ do: "remove_frames" }) },
+  { id: "layer", outside: "edit:add_layer", label: "Layer", menu: "Insert", line: true, off: noScene, run: () => run({ do: "add_layer" }) },
 
-  { id: "keys", label: "Keyboard shortcuts", menu: "Help", run: () => keysOn.set(true) },
-  ...TOOLS.map((t): Command => ({ id: t.id, label: `${t.label} tool`, menu: "Tools", keys: t.key, off: noScene, run: () => run({ do: "tool", tool: t.id }) })),
+  { id: "keys", outside: "tool:settings", label: "Keyboard shortcuts", menu: "Help", run: () => keysOn.set(true) },
+  ...TOOLS.map((t): Command => ({ id: t.id, outside: "edit:tool", label: `${t.label} tool`, menu: "Tools", keys: t.key, off: noScene, run: () => run({ do: "tool", tool: t.id }) })),
 ];
 
-const SAVE_LAYOUT: Command = { id: "save-layout", label: "Save this layout", menu: "View", off: () => !project(), run: () => naming.set("layout") };
+const SAVE_LAYOUT: Command = { id: "save-layout", outside: "tool:settings", label: "Save this layout", menu: "View", off: () => !project(), run: () => naming.set("layout") };
 /** Those that are always there. Only they can have keys. */
 export const FIXED = [...COMMANDS, SAVE_LAYOUT];
 
@@ -80,7 +83,7 @@ export const FIXED = [...COMMANDS, SAVE_LAYOUT];
 const MOST = 9;
 /** The layouts, worked out from the settings, and a way to save one. */
 export const LAYOUTS = computed((): Command[] => [
-  ...layouts().map(({ name }, i): Command => ({ id: `layout:${name}`, label: `Layout: ${name}`, short: name, menu: i < MOST ? "View" : "Layouts", line: !i, off: () => !project(), run: () => pickLayout(name) })),
+  ...layouts().map(({ name }, i): Command => ({ id: `layout:${name}`, outside: "window", label: `Layout: ${name}`, short: name, menu: i < MOST ? "View" : "Layouts", line: !i, off: () => !project(), run: () => pickLayout(name) })),
   SAVE_LAYOUT,
 ]);
 export const everyCommand = () => [...COMMANDS, ...LAYOUTS()];
@@ -124,7 +127,7 @@ export const whoHas = (keys: string, but: string) => allKeys().find((x) => x.nam
 export function tellCommands() {
   const lines = FIXED.map((c) => {
     const keys = [c.keys, c.also].filter((k) => k !== undefined).map(asWritten);
-    return JSON.stringify({ id: c.id, label: calledOf(c), menu: c.menu, keys: keys.length > 1 ? keys : (keys[0] ?? "none") });
+    return JSON.stringify({ id: c.id, label: calledOf(c), menu: c.menu, keys: keys.length > 1 ? keys : (keys[0] ?? "none"), outside: c.outside });
   });
   attempt(() => commandsOut(`[\n${lines.map((l) => `  ${l}`).join(",\n")}\n]\n`));
 }

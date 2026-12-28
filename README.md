@@ -68,7 +68,9 @@ target/release/strobe play my-game --all                              # every sc
 
 ### Your own agent
 
-`strobe mcp` offers the same commands over [MCP](https://modelcontextprotocol.io), so Claude Code, Codex, opencode, Hermes and others can use them and see pictures of frames. `strobe mcp --setup` prints the lines that connect each of them, and `strobe mcp --setup hermes` those for one. It writes into nobody's files. New projects have `.mcp.json` and `opencode.json`, so Claude Code and opencode find Strobe there by themselves; both need `strobe` on the `PATH`. An agent gets seven tools: `strobe_commands` finds everything else and `strobe_do` runs it. The server works in the project around the folder it is started in, in the one that `--project` names, or in the one that a call names.
+`strobe mcp` offers the same commands over [MCP](https://modelcontextprotocol.io), so Claude Code, Codex, opencode, Hermes and others can use them and see pictures of frames. `strobe mcp --setup` prints the lines that connect each of them, and `strobe mcp --setup hermes` those for one. It writes into nobody's files. New projects have `.mcp.json` and `opencode.json`, so Claude Code and opencode find Strobe there by themselves; both need `strobe` on the `PATH`. An agent gets seven tools: `strobe_commands` finds everything else and `strobe_do` runs it. The server works in the project around the folder it is started in, in the one that `--project` names, in the one that a call names, or else in the one that the window has open.
+
+`strobe window` shows and steers the window while Strobe is open: which files and frame are in front, `strobe window open`, `frame`, `select`, `play`, `run` for any entry of the menus, and `picture --of window` for a picture of all of it (on Linux so far). Only programs on the same computer that can read your home folder get in, and `outside.window` in Preferences, General, turns it off. The lines that connect an agent are there too, under Connect an agent.
 
 ### Tests and games
 

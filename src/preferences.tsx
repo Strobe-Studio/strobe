@@ -3,6 +3,7 @@
 import { Clipboard, computed, effect, type InputRef, type JSX, type KeyEvent, keymap, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { ContextMenu, Input, Menu, Switch } from "nsh/base";
 import { asBound, calledOf, type Command, FIXED, keysOf, keysSetting, recording, strokesOf, whoHas } from "./commands";
+import { connect } from "./door";
 import { reveal } from "./files";
 import { Icon } from "./icons";
 import { Swatch } from "./properties";
@@ -11,8 +12,10 @@ import { attempt, project, scene, tell } from "./studio";
 import { mineOf, openAt, openMistake, part, pickLayout, wanted, wantsSearch } from "./tabs";
 import { Button, Field, Item, POPUP, RING, Scrub } from "./ui";
 
+/** The part with the lines for other programs. It has no setting. */
+const CONNECT = "Connect an agent";
 /** The parts, in this order. One that has no setting does not show. */
-const PARTS = ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", "Models", "Export"];
+const PARTS = ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", CONNECT, "Models", "Export"];
 /** Narrower than this, the parts stand over the rows. */
 const NARROW = 620;
 /** From so many choices on they are in a menu. */
@@ -227,7 +230,7 @@ function Mistakes(props: { of: Mistake[] }) {
   return (
     <View>
       {props.of.map((m) => (
-        <View role="alert" accessibilityLabel={wordsOf(m)} class="my-1 pl-3 pr-2 py-1.5 flex-row items-center gap-3 rounded-md bg-muted">
+        <View role="alert" accessibilityLabel={wordsOf(m)} class="my-1 pl-3 pr-2 py-1.5 flex-row items-center gap-3 rounded-md bg-input">
           <Icon name="warn" size={14} class="tint-primary" />
           <Text class="flex-1 min-w-0 text-sm text-foreground">{wordsOf(m)}</Text>
           <Button label="Open the file" onPress={() => openMistake(m)} />
@@ -377,6 +380,51 @@ function LayoutRow(props: { layout: Layout }) {
   );
 }
 
+// ---- connecting an agent ----
+
+/** Something to paste elsewhere. */
+function ToCopy(props: { what: string; says: string; text: string }) {
+  const copied = signal(false);
+  const copy = async () => {
+    await Clipboard.writeText(props.text);
+    copied.set(true);
+    setTimeout(() => copied.set(false), 1500);
+  };
+  return (
+    <View class="mt-1.5 gap-1">
+      <Dim>{props.says}</Dim>
+      <View class="pl-3 pr-1.5 py-1.5 flex-row items-start gap-2 rounded-md bg-input">
+        <Text class="flex-1 min-w-0 self-center font-mono text-xs text-foreground">{props.text}</Text>
+        <Button label={copied() ? "Copied" : "Copy"} hint={`Copy ${props.what}`} onPress={() => void copy()} />
+      </View>
+    </View>
+  );
+}
+
+function Connecting() {
+  return (
+    <View class="pl-6 pr-1 pt-2 gap-5">
+      <Text class="text-sm text-foreground">Any agent that speaks MCP or can run a command can use Strobe.</Text>
+      {lines().found === "path" ? null : (
+        <Text class="-mt-3 text-sm text-primary">
+          {lines().found === "beside" ? "The command strobe is not on your PATH, so its whole path stands in the lines." : "The command strobe is not on your PATH. Install the strobe command first, or put its whole path in the place of strobe."}
+        </Text>
+      )}
+      {lines().agents.map((a) => (
+        <View testID={`connect.${a.name}`}>
+          <Text class="text-sm font-semibold text-foreground">{a.title}</Text>
+          <ToCopy what={`the command for ${a.title}`} says={a.then ? `Type this in a terminal, then ${a.then}` : "Type this in a terminal"} text={a.command} />
+          <ToCopy what={`the lines for ${a.title}`} says={`Or put this into ${a.file}`} text={a.lines} />
+        </View>
+      ))}
+      <View testID="connect.other">
+        <Text class="text-sm font-semibold text-foreground">Another agent</Text>
+        <ToCopy what="the command for another agent" says="Have it start this as an MCP server: the command, and the argument mcp" text={`${lines().program} mcp`} />
+      </View>
+    </View>
+  );
+}
+
 // ---- the page ----
 
 const words = computed(() => wanted().trim().toLowerCase());
@@ -385,14 +433,17 @@ const alike = (a: { length: number }, b: { length: number }) => JSON.stringify(a
 
 /** Whether a setting has a free name for a command or for a layout. Those have rows of their own. */
 const isForMany = (e: Entry) => e.name.includes("*");
-const partsNow = computed(() => PARTS.filter((p) => list().settings.some((e) => e.part === p)), { equals: alike });
+const partsNow = computed(() => PARTS.filter((p) => p === CONNECT || list().settings.some((e) => e.part === p)), { equals: alike });
 const rowsOf = (p: string) => list().settings.filter((e) => e.part === p && !isForMany(e) && has(e.name, e.about));
 /** Whether this part has the keys of commands, or the layouts: a setting with free names of that kind. */
 const hasCommands = (p: string) => list().settings.some((e) => e.part === p && isForMany(e) && e.kind.is === "keys");
 const hasLayouts = (p: string) => list().settings.some((e) => e.part === p && isForMany(e) && e.kind.is !== "keys");
 const commandsOf = (p: string) => (hasCommands(p) ? FIXED.filter((c) => has(calledOf(c), keysSetting(c.id))) : []);
 const layoutsOf = (p: string) => (hasLayouts(p) ? layouts().filter((l) => has(l.name, `layouts.${l.name}`)).map((l) => l.name) : []);
-const isFound = (p: string) => !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length;
+const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length;
+
+/** How agents are connected. It is looked up again each time the page opens. */
+const lines = signal(connect());
 
 const first = (name: string) => name.split(".")[0];
 /** The mistakes that stand over a whole part: those of files that cannot be read, and those about no row. */
@@ -421,6 +472,7 @@ function Part(props: { name: string; titled: boolean }) {
     <View accessibilityLabel={p}>
       {props.titled ? <Heading>{p}</Heading> : null}
       {over().length ? <Mistakes of={over()} /> : null}
+      {p === CONNECT ? <Connecting /> : null}
       <Each of={rows()} key={(e) => e.name}>
         {(e, i) => (
           // Rows about one thing stand together.
@@ -477,7 +529,7 @@ export function Preferences() {
       <View class="flex-1 min-h-0 w-full max-w-[760px] pt-6 gap-4">
         <Search />
         <View class="flex-1 min-h-0" classList={{ "flex-row gap-4": !narrow(), "gap-2": narrow() }}>
-          <View role="tablist" accessibilityLabel="Parts" class="shrink-0" classList={{ "w-[132px] gap-0.5": !narrow(), "flex-row flex-wrap gap-0.5": narrow() }}>
+          <View role="tablist" accessibilityLabel="Parts" class="shrink-0" classList={{ "w-[152px] gap-0.5": !narrow(), "flex-row flex-wrap gap-0.5": narrow() }}>
             {partsNow().map((p) => (
               <View
                 role="button"

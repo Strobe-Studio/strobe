@@ -10,6 +10,8 @@ trap 'kill "${app:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 mkdir "$work/app"; tar -C "$work/app" -xzf "$file"
 program=$(find "$work/app" -maxdepth 3 -type f -perm -u+x ! -name '*.so*' ! -name '*.sh' | head -1)
 [ -n "$program" ] || { echo "There is no program in $file" >&2; exit 1; }
+# This window is not the one that agents mean.
+mkdir -p "$work/config/strobe" && printf 'outside:\n  window: false\n' >"$work/config/strobe/preferences.yaml"
 XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" STROBE_PROJECT="" STROBE_MUTE=1 \
   "$program" >"$work/log" 2>&1 &
 app=$!

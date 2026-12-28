@@ -10,6 +10,9 @@ use strobe_cli::words::WORDS;
 use strobe_cli::shell;
 use strobe_core::Project;
 
+mod pretended;
+use pretended::Window;
+
 const SCENE: &str = "scenes/first-bounce.scene.yaml";
 const PLACE_BALL: [&str; 3] = [r#"{"do":"set_frame","frame":13}"#, r#"{"do":"select","ids":["ball"]}"#, r#"{"do":"place","h":40}"#];
 
@@ -33,7 +36,7 @@ impl Room {
     fn place(&self) -> Place { Place { project: Some(Project::open(self.at("").to_str().unwrap()).unwrap()) } }
     fn command(&self, program: &str, from: &str) -> Command {
         let mut c = Command::new(program);
-        c.current_dir(self.0.join(from)).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
+        c.current_dir(self.0.join(from)).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
         c
     }
     /// The exit code, what it prints and what it says is wrong.
@@ -275,7 +278,7 @@ fn every_tool_is_whole() {
         serde_json::from_str::<Value>(t.example).unwrap();
         // Every field can be given in the shell, by its name: what is wrong then is not the option.
         for (name, f) in fields {
-            let value = match (f["enum"][0].as_str(), f["type"].as_str()) { (Some(v), _) => v, (_, Some("integer")) => "1", (_, Some("array")) if f["items"]["type"] == "object" => r#"{"do":"x"}"#, _ => "x" };
+            let value = match (f["enum"][0].as_str(), f["type"].as_str()) { (Some(v), _) => v, (_, Some("integer")) => "1", (_, Some("number")) => "0.5", (_, Some("array")) if f["items"]["type"] == "object" => r#"{"do":"x"}"#, _ => "x" };
             let option = format!("--{name}");
             // Of these, the word alone is enough.
             let args = if f["type"] == "boolean" { vec![t.name, &option] } else { vec![t.name, &option, value] };
@@ -398,6 +401,7 @@ fn examples(part: usize) {
         let r = Room::new(&format!("example-{name}"));
         fs::write(r.0.join("film.swf"), &film).unwrap();
         fs::write(r.0.join("old.fla"), &fla).unwrap();
+        let _window = (name == "window").then(|| Window::willing(&r.0, &r.at("")));
         assert!(shell.len() >= if matches!(name, "new") { 1 } else { 2 }, "{name}");
         let own = example.map(|e| format!("strobe do {name} '{e}'"));
         for line in shell.iter().copied().chain(own.as_deref()) {

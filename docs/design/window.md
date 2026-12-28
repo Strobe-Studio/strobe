@@ -103,12 +103,13 @@ The footer shows how far it is, with Cancel, and says Finishing while the file i
 Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column of at most 760. It is made from the list in `settings.rs`: a new entry is on the page by itself, and `src/preferences.tsx` names no single setting.
 
 - **A tab that is not a file** has a key with a colon before its first `/`: `strobe:preferences`, or `mine:layouts.yaml` for one of your own settings files. `isFile` in `src/tabs.ts` tells them apart. They are remembered like other tabs, and can be open without a project.
-- On top the search field, which has the cursor. It looks in names, sentences and commands, over all parts. At the left the parts, over the rows when there is little room. A part without a setting is not shown.
+- On top the search field, which has the cursor. It looks in names, sentences and commands, over all parts. At the left the parts, over the rows when there is little room. A part without a setting is not shown, except Connect an agent.
 - **A row:** the sentence, what changes it, and where the value comes from when it is not the default. A change counts and is written at once, a drag when it is let go. A yellow dot says that it is changed; a press on it puts it back. A right press offers Put back, Copy its name and Open the file.
 - **Mine | This project** stands on a row that both can have, while a project is open. It says which one is being changed. This project is dim until the project has a value of its own.
 - **A mistake** stands over its row in the engine's words, with Open the file, which goes to the line. While a file cannot be read, its rows cannot be changed.
 - **Layouts** can be used, renamed and removed; Strobe's own only used or put back.
 - **Shortcuts:** the commands by menu. A press on the keys takes the next stroke, and nothing else hears it. Escape leaves, Backspace takes the keys away. Keys that another command has are asked about first, and then that one loses them. The list under Help leads here with Change….
+- **Connect an agent**, after Agents, is the only part without a setting: for each agent that `connect.rs` knows its command and its lines, each with Copy, and one for any other. When `strobe` is not on the PATH, it says so and the lines have the whole path.
 - `crates/strobe-core/src/window.json` is a copy of the window's commands, so that the engine knows them. `bin/test` compares the two and says how to copy it.
 
 ## Shortcuts

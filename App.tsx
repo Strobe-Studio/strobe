@@ -3,6 +3,7 @@ import { computed, effect, keymap, mount, signal, Text, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
 import { bindKeys, keyOf, recording, tellCommands } from "./src/commands";
 import { Below } from "./src/below";
+import { answerAgents, closeDoor } from "./src/door";
 import { ExportDialog } from "./src/export";
 import { below, gameKeys } from "./src/game";
 import { Finder, KeysDialog, NameDialog } from "./src/finder";
@@ -104,6 +105,8 @@ function App() {
 useTheme();
 tellCommands();
 Application.on("quitRequest", quit);
-Application.on("quit", () => (saveAll(), void keepNow()));
+Application.on("quit", () => (closeDoor(), saveAll(), void keepNow()));
 mount(() => <Window id="main" title="Strobe" titleBar={{ style: "hidden", height: TOP }} closeOnPress={false}>{App}</Window>);
+// A project that is slow to open does not keep agents out.
 void start();
+void answerAgents();

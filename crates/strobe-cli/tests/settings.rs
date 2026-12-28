@@ -15,7 +15,7 @@ impl Room {
     }
     /// The exit code, what it prints, and what it says is wrong.
     fn run(&self, at: &str, args: &[&str]) -> (i32, String, String) {
-        let r = Command::new(env!("CARGO_BIN_EXE_strobe")).arg("settings").args(args).current_dir(self.0.join(at)).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).output().unwrap();
+        let r = Command::new(env!("CARGO_BIN_EXE_strobe")).arg("settings").args(args).current_dir(self.0.join(at)).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).output().unwrap();
         (r.status.code().unwrap(), String::from_utf8(r.stdout).unwrap(), String::from_utf8(r.stderr).unwrap())
     }
     #[track_caller]
@@ -45,7 +45,7 @@ fn settings_are_found_changed_and_put_back() {
     assert!(out.lines().count() == 4 && out.lines().next().unwrap().starts_with("playback.loop: false ") && out.contains(&format!("{}:2\n", file.display())), "{out}");
     let list = r.json("outside", &["list", "new shapes"]);
     assert_eq!((list.as_array().unwrap().len(), &list[2]["name"], &list[2]["value"], &list[2]["default"], &list[2]["line"], &list[2]["place"]), (4, &json!("drawing.width"), &json!(7), &json!(4), &json!(2), &json!("both")));
-    assert!(r.says("outside", &["list"]).matches("It takes").count() == 33 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
+    assert!(r.says("outside", &["list"]).matches("It takes").count() == 34 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
     assert_eq!(r.says("outside", &["unset", "drawing.width"]), "drawing.width is 4 now: the default.\n");
     assert_eq!(r.json("outside", &["get", "drawing.width"])["from"], "default");
     let (code, _, err) = r.run("outside", &["set", "drawing.width", "wide"]);
@@ -80,7 +80,7 @@ fn mistakes_examples_and_files() {
     assert_eq!(r.run("film", &["check"]).1.lines().count(), 2);
     assert_eq!((r.run("film", &["check", "--json"]).0, &r.json("film", &["check"])[1]["line"]), (1, &json!(2)));
     // strobe check tells only the project's.
-    let c = Command::new(env!("CARGO_BIN_EXE_strobe")).args(["check", r.0.join("film").to_str().unwrap()]).env("STROBE_CONFIG", r.0.join("config")).output().unwrap();
+    let c = Command::new(env!("CARGO_BIN_EXE_strobe")).args(["check", r.0.join("film").to_str().unwrap()]).env("HOME", &r.0).env("STROBE_CONFIG", r.0.join("config")).output().unwrap();
     assert_eq!((c.status.code(), String::from_utf8(c.stdout).unwrap().as_str()), (Some(1), "strobe.yaml:2: scene.speed is 500. It takes a number from 1 to 120.\n"));
     for (word, begins) in [("preferences", "# preferences.yaml"), ("project", "# strobe.yaml")] { assert!(r.says("outside", &["example", word]).starts_with(begins)); }
     assert!(r.json("outside", &["example", "preferences"])["text"].as_str().unwrap().contains("width: 4"));
@@ -96,7 +96,7 @@ fn an_older_project_is_changed_over_by_any_command() {
     const SCENE: &str = "strobe: 1\nname: A\nsize: [20, 10]\nfps: 24\nlength: 1\nlayers:\n  - id: l\n    name: L\n    keys:\n      - at: 1\n        shapes: []\n";
     let news = "strobe.json is now strobe.yaml.\n";
     let r = Room::new("older");
-    let strobe = |args: &[&str]| { let o = Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).current_dir(r.0.join("film/docs")).env("STROBE_CONFIG", r.0.join("config")).env("STROBE_STATE", r.0.join("state")).output().unwrap(); (o.status.code(), String::from_utf8(o.stdout).unwrap(), String::from_utf8(o.stderr).unwrap()) };
+    let strobe = |args: &[&str]| { let o = Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).current_dir(r.0.join("film/docs")).env("HOME", &r.0).env("STROBE_CONFIG", r.0.join("config")).env("STROBE_STATE", r.0.join("state")).output().unwrap(); (o.status.code(), String::from_utf8(o.stdout).unwrap(), String::from_utf8(o.stderr).unwrap()) };
     let old = || { let _ = fs::remove_file(r.0.join("film/strobe.yaml")); fs::write(r.0.join("film/strobe.json"), "{\"strobe\": 1, \"name\": \"Hill\"}").unwrap(); };
     fs::create_dir(r.0.join("film/scenes")).unwrap();
     fs::write(r.0.join("film/scenes/a.scene.yaml"), SCENE).unwrap();

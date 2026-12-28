@@ -51,6 +51,7 @@ pub const SETTINGS: &[Setting] = &[
     one("playback.loop", "Whether playing begins again at the end.", Kind::YesNo, "true", Place::Mine, "General"),
     one("playback.captions", "Whether captions show while it plays.", Kind::YesNo, "true", Place::Mine, "General"),
     one("sound.on", "Whether Strobe makes sound.", Kind::YesNo, "true", Place::Mine, "General"),
+    one("outside.window", "Whether agents on this computer may use the open window.", Kind::YesNo, "true", Place::Mine, "General"),
     one("stage.around", "The color around the picture.", Kind::Color { none: false }, "\"#17181c\"", Place::Mine, "Stage and grids"),
     one("drawing.fill", "What new shapes are filled with.", Kind::Color { none: true }, "\"#3b82f6\"", Place::Both, "General"),
     one("drawing.outline", "The color of the line around new shapes.", Kind::Color { none: true }, "none", Place::Both, "General"),
@@ -83,7 +84,10 @@ pub const NAMED: &[(&str, &str)] = &[
 #[derive(Clone, Debug, Deserialize)]
 pub struct Action { pub id: String, pub label: String, pub menu: String,
     /// The keys it comes with, as in shortcuts.yaml.
-    pub keys: Value }
+    pub keys: Value,
+    /// What does the same without the window: an editing command (edit:undo), a command (tool:add) or a setting
+    /// (setting:playback.loop). "window": it is about the window alone, and strobe window run does it.
+    pub outside: String }
 
 /// The window's commands. The file is a copy of what the window says about itself, and bin/test compares the two.
 pub static ACTIONS: LazyLock<Vec<Action>> = LazyLock::new(|| serde_json::from_str(include_str!("window.json")).expect("window.json is a list of commands"));
@@ -146,6 +150,9 @@ impl Kind {
             Kind::Keys => json!({ "is": "keys" }),
         }
     }
+
+    /// The value as it counts, or nothing when this cannot be one.
+    pub fn value(self, v: &Value) -> Option<Value> { self.read(v).map(|r| r.0) }
 
     /// Why a value cannot be one, as a sentence. For a stroke there may be more to say than what it takes.
     fn refuses(self, v: &Value) -> String {
@@ -301,6 +308,9 @@ pub fn recall(path: &Path) -> Option<Value> { understood(&load(path).ok().filter
 
 /// Writes a file in the state folder, whole.
 pub fn keep(path: &Path, value: &Value) -> Result<(), String> { put_file(path, &path.file_name().unwrap_or_default().to_string_lossy(), &yaml::text(value), None, false) }
+
+/// The same for a file that nobody else may read.
+pub fn keep_private(path: &Path, value: &Value) -> Result<(), String> { put_file(path, &path.file_name().unwrap_or_default().to_string_lossy(), &yaml::text(value), None, true) }
 
 /// Where a value comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

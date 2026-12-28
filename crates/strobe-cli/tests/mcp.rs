@@ -12,6 +12,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use strobe_cli::tools::TOOLS;
 
+mod pretended;
+use pretended::Window;
+
 const STROBE: &str = env!("CARGO_BIN_EXE_strobe");
 const SCENE: &str = "scenes/first-bounce.scene.yaml";
 
@@ -34,7 +37,7 @@ impl Room {
     fn read(&self) -> String { fs::read_to_string(self.film().join(SCENE)).unwrap() }
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(STROBE);
-        c.args(args).current_dir(self.film()).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
+        c.args(args).current_dir(self.film()).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
         c
     }
     async fn agent(&self) -> Agent { agent(self.command(&["mcp"]), false).await }
@@ -126,6 +129,7 @@ async fn it_says_what_the_shell_says() {
 #[tokio::test]
 async fn every_other_command_works_with_its_example() {
     let r = Room::new("do");
+    let _window = Window::willing(&r.0, &r.film());
     let a = r.agent().await;
     for t in TOOLS.iter().filter(|t| !t.front) {
         // A film from Flash is made in tools.rs. Here it is enough that it comes to look for one.
@@ -311,4 +315,21 @@ fn the_lines_to_paste_are_right() {
     }
     let wrong = run(&["mcp", "--setup", "herms"], None);
     assert!(wrong.status.code() == Some(2) && String::from_utf8_lossy(&wrong.stderr).contains("Did you mean hermes?"));
+}
+
+#[tokio::test]
+async fn without_a_project_it_takes_the_one_in_the_window() {
+    let r = Room::new("window");
+    let w = Window::willing(&r.0, &r.film());
+    let bare = |at: &Path| { let mut c = Command::new(STROBE); c.arg("mcp").current_dir(at).env_clear().env("HOME", &r.0).env("PATH", std::env::var_os("PATH").unwrap()); c };
+    let a = agent(bare(Path::new("/")), false).await;
+    assert!(a.says("strobe_project", json!({})).await.starts_with("First bounce, in "));
+    assert_eq!(w.asked(), [json!({ "do": "ping" })]);
+    assert!(a.says("strobe_do", json!({ "command": "window", "input": { "do": "frame", "frame": 13 } })).await.starts_with("In front: "));
+    assert_eq!(w.asked()[1], json!({ "do": "frame", "frame": 13, "in": r.film() }));
+    // The folder it stands in comes first.
+    copy(&r.film(), &r.0.join("other"));
+    let a = agent(bare(&r.0.join("other")), false).await;
+    assert!(a.says("strobe_project", json!({})).await.contains("/other"));
+    assert!(w.asked().is_empty());
 }

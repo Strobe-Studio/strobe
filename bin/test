@@ -28,6 +28,9 @@ if [ -n "$engine" ]; then
 fi
 [ -n "$window" ] || exit 0
 mkdir -p .nsh/shots
+# Door.test.tsx has this program ask the window.
+cargo build -q -p strobe-cli
+export STROBE_PROGRAM="${CARGO_TARGET_DIR:-$PWD/target}/debug/strobe"
 cp -r examples/first-bounce "$work/project"
 # Two pictures, for Picture.test.tsx: one with 16 by 16 pixels and one with 1200 by 900.
 mkdir -p "$work/project/library/pictures"

@@ -29,6 +29,9 @@ fn home() -> Home {
     lock(&HOME).get_or_insert_with(|| { let mut h = Home::here(); if testing() { h = within(fresh()); } h }).clone()
 }
 
+/// The person's home folder. A test has one of its own in its state folder.
+pub fn user_home() -> Option<PathBuf> { if testing() { Some(home().state.join("home")) } else { std::env::home_dir() } }
+
 /// For tests: goes on in the state folder of an earlier start, or in a new one. The answer is its name.
 pub fn use_state(name: Option<String>) -> String {
     let state = name.map_or_else(fresh, PathBuf::from);

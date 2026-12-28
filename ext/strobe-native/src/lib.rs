@@ -1,5 +1,6 @@
 //! Connects the window (App.tsx) to strobe-core.
 mod console;
+mod door;
 mod game;
 mod input;
 mod memory;
@@ -47,6 +48,7 @@ fn enter(p: Project) -> String {
     text["news"] = p.news().into();
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
     memory::enter(&p);
+    door::project(p.root());
     *open() = Some(Scenes::new(p));
     memory::with(count);
     text.to_string()
@@ -59,6 +61,7 @@ fn count(s: &mut Settings) {
     speaker().mute(get("sound.on") == false || std::env::var("STROBE_MUTE").is_ok_and(|m| m == "1"));
     if let Some(c) = get("stage.around").as_str().and_then(strobe_player::format::color) { stage::surround(c); }
     if let Some(o) = open().as_mut() { o.drawing = Drawing::of(s); }
+    door::wanted(get("outside.window") != false);
 }
 
 #[module]
@@ -286,6 +289,43 @@ impl Studio {
     /// { path, line, column, says } with line 0 when it is not known. lines are what the code wrote since this was last
     /// asked: { kind: "log"|"warn"|"error", path, line, column, says, count }. voices is how many of its sounds the speaker plays.
     pub fn game_state() -> String { game::state().to_string() }
+
+    /// The ids of what is selected on the open scene, as a list.
+    pub fn selection() -> String { json!(open().as_ref().and_then(Scenes::current).map_or(&[][..], Editor::selected)).to_string() }
+
+    /// Waits for the next thing an agent asks the window, and gives it as { ask, do, ... }, ask being its number. The first call opens the door, unless
+    /// the setting outside.window is off. src/door.ts does what is asked.
+    pub async fn asked() -> String { door::asked().await }
+
+    /// Answers one of them, as JSON: whatever came of it, or { error, message, hint }.
+    pub fn answer(ask: u32, json: String) { door::answer(ask.into(), json); }
+
+    /// Lets nobody in any more, at the end of the program.
+    pub fn close_door() { door::close(); }
+
+    /// Draws a frame of the open scene, with what is not saved, into a PNG at this full path.
+    pub async fn stage_picture(out: String, frame: u32) -> Result<(), String> {
+        let job = {
+            let o = open();
+            let s = o.as_ref().ok_or(CLOSED)?;
+            let e = s.current().ok_or("No scene is open.")?;
+            Job { project: s.project().clone(), scene: e.scene.clone(), art: Some(e.art.clone()), out: out.into(), from: frame, to: None, width: Some(e.scene.size[0].clamp(1.0, 1280.0) as u32), gentle: false }
+        };
+        door::beside(move || strobe_export::export(&job).map(|_| ())).await.unwrap_or(Err("The picture could not be drawn.".into()))
+    }
+
+    /// Draws the whole window as it is now into a PNG at this full path. Only Linux can do that yet.
+    pub async fn window_picture(out: String) -> Result<(), String> { door::window_picture(out.into()).await }
+
+    /// How agents are connected, as { program, agents: [{ name, title, command, file, lines, then }], found }. found is "path" when the
+    /// strobe command is on the PATH, "beside" when it is only beside this program, and "no" when it is neither.
+    pub fn connect() -> String {
+        let (program, found) = strobe_cli::connect::from_window();
+        json!({ "program": program, "agents": strobe_cli::connect::with(&program), "found": found }).to_string()
+    }
+
+    /// For such a test: knocks at the door from outside, as src/door.rs of strobe-native says. Fails outside a test.
+    pub async fn test_door(what: String) -> Result<String, String> { door::trying(what).await }
 
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.
     pub fn refresh() -> Option<String> {

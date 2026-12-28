@@ -2,7 +2,7 @@
 //! single tool stands here, for its options come from its schema. The manner is in docs/design/command-line.md.
 use crate::tools::{self, Answer, Group, Place, TEXT, TOOLS, Tool, Wrong, listed, takes};
 use crate::words::{self, Run, WORDS, Word, unknown};
-use crate::{out, settings};
+use crate::{out, settings, window};
 use serde_json::{Map, Value, json};
 use std::io::Read;
 use std::path::Path;
@@ -182,14 +182,15 @@ fn twice(name: &str, long: bool) -> Wrong { Wrong::written(format!("{name} is th
 fn places(tool: &Tool, fields: &Map<String, Value>, plain: Vec<String>, pipe: &mut bool) -> Result<Vec<(String, Value)>, Wrong> {
     if tool.name == "settings" { return Ok(settings::words(&plain)?.into_iter().map(|(n, v)| (n.into(), v.into())).collect()) }
     let (mut out, mut it) = (vec![], plain.into_iter());
-    for name in tool.args {
+    let args = if tool.name == "window" { window::args(it.as_slice().first().map(String::as_str)) } else { tool.args };
+    for name in args {
         let field = &fields[*name];
         if field["type"] == "array" {
             let all: Vec<String> = it.by_ref().collect();
             if !all.is_empty() { out.push((name.to_string(), words_of(field, all, pipe)?)); }
         } else if let Some(v) = it.next() { out.push((name.to_string(), word(field, v, pipe)?)); }
     }
-    if let Some(more) = it.next() { return Err(Wrong::written(format!("strobe {} takes {}, and \"{more}\" is one too many.", tool.name, if tool.args.is_empty() { "only options".into() } else { listed(tool.args) }), format!("Words with spaces need quotes. See: strobe help {}", tool.name))) }
+    if let Some(more) = it.next() { return Err(Wrong::written(format!("strobe {} takes {}, and \"{more}\" is one too many.", tool.name, if args.is_empty() { "only options".into() } else { listed(args) }), format!("Words with spaces need quotes. See: strobe help {}", tool.name))) }
     Ok(out)
 }
 

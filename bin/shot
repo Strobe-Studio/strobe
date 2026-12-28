@@ -28,6 +28,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work" "shot-$$.test.tsx"' EXIT
 export STROBE_MUTE=1 STROBE_CONFIG="$work/config" STROBE_STATE="$work/state" STROBE_PROJECT=""
 if [ -n "$project" ]; then cp -R "$project" "$work/$(basename "$project")"; STROBE_PROJECT="$work/$(basename "$project")"; fi
+# This window is not the one that agents mean.
+mkdir "$work/config" && printf 'outside:\n  window: false\n' >"$work/config/preferences.yaml"
 text() { printf '%s\n' "$1" | sed 's/[\\"]/\\&/g; s/.*/"&"/'; }
 cat >"shot-$$.test.tsx" <<END
 import { open, test } from "nsh/test";

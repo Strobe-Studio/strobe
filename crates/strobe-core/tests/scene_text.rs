@@ -191,11 +191,11 @@ fn what_only_looks_like_a_slip_is_none() {
 
 #[test]
 fn a_large_scene_is_read_quickly() {
-    let mut scene = Scene::parse(&scenes().into_iter().find(|s| s.0.contains("first-bounce")).unwrap().1).unwrap();
+    let mut scene = Scene::parse(&scenes().into_iter().find(|s| s.0.ends_with("first-bounce.scene.yaml")).unwrap().1).unwrap();
     let key = scene.layers[0].keys[0].clone();
     let mut fill = |keys: usize| { scene.layers[0].keys = (1..=keys as u32).map(|at| strobe_player::Key { at, ..key.clone() }).collect(); yaml(&scene.to_text()) };
     // As many keys as make 640 KB.
-    let text = { let some = fill(100).len(); fill(100 * 640_000 / some) };
+    let text = { let some = fill(200).len() - fill(100).len(); fill(100 * 640_000 / some) };
     let json = scene.to_text();
     let best = |f: &dyn Fn()| (0..5).map(|_| { let t = Instant::now(); f(); t.elapsed() }).min().unwrap();
     let took = best(&|| { read("a.scene.yaml", &text).unwrap(); });

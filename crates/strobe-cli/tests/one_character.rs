@@ -448,7 +448,7 @@ fn a_part_of_another_size_keeps_its_joint() {
         // And it goes away when it is not. That is what the format cannot do, and what the skill tells the artist.
         assert!(apart(&places(shoulder)) > 0.5);
         g.quiet();
-        assert!(include_str!("../../strobe-core/template/.agents/skills/scenes/SKILL.md").contains("Drawing a clip anew"));
+        assert!(include_str!("../../strobe-core/template/.agents/skills/clips/SKILL.md").contains("Drawing a clip anew"));
     }
 }
 

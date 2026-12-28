@@ -2,13 +2,13 @@
 
 Flat vector shapes with clean outlines. Say here what it should look like and what to leave out.
 
-## Colours
+## Colors
 
-| For | Colour |
+| For | Color |
 |---|---|
 | Background | #ffffff |
 | Outlines | #1f2430 |
-| Main colour | #3b82f6 |
+| Main color | #3b82f6 |
 
 ## Outlines
 

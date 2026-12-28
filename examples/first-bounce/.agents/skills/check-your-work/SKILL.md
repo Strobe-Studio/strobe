@@ -23,7 +23,7 @@ strobe render scenes/a.scene.yaml /tmp/a.mp4 --from 25 --to 72          # a part
 
 - Open the picture and look at it. A scene that loads can still look wrong.
 - Look at every key you changed, one frame in the middle of each tween, and the last frame.
-- Is it in the picture, the right way up, in front of what it should be in front of? Do the feet touch the ground? Did a turn go the long way round? Do the colours match `docs/art-style.md`?
+- Is it in the picture, the right way up, in front of what it should be in front of? Do the feet touch the ground? Did a turn go the long way round? Do the colors match `docs/art-style.md`?
 - For movement, make a video, or five or six frames in a row if you cannot watch one.
 - Give a picture or video a name outside the project. Only a finished film the person asked for goes in the top folder.
 

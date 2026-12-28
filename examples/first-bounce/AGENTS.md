@@ -2,7 +2,7 @@
 
 This is a [Strobe](https://github.com/Strobe-Studio/strobe) project: a 2D animation or game, kept as plain files. The person directs, and you turn their direction into the result. Read this first, whichever agent you are.
 
-Before you make anything, read `docs/game-design.md` for what it is and `docs/art-style.md` for how it looks.
+Before you make anything, read `docs/game-design.md` for what it is and `docs/art-style.md` for how it looks. Where they are still empty, go by what the person asks for.
 
 ## Folders
 
@@ -21,16 +21,14 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |
 | `tests/` | Play scripts, as `name.play.json`. |
 
-- Make a folder when its first file needs it. Do not add other folders at the top.
-- Game code: beside its clip or scene, or in `logic/`.
-- `art/` exists only in projects imported from Flash, and holds their drawings.
-- Only `strobe.json`, `README.md`, these guides and finished films belong in the top folder. Trial pictures and videos go outside the project.
+- Make a folder when its first file needs it. Do not add other folders at the top. `art/` exists only in projects imported from Flash, and holds their drawings.
+- In the top folder lie only `strobe.json` (the project itself), `strobe.yaml` (its settings, when it has any), `README.md`, these guides and finished films. Trial pictures and videos go outside the project.
 - Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.yaml`. Never two names that differ only in capital letters.
 - When you move or rename a file, change every scene and `[[link]]` that names it.
 
 ## Rules
 
-- **Drawings marked Final are left alone.** A document marks a drawing Reference (shows what is meant), Rough (redraw it) or Final. Do not redraw, recolour, rename or replace a Final one. When it stands in the way, say so and stop there.
+- **Drawings marked Final are left alone.** A document marks a drawing Reference (shows what is meant), Rough (redraw it) or Final. Do not redraw, recolor, rename or replace a Final one. When it stands in the way, say so and stop there.
 - The person may have the project open in Strobe while you work, and it saves by itself. Read a file again just before you change it, and change only what you were asked to.
 - Do what the documents say. Where they say nothing, choose the simplest thing and tell the person what you chose.
 
@@ -42,16 +40,17 @@ strobe render scenes/scene-1.scene.yaml /tmp/look.png --from 12   # one frame, t
 strobe play --all                                              # every play script in tests/, after changing code
 ```
 
-`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check.
+`strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do.
 
 ## Skills
 
-Read the file before you start that kind of work.
+**Read only what your task needs, just before you need it.** Most tasks need one or two of these, not all.
 
 | When | Read |
 |---|---|
 | Adding, moving or naming files | `.agents/skills/project-layout/SKILL.md` |
-| Making or changing a scene or a clip: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
+| Making or changing a scene, or what is drawn in a clip: movement, timing, captions, sound | `.agents/skills/scenes/SKILL.md` |
+| Making or showing a clip: things used twice, settings, buttons, menus, actions | `.agents/skills/clips/SKILL.md` |
 | Writing or changing code, or playing the game by a script | `.agents/skills/game-code/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |

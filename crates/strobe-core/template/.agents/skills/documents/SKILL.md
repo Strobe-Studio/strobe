@@ -5,10 +5,10 @@ description: Use when writing or changing the game design document, or a page ab
 
 # Documents
 
-Documents are the person's direction, in Markdown. They are what everything else is made from, so keep them short and true. Do not change a decision in them unless you were asked to; suggest it instead.
+Documents are the person's direction, in Markdown. They are what everything else is made from, so keep them short and true. Do not change a decision in them unless you were asked to; suggest it instead. Adding what is missing, such as a new color in the art style, is fine: say so.
 
 - `docs/game-design.md` is the overview: what it is, the story, how it plays, the missions, and a link to every other page.
-- `docs/art-style.md` holds the look: colours, outlines, what to avoid.
+- `docs/art-style.md` holds the look: colors, outlines, what to avoid.
 - **One page for each character, place, mission and mechanic**, such as `docs/hero.md` and `docs/double-jump.md`. When a part of the overview grows past a few lines, move it to a page and link to it.
 - Numbers that are compared or balanced go in a table in `data/`, not in the text.
 

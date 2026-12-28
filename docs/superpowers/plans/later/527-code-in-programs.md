@@ -50,7 +50,7 @@ Publish to `linux` and run the result from another folder: the same.
 
 ## Left out
 
-Gamepads, sounds from code (537), saving (547), phones, code protection, reading files from code.
+Gamepads, sounds from code (537), saving (548), phones, code protection, reading files from code.
 
 ## When you are done
 

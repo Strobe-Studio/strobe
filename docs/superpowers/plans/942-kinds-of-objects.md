@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/maps.md`, `docs/design/library.md` (settin
 
 A game says once what a start place, a door or a guard is: how it looks in the editor, which settings it has, of which type, and what they are at first. Then everyone puts such things on maps and fills in fields. It is what other tile editors have as classes, templates and custom types, in one file.
 
-Files: new `crates/strobe-core/src/kinds.rs`; `maps.rs`, `check.rs`, `project.rs`; `ext/strobe-native/src/map.rs`; `src/map.tsx`; `crates/strobe-cli/src/tools.rs`; the template's `maps` skill; `docs/design/maps.md`.
+Files: new `crates/strobe-core/src/kinds.rs`; `maps.rs`, `check.rs`, `project.rs`, `live.rs`; `ext/strobe-native/src/map.rs`; `src/map.tsx`; `crates/strobe-cli/src/tools.rs`; the template's `maps` skill; `docs/design/maps.md`.
 
 ## The file
 
@@ -39,7 +39,7 @@ kinds:
 
 **A map keeps only what differs.** `{kind: guard, at: [4, 2], data: {gun: m14}}`. So a change to the kind changes every guard on every map. What an object says itself always wins.
 
-`kinds.rs` has one function that everybody uses: `full(object, kinds) -> Object`, with everything filled in, and `Project::full_map(path)` gives a whole map that way, without stand-ins. What draws or plays a map outside the editor takes it from there: `strobe render`, the painter of scenes, and 570, which comes after this. So `strobe-map` and game code know nothing of kinds except the word `kind`.
+`kinds.rs` has one function that everybody uses: `full(object, kinds) -> Object`, with everything filled in, and `Project::full_map(path)` gives a whole map that way, without stand-ins. What draws or plays a map outside the editor takes it from there: `strobe render`, the painter of scenes, and the running game: 570 came before this and has one function that hands a map to the game, which now uses `full_map`. So `strobe-map` and game code know nothing of kinds except the word `kind`.
 
 ## In the window
 
@@ -57,7 +57,7 @@ kinds:
 ## Tests
 
 1. Each type: read, wrong value, limits; `like` over two steps; a circle; an object that changes one value; putting a value back removes it from the file.
-2. `full_map` and its packed form: everything filled in, and no `stand_in`.
+2. `full_map` and its packed form: everything filled in, and no `stand_in`. The same in a running game: an object whose clip and data come from its kind.
 3. A file from 922 with only `stand_in` and `color` still works. No `kinds.yaml`: everything as before.
 4. Changing `kinds.yaml` while a map is open changes the map's page and its fields within a second.
 5. `Map.test.tsx`: put down two starts, change `side` of one, undo; make a kind of an object; read the files. Screenshots of the page and of Properties. Look at them.

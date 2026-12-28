@@ -103,7 +103,7 @@ declare module "strobe" {
 
 ## Left out
 
-Completion and marks in the window (560), types of tables (547), our own type checker, types for old browsers.
+Completion and marks in the window (560), types of tables (548), our own type checker, types for old browsers.
 
 ## When you are done
 

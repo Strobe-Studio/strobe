@@ -1,5 +1,5 @@
 # Changing the game while it plays, and actions in the window
-<!-- dangle: depends=547 -->
+<!-- dangle: depends=548 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `docs/design/window.md` and `.agents/skills/nsh-window/SKILL.md`.
 

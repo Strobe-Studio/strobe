@@ -1,5 +1,5 @@
 # History: the version before is always there
-<!-- dangle: depends=069 -->
+<!-- dangle: depends=069,547 -->
 
 Read first: `AGENTS.md`, `docs/design/agents.md` ("History"), `docs/design/settings.md`, `crates/strobe-core/src/project.rs` (`list`, `stamp`, `write`), `editor.rs` (`save`, `refresh_scene`), `crates/strobe-cli/src/tools.rs` and `mcp.rs`, where the window looks for changes from outside, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 

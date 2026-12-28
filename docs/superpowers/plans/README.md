@@ -6,7 +6,7 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 
 ## The chain
 
-**Settings and commands,** after 061 and before the chain. 062 and then 056 to 058 are needed by the chain: scenes become YAML before more is built on them. 062 has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If one of 063 to 076 fails, the game goes on.
+**Settings and commands,** after 061 and before the chain. 062 and then 056 to 058 are needed by the chain: scenes become YAML before more is built on them. 062 has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If one of 063 to 076 fails, the game goes on. **072 to 078 wait until 547 is there:** what a battle needs goes first.
 
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
@@ -58,16 +58,17 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 912 | What can be reached | Tests only | 910 |
 | 920 | Drawing maps | See an isometric map with things in front and behind | 910 |
 | 922 | A map opens as a map | **Open a mission and see it,** with soldiers where they start; show what can be walked on, seen through, reached | 920 |
-| 915 | Changing maps, without a window | Tests only | 910 |
-| 930 | The map editor | **Paint a map:** layers, fill, stamps, hills, undo | 922, 915, 074 |
-| 940 | Objects on a map | Put down a start, a door, a trap; link a lever to a gate | 930 |
-| 942 | Kinds of objects | Say once what a guard is, then fill in fields | 940 |
 | 570 | Maps in code: places, standing, walking | Press a tile and a character walks there | 920, 520, 522, 535 |
 | 572 | A way, reach, sight, coloured tiles | Press a unit: where it can go turns blue | 570, 912 |
 | 200 | Text | Words in a scene and in a clip | 060; order |
 | 210 | Values in text | A number that flies up; a button with its own word | 200, 500 |
+| 547 | Saved values | Stop the game, start it again: what was reached is still there | 515, 551; order |
 | 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
-| 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | all above |
+| 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | 570 to 576 |
+| 915 | Changing maps, without a window | Tests only | 910 |
+| 930 | The map editor | **Paint a map:** layers, fill, stamps, hills, undo | 922, 915, 074 |
+| 940 | Objects on a map | Put down a start, a door, a trap; link a lever to a gate | 930 |
+| 942 | Kinds of objects | Say once what a guard is, then fill in fields | 940 |
 | 944 | Paths on maps | Draw a guard's round, and the guard walks it | 942, 522 |
 | 946 | Picture layers, groups of layers | A sky behind the map; a roof that goes away | 930 |
 | 935 | Edges that fit themselves | Paint water, and the shore appears | 930 |
@@ -89,7 +90,7 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 
 - **If 061 says no:** stop, and decide before 515. 500 and 551 are not touched by it, nor is the import.
 - **If 583 gets stuck,** the game can still go on: change `depends=500,583` in 505 to `depends=500`. Then 576 has to wait, too: it needs 578.
-- **The map editor is in two parts.** 922 to 942 come before the game, since its maps are made with them. 944 to 955 come after 591. To have the game sooner, change `depends=942` in 570 to `depends=922`, and let `full_map` come with whichever of the two is later.
+- **The game comes before the map editor.** 922 to 547 are what a battle needs: a map to look at, maps in code, text, saving. 915 to 942, the editor, come after 591. Until then maps are written as text. 942 also fills in what `kinds.yaml` says for the running game. 944 to 955 come last of the maps.
 - **302 to 362, layered sounds and music, come last** (`docs/design/sound-and-tables.md`, `docs/design/music.md`). A game with realistic guns wants 302 and 303 first, so they come before the music. The game does not need them.
 - **After 591** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
 
@@ -140,7 +141,8 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 |---|---|
 | 505 | 507: Tab, arrow keys, screen readers, checks |
 | 535, 536 | 537: gamepads, browsers, programs, `.mid` |
-| 545 | 547: saving, named values; 370: formulas |
+| 545 | 548: named values; 370: formulas |
+| 547 | 548: saving in browsers and programs |
 | 565 | 567: gamepads, saved values, the tool over MCP |
 | 566, 564 | 568: kept pictures; 569: tests in the window |
 | 570, 572 | 574: other maps, changed tiles, the camera, types |

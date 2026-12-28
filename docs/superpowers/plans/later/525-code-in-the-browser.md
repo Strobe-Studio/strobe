@@ -88,7 +88,7 @@ The larger player has little room: 760 KB, 60 for songs (355), and this. If it g
 
 ## Left out
 
-Code in programs (527), gamepads and sound from code (537), saving (547), shrinking names in code.
+Code in programs (527), gamepads and sound from code (537), saving (548), shrinking names in code.
 
 ## When you are done
 

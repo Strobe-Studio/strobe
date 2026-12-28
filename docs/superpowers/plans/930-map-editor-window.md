@@ -1,6 +1,6 @@
 # The map editor in the window
 
-<!-- dangle: depends=915 -->
+<!-- dangle: depends=915,074 -->
 
 Carries out "The map editor" of `docs/design/maps.md`.
 

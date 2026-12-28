@@ -1,6 +1,6 @@
 # Change a map: paint, fill, stamp, undo
 
-<!-- dangle: depends=922 -->
+<!-- dangle: depends=922,591 -->
 
 Carries out the working part of "The map editor" in `docs/design/maps.md`, with no window.
 

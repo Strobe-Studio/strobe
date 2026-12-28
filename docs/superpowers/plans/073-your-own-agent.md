@@ -1,5 +1,5 @@
 # Copy for AI, and Open my agent
-<!-- dangle: depends=069 -->
+<!-- dangle: depends=069,547 -->
 
 Read first: `AGENTS.md`, `docs/design/agents.md`, `docs/design/window.md`, `docs/design/settings.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md`, `src/commands.ts`, `src/door.ts` (069). Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 

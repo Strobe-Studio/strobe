@@ -51,7 +51,10 @@ pub fn cues(scene: &Scene, frame: u32, about: &mut dyn FnMut(&str) -> Option<(Tu
 }
 
 /// A voice that starts so many seconds after its mix began.
-pub(crate) struct Placed { wait: f64, voice: Voice }
+pub(crate) struct Placed { wait: f64, voice: Voice,
+    /// Its number when a game began it, or 0.
+    #[cfg_attr(not(any(test, feature = "cpal")), allow(dead_code))]
+    id: u64 }
 
 /// A sound of a scene, ready to be mixed. None when it is over already.
 pub(crate) fn placed(scene: &Scene, i: usize, frame: u32, take: Arc<Take>, tuning: Tuning) -> Result<Option<Placed>, String> {
@@ -60,7 +63,7 @@ pub(crate) fn placed(scene: &Scene, i: usize, frame: u32, take: Arc<Take>, tunin
     let mut voice = Voice::new(take, tuning);
     (voice.volume, voice.speed, voice.skip) = (u.volume, u.speed, u.skip);
     voice.seek(u.into);
-    Ok((!voice.done()).then_some(Placed { wait: u.wait, voice }))
+    Ok((!voice.done()).then_some(Placed { wait: u.wait, voice, id: 0 }))
 }
 
 /// Sounds that play together. It is asked for one piece after the other.
@@ -90,6 +93,18 @@ impl Mix {
         if late > 0.0 { p.voice.seek(p.voice.heard() + late); }
         self.voices.push(p);
     }
+
+    /// A voice begins now.
+    #[cfg(any(test, feature = "cpal"))]
+    pub(crate) fn begin(&mut self, id: u64, voice: Voice) { self.voices.push(Placed { wait: self.seconds(), voice, id }); }
+
+    /// One that was begun with this number and is not over.
+    #[cfg(any(test, feature = "cpal"))]
+    pub(crate) fn voice(&mut self, id: u64) -> Option<&mut Voice> { self.voices.iter_mut().find(|p| p.id == id).map(|p| &mut p.voice) }
+
+    /// Lets go of the voices that are over, and says how many are left.
+    #[cfg(any(test, feature = "cpal"))]
+    pub(crate) fn sweep(&mut self) -> usize { self.voices.retain(|p| !p.voice.done()); self.voices.len() }
 
     /// How long it has played.
     pub fn seconds(&self) -> f64 { if self.rate == 0 { 0.0 } else { self.passed as f64 / self.rate as f64 } }

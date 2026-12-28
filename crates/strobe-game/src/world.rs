@@ -5,6 +5,7 @@ use crate::actions::{Due, Ear};
 use crate::buttons::Hand;
 use crate::input::Input;
 use crate::node::{Clip, Clock, Node, Prop, Shelf, listed};
+use crate::sounds::Sounds;
 use crate::words::hint;
 use serde::Serialize;
 use serde_json::Value;
@@ -32,6 +33,10 @@ pub trait Files {
     fn text(&mut self, path: &str) -> Result<String, String>;
     /// The files of all tables and data there are, as for the clips.
     fn tables(&mut self) -> Option<Vec<String>> { None }
+    /// The files of all sounds there are.
+    fn sounds(&mut self) -> Vec<String> { vec![] }
+    /// For how many seconds a sound is heard, as it is set beside its file and varied by this seed. Err says why it cannot be.
+    fn sound(&mut self, path: &str, _seed: u32) -> Result<f64, String> { Err(format!("{path} cannot be played here.")) }
 }
 
 /// Where to play from.
@@ -63,14 +68,15 @@ pub enum News {
     Call { id: Id, name: String, by: Option<Id> },
     /// Another scene, without folder and ending, opens at the end of the step.
     Scene(String),
-    /// A sound file's name without folder and ending, in audio/ or else in music/.
+    /// A frame or a button asks for a sound, by its file's name without folder and ending, in audio/ or else in music/. With
+    /// code the library takes it, and it comes out of `sounds`.
     Sound { name: String, volume: f32 },
     /// An address for the system or the browser to open.
     Link(String),
     Trouble(String),
 }
 
-pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pub(crate) stage: Stage, step: u32, pub(crate) news: Vec<News>, next: Id,
+pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pub(crate) stage: Stage, pub(crate) sounds: Sounds, step: u32, pub(crate) news: Vec<News>, next: Id,
     /// Counts how often layers were looked at, to tell which instances are still there.
     looks: u64,
     /// The mouse and the fingers that are down.
@@ -125,7 +131,7 @@ fn gather<'a>(s: Cow<Shape>, layer: &'a Layer, key: usize, list: u32, way: Trans
 fn stem(file: &str) -> &str { let name = file.rsplit('/').next().unwrap_or(file); name.split('.').next().unwrap_or(name) }
 
 /// What code calls a clip: its path in library/ without its ending.
-fn called(file: &str) -> &str { names::stem(file.strip_prefix("library/").unwrap_or(file)) }
+pub(crate) fn called(file: &str) -> &str { names::stem(file.strip_prefix("library/").unwrap_or(file)) }
 
 /// What is wrong with a value for one of these settings.
 fn refused(clip: &str, all: &[Setting], name: &str, to: &Value) -> Result<(), String> {
@@ -141,7 +147,7 @@ impl World {
     pub fn open(mut files: Box<dyn Files>, scene: &str, step: u32) -> Result<World, String> {
         let mut shelf = Shelf::default();
         let clip = shelf.get(&mut *files, scene).map_err(|e| e.unwrap_or_default())?;
-        let mut world = World { files, shelf, stage: Stage(HashMap::new()), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], taken: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
+        let mut world = World { files, shelf, stage: Stage(HashMap::new()), sounds: Sounds::default(), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], taken: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
         world.begin(scene, clip);
         Ok(world)
     }
@@ -200,6 +206,7 @@ impl World {
 
     /// A step without its end, where another scene may open. Code runs in between.
     pub(crate) fn go(&mut self, input: &Input) {
+        self.sounds.tick();
         self.point(&input.fingers);
         match if self.paused { self.menu() } else { Some(0) } {
             None => {}
@@ -604,6 +611,7 @@ impl World {
     fn take_away(&mut self, id: Id) {
         let Some(n) = self.stage.0.remove(&id) else { return };
         for c in &n.children { self.take_away(*c); }
+        self.sounds.leave(id);
         self.gone.insert(id, n);
         self.went.push(id);
         self.news.push(News::Gone(id));

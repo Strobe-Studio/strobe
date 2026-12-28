@@ -62,6 +62,19 @@ fn hero() -> Temp {
 }
 
 #[test]
+fn sounds_are_written_down() {
+    let t = hero();
+    fs::create_dir_all(t.0.join("audio")).unwrap();
+    fs::copy(Path::new(EXAMPLE).join("audio/bounce.wav"), t.0.join("audio/bounce.wav")).unwrap();
+    t.put("scenes/main.ts", "import { Scene, game } from \"strobe\";\nexport default class Main extends Scene {\n  update() {\n    if (game.steps === 2) this.sound(\"bounce\", { volume: 0.5, pan: 0.25 });\n    if (game.steps === 3) this.hum = this.sound(\"bounce\", { loop: true });\n    if (game.steps === 6) this.hum.stop();\n  }\n}\n");
+    let r = t.well(json!([{ "wait": 10 }]));
+    assert_eq!(r["sounds"], json!([
+        { "step": 2, "path": "audio/bounce.wav", "volume": 0.5, "pan": 0.25, "speed": 1.0, "loop": false, "music": false },
+        { "step": 3, "path": "audio/bounce.wav", "volume": 1.0, "pan": 0.0, "speed": 1.0, "loop": true, "music": false, "ended": 6 },
+    ]));
+}
+
+#[test]
 fn the_ball_of_the_example_is_on_the_ground() {
     let r = strobe(&["play", EXAMPLE, "--script", "tests/bounce.play.json"]);
     assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));

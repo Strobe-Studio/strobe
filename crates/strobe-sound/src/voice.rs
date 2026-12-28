@@ -92,6 +92,12 @@ impl Tuning {
         (1.0 - self.vary + 2.0 * self.vary * n.next(), (1.0 - self.vary * n.next()) as f32)
     }
 
+    /// How many seconds are heard of a file that is `file` seconds long, varied by this seed.
+    pub fn heard(&self, seed: u64, file: f64) -> f64 {
+        let p = self.part(1.0, self.varied(seed).0, 0.0, Some(file));
+        (p.end.unwrap_or(file) - p.start).max(0.0) / p.speed
+    }
+
     /// Together with what one use of the sound adds. `skip` is more to leave out at the start, in seconds as heard.
     pub(crate) fn part(&self, volume: f32, speed: f64, skip: f64, file: Option<f64>) -> Part {
         let speed = self.rate() * speed;
@@ -100,6 +106,29 @@ impl Tuning {
         // What is left out or varied can make the sound shorter than its fades.
         let less = end.map_or(1.0, |end| ((end - start).max(0.0) / speed / (self.fade_in + self.fade_out).max(f64::MIN_POSITIVE)).min(1.0));
         Part { start, end, speed, gain: self.volume * volume as f64, fade_in: self.fade_in * less, fade_out: self.fade_out * less }
+    }
+}
+
+/// The shortest time in which a volume changes, in seconds.
+const QUICK: f32 = 0.01;
+
+/// How loud the left and the right are. In the middle both are as recorded, and together they are always as loud.
+fn sides(pan: f32) -> [f32; 2] {
+    if pan == 0.0 { return [1.0; 2] }
+    let (right, left) = ((pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4).sin_cos();
+    [left, right].map(|s| s * std::f32::consts::SQRT_2)
+}
+
+/// How a game's code wants one sound. The variation of its tuning comes from `seed`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct How { pub tuning: Tuning, pub volume: f32, pub speed: f64, pub pan: f32, pub repeat: bool, pub seed: u64 }
+
+impl How {
+    pub fn voice(self, take: Arc<Take>) -> Voice {
+        let (speed, volume) = self.tuning.varied(self.seed);
+        // The volume of the voice stays the one that the code knows.
+        let tuning = Tuning { volume: self.tuning.volume * volume as f64, ..self.tuning };
+        Voice { volume: self.volume, speed: self.speed * speed, pan: self.pan, repeat: self.repeat, ..Voice::new(take, tuning) }
     }
 }
 
@@ -124,6 +153,14 @@ impl Random {
 pub struct Voice { pub take: Arc<Take>, pub tuning: Tuning, pub volume: f32, pub speed: f64,
     /// Seconds more to leave out at the start, as heard.
     pub skip: f64,
+    /// From -1 for the left to 1 for the right. Whatever it is, the sound is equally loud.
+    pub pan: f32,
+    /// Round and round until it is told to end. It fades in once, and not out.
+    pub repeat: bool,
+    /// The volume that it is on its way to.
+    aim: Option<f32>,
+    /// It was told to end: how much is left, from 1 to 0, and how much of that goes in a second.
+    left: Option<(f32, f32)>,
     /// Where it is, in seconds as heard. Once there is a rate, `passed` counts instead.
     from: f64,
     /// How many samples have passed, at this rate. Places are worked out from it and never added up, so it makes no
@@ -131,7 +168,16 @@ pub struct Voice { pub take: Arc<Take>, pub tuning: Tuning, pub volume: f32, pub
     passed: u64, rate: u32 }
 
 impl Voice {
-    pub fn new(take: Arc<Take>, tuning: Tuning) -> Voice { Voice { take, tuning, volume: 1.0, speed: 1.0, skip: 0.0, from: 0.0, passed: 0, rate: 0 } }
+    pub fn new(take: Arc<Take>, tuning: Tuning) -> Voice { Voice { take, tuning, volume: 1.0, speed: 1.0, skip: 0.0, pan: 0.0, repeat: false, aim: None, left: None, from: 0.0, passed: 0, rate: 0 } }
+
+    /// Goes to another volume, in at most 10 ms, so that it does not click.
+    pub fn turn(&mut self, volume: f32) { self.aim = Some(volume); }
+
+    /// Ends in so many seconds, or in 10 ms, so that it does not click. One that is ending already never takes longer for it.
+    pub fn end(&mut self, seconds: f32) {
+        let (left, goes) = self.left.unwrap_or((1.0, 0.0));
+        self.left = Some((left, goes.max(1.0 / seconds.max(QUICK))));
+    }
 
     /// Goes to a place, in seconds as heard from the start of its part.
     pub fn seek(&mut self, seconds: f64) { (self.from, self.passed, self.rate) = (seconds.max(0.0), 0, 0); }
@@ -157,25 +203,35 @@ impl Voice {
         let p = self.part();
         let (first, end, step) = self.span(&p, rate);
         let (long, fade_in, fade_out) = ((end - first) / step, p.fade_in * rate as f64, p.fade_out * rate as f64);
+        let around = (self.repeat && end > first).then_some((first as usize, end as usize));
+        let sides = sides(self.pan);
         for o in out {
             let n = self.passed as f64;
-            let at = first + n * step;
-            if at >= end { break }
-            let mut gain = p.gain;
+            let mut at = first + n * step;
+            if self.left.is_some_and(|l| l.0 <= 0.0) || (at >= end && around.is_none()) { break }
+            if at >= end { at = first + (at - first) % (end - first); }
+            let mut gain = self.tuning.volume * self.volume as f64;
             // Straight in loudness as people hear it.
             if n < fade_in { gain *= (n / fade_in).powi(2); }
-            if long - n < fade_out { gain *= ((long - n) / fade_out).max(0.0).powi(2); }
-            let s = self.between(at);
-            for (o, s) in o.iter_mut().zip(s) { *o += s * gain as f32; }
+            if !self.repeat && long - n < fade_out { gain *= ((long - n) / fade_out).max(0.0).powi(2); }
+            if let Some((left, goes)) = &mut self.left { gain *= (*left as f64).powi(2); *left -= *goes / rate as f32; }
+            if let Some(aim) = self.aim {
+                let most = 1.0 / QUICK / rate as f32;
+                self.volume += (aim - self.volume).clamp(-most, most);
+                if self.volume == aim { self.aim = None; }
+            }
+            let s = self.between(at, around);
+            for ((o, s), side) in o.iter_mut().zip(s).zip(sides) { *o += s * side * gain as f32; }
             self.passed += 1;
         }
     }
 
-    /// The sound between two samples: on the cubic curve through the 4 around the place.
-    fn between(&self, at: f64) -> [f32; 2] {
+    /// The sound between two samples: on the cubic curve through the 4 around the place. In one that goes round, `around`
+    /// is its part, and behind the end comes the start.
+    fn between(&self, at: f64, around: Option<(usize, usize)>) -> [f32; 2] {
         let (i, t) = (at.floor() as usize, at.fract() as f32);
         let f = &self.take.frames;
-        let get = |i: usize| f.get(i.min(f.len().saturating_sub(1))).map_or([0.0; 2], |s| s.map(|x| x as f32 / 32768.0));
+        let get = |i: usize| f.get(match around { Some((first, end)) if i >= end => first + (i - end) % (end - first), _ => i }).or(f.get(i.min(f.len().saturating_sub(1)))).map_or([0.0; 2], |s| s.map(|x| x as f32 / 32768.0));
         if t == 0.0 { return get(i) }
         let (a, b, c, d) = (get(i.saturating_sub(1)), get(i), get(i + 1), get(i + 2));
         let w = [-t * (t - 1.0) * (t - 2.0) / 6.0, (t + 1.0) * (t - 1.0) * (t - 2.0) / 2.0, -(t + 1.0) * t * (t - 2.0) / 2.0, (t + 1.0) * t * (t - 1.0) / 6.0];
@@ -183,7 +239,9 @@ impl Voice {
     }
 
     pub fn done(&self) -> bool {
+        if self.left.is_some_and(|l| l.0 <= 0.0) { return true }
         let p = self.part();
+        if self.repeat { let (first, end, _) = self.span(&p, self.rate.max(1)); return end <= first }
         if self.rate == 0 { return p.end.is_none_or(|end| p.start + self.from * p.speed >= end) }
         let (first, end, step) = self.span(&p, self.rate);
         first + self.passed as f64 * step >= end
@@ -282,5 +340,64 @@ mod tests {
         assert!(all.windows(2).all(|w| w[0] != w[1]));
         assert_eq!(t.varied(7), t.varied(7));
         assert_eq!(Tuning::default().varied(7), (1.0, 1.0));
+    }
+
+    #[test]
+    fn one_that_goes_round_has_no_seam() {
+        let mut v = voice(300, json!({"start": 0.1, "end": 0.2, "fadeOut": 0.05}));
+        v.repeat = true;
+        let mut out = vec![[0.0; 2]; 250];
+        v.add(&mut out, 1000);
+        assert_eq!([0, 99, 100, 249].map(|i| (out[i][0] * 32768.0).round()), [100.0, 199.0, 100.0, 149.0]);
+        assert!(!v.done());
+        // Between the last sample and the first lies what is between them.
+        let mut v = voice(100, json!({"pitch": -12}));
+        v.repeat = true;
+        let mut out = vec![[0.0; 2]; 200];
+        v.add(&mut out, 1000);
+        assert!((20.0..80.0).contains(&(out[199][0] * 32768.0)), "{}", out[199][0] * 32768.0);
+        // Nothing to go round in.
+        let mut v = voice(0, json!({}));
+        v.repeat = true;
+        assert!(v.done());
+    }
+
+    #[test]
+    fn it_ends_and_turns_without_a_click() {
+        let flat = Arc::new(Take { rate: 1000, frames: vec![[16384; 2]; 1000] });
+        let how = How { tuning: Tuning::default(), volume: 1.0, speed: 1.0, pan: 0.0, repeat: true, seed: 0 };
+        let mut v = how.voice(flat.clone());
+        let out = |v: &mut Voice, n: usize| { let mut o = vec![[0.0; 2]; n]; v.add(&mut o, 1000); o.into_iter().map(|s| s[0] * 2.0).collect::<Vec<_>>() };
+        v.turn(0.5);
+        let o = out(&mut v, 20);
+        assert!(o[0] == 1.0 && o[19] == 0.5 && o.windows(2).all(|w| (w[0] - w[1]).abs() < 0.11), "{o:?}");
+        v.end(0.1);
+        let o = out(&mut v, 200);
+        assert!(o[0] == 0.5 && (o[50] - 0.125).abs() < 0.01 && o[110] == 0.0 && v.done(), "{o:?}");
+        // Told to end at once while it still fades.
+        let mut v = how.voice(flat);
+        v.end(5.0);
+        out(&mut v, 100);
+        v.end(0.0);
+        assert!(!v.done());
+        out(&mut v, 20);
+        assert!(v.done());
+    }
+
+    #[test]
+    fn a_side_takes_nothing_of_the_loudness() {
+        assert_eq!(sides(0.0), [1.0; 2]);
+        for pan in [-1.0, -0.3, 0.5, 1.0] { let [l, r] = sides(pan); assert!((l * l + r * r - 2.0).abs() < 1e-5 && (l > r) == (pan < 0.0), "{pan} {l} {r}"); }
+        assert!(sides(-1.0)[1].abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_varied_sound_is_heard_as_long_as_said() {
+        let t = tuned(json!({"start": 0.1, "end": 0.9, "pitch": 5, "vary": 0.3}));
+        for seed in 0..20 {
+            let mut v = How { tuning: t, volume: 0.5, speed: 1.0, pan: 0.0, repeat: false, seed }.voice(row(2000));
+            assert_eq!(v.volume, 0.5);
+            assert!((all(&mut v).len() as f64 / 1000.0 - t.heard(seed, 2.0)).abs() < 0.002);
+        }
     }
 }

@@ -7,6 +7,7 @@ mod input;
 mod node;
 #[cfg(feature = "quick")]
 pub mod quick;
+mod sounds;
 mod tables;
 mod words;
 mod world;
@@ -14,5 +15,6 @@ mod world;
 pub use input::{Finger, Input, Key, Pad};
 pub use node::Prop;
 pub use serde_json::Value;
+pub use sounds::Sound;
 pub use words::{apart, hint};
 pub use world::{Files, From, How, Id, News, World};

@@ -1,11 +1,12 @@
 //! A running game with its code, in QuickJS. All of it lives on the thread that opened it.
 use crate::host;
 use crate::input::Input;
+use crate::sounds::{self, Sound};
 use crate::world::{Files, News, World};
 use rquickjs::loader::{BuiltinLoader, BuiltinResolver};
 use rquickjs::{CatchResultExt, CaughtError, Coerced, Context, Ctx, Function, Module, Object, Persistent, Promise, Runtime, Value};
 use std::cell::{Cell, RefCell, RefMut};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,8 +38,8 @@ pub struct Trouble { pub path: String, pub line: u32, pub column: u32, pub says:
 /// What a step gives besides the picture.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
-    /// A sound file's name without folder and ending.
-    Sound { name: String, volume: f32 },
+    /// For whoever plays the sounds. They come after all else.
+    Sound(Sound),
     Link(String),
     /// A line for the console, from `console.log`, `warn` or `error`, and where that was called.
     Line { kind: Kind, at: Trouble },
@@ -152,6 +153,8 @@ fn engine(shared: &Rc<Shared>, names: impl Iterator<Item = String>) -> rquickjs:
 
 /// A running game with its code.
 pub struct Game { shared: Rc<Shared>,
+    /// What stands as plain text in its code, some of it names of sounds and clips.
+    words: HashSet<String>,
     /// It was told that jobs wait without end.
     endless: bool,
     // The engine goes last: these lie in it.
@@ -168,6 +171,7 @@ impl Game {
     /// The same, begun in another way.
     pub fn open_with(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, start: Start) -> Result<Game, Trouble> {
         let Start { halt, data, seed } = start;
+        let words = modules.iter().flat_map(|m| sounds::words(&m.1)).map(str::to_owned).collect();
         let world = World::open(files, scene, step).map_err(|says| Trouble { path: scene.into(), says, ..Default::default() })?;
         let shared = Rc::new(Shared::new(world, halt, LIMIT));
         let names = modules.iter().map(|(name, _)| format!("strobe:{name}")).chain(["strobe".into()]);
@@ -178,7 +182,7 @@ impl Game {
             loaded
         });
         let [step, tell_lost, look] = loaded?;
-        Ok(Game { shared, endless: false, step, tell_lost, look, context, runtime })
+        Ok(Game { shared, words, endless: false, step, tell_lost, look, context, runtime })
     }
 
     /// One step, with the code of all clips and whatever waits for a promise.
@@ -216,8 +220,14 @@ impl Game {
             }
         }
         self.context.with(|ctx| self.shared.tell_lost(&ctx, &self.tell_lost));
-        self.shared.out.take()
+        let mut out = self.shared.out.take();
+        out.extend(self.shared.world.borrow_mut().sounds().into_iter().map(Out::Sound));
+        out
     }
+
+    /// The files of the sounds that the open scene may need: those named as plain text in the code, on a frame or on a
+    /// button. To be asked before the first step, and when another scene has opened.
+    pub fn soon(&mut self) -> Vec<String> { self.shared.world.borrow_mut().soon(&self.words) }
 
     /// The world, to draw it and to ask it. Let go of it before the next step.
     pub fn world(&mut self) -> RefMut<'_, World> { self.shared.world.borrow_mut() }
@@ -273,7 +283,6 @@ fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, d
     host.set("step", Function::new(ctx.clone(), move || {
         let (text, news) = host::step(&mut s.world.borrow_mut(), &s.input.take());
         s.out.borrow_mut().extend(news.into_iter().filter_map(|n| match n {
-            News::Sound { name, volume } => Some(Out::Sound { name, volume }),
             News::Link(address) => Some(Out::Link(address)),
             News::Trouble(says) => Some(Out::Trouble(Trouble { says, ..Default::default() })),
             _ => None,

@@ -20,6 +20,23 @@ pub fn read(bytes: Vec<u8>) -> Result<Take, String> {
     Ok(Take { rate: d.sample_rate, frames: d.frames.iter().map(|f| [short(f.left), short(f.right)]).collect() })
 }
 
+/// How long such a file is, in seconds. It is only looked through, which is much quicker than reading it.
+pub fn seconds(path: &Path) -> Result<f64, String> {
+    use symphonia::core::{codecs::CodecParameters, formats::TrackType, io::MediaSourceStream};
+    let why = |e: &dyn std::fmt::Display| format!("this sound could not be read: {e}");
+    let file = std::fs::File::open(path).map_err(|e| why(&e))?;
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut parts = symphonia::default::get_probe().probe(&Default::default(), stream, Default::default(), Default::default()).map_err(|e| why(&e))?;
+    let track = parts.default_track(TrackType::Audio).ok_or_else(|| why(&"there is none in it"))?;
+    let (id, base) = (track.id, track.time_base);
+    let Some(CodecParameters::Audio(a)) = &track.codec_params else { return Err(why(&"there is none in it")) };
+    let rate = a.sample_rate.filter(|r| *r > 0).ok_or_else(|| why(&"it does not say how fast it plays"))?;
+    // An MP3 only guesses at its length, and an OGG may not know it.
+    let mut long = 0u64;
+    while let Some(p) = parts.next_packet().map_err(|e| why(&e))? { if p.track_id == id { long += p.dur.get(); } }
+    Ok(base.map_or(long as f64 / rate as f64, |b| long as f64 * b.numer.get() as f64 / b.denom.get() as f64))
+}
+
 fn short(x: f32) -> i16 { (x * 32768.0).round().clamp(-32768.0, 32767.0) as i16 }
 
 /// The files that were read last, by path and stamp. What was used longest ago goes first when they get too many.
@@ -114,10 +131,37 @@ mod tests {
         if !made.is_ok_and(|s| s.success()) { eprintln!("skipped: no FFmpeg that makes MP3"); return }
         // The same 10 seconds over and over, since writing MP3 takes longer than reading it.
         let bytes = std::fs::read(&file).unwrap().repeat(24);
+        std::fs::write(&file, &bytes).unwrap();
+        let t = Instant::now();
+        let long = seconds(&file).unwrap();
+        println!("looked through in {:?}", t.elapsed());
         std::fs::remove_file(file).unwrap();
         let t = Instant::now();
         let take = read(bytes).unwrap();
         println!("4 minutes of MP3 read in {:?}, {} MB", t.elapsed(), take.bytes() / 1_000_000);
         assert!((take.seconds() - 240.0).abs() < 3.0, "{}", take.seconds());
+        assert!((take.seconds() - long).abs() < 0.1, "{} {long}", take.seconds());
+    }
+
+    #[test]
+    fn the_length_is_that_of_what_is_read() {
+        let dir = std::env::temp_dir().join(format!("strobe-long-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut w = Wav::new(Cursor::new(vec![]), 22050).unwrap();
+        w.add(&vec![[0.1; 2]; 30_000]).unwrap();
+        let wav = dir.join("a.wav");
+        std::fs::write(&wav, w.finish().unwrap().into_inner()).unwrap();
+        for end in ["wav", "flac", "ogg", "mp3"] {
+            let file = dir.join(format!("a.{end}"));
+            if end != "wav" {
+                let made = Command::new("ffmpeg").stdin(Stdio::null()).args(["-nostdin", "-v", "error", "-y", "-i"]).arg(&wav).arg(&file).status();
+                if !made.is_ok_and(|s| s.success()) { eprintln!("skipped: no FFmpeg that makes {end}"); continue }
+            }
+            let (is, said) = (read(std::fs::read(&file).unwrap()).unwrap().seconds(), seconds(&file).unwrap());
+            assert!((is - said).abs() < 0.06, "{end} {is} {said}");
+        }
+        std::fs::write(&wav, "no sound").unwrap();
+        assert!(seconds(&wav).unwrap_err().contains("could not be read") && seconds(&dir.join("gone.wav")).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

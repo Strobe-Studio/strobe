@@ -14,13 +14,17 @@ use strobe_player::{names, Action, FrameCall, Key, Kind, Layer, Library, Scene, 
 
 pub const MAIN: &str = "scenes/main.scene.json";
 
-pub struct Memory { pub files: BTreeMap<String, Arc<Scene>>, pub library: Library, pub texts: BTreeMap<String, String> }
+pub struct Memory { pub files: BTreeMap<String, Arc<Scene>>, pub library: Library, pub texts: BTreeMap<String, String>,
+    /// Sounds and how long they are.
+    pub sounds: BTreeMap<String, f64> }
 impl Files for Memory {
     fn scene(&mut self, path: &str) -> Result<Arc<Scene>, String> { self.files.get(path).cloned().ok_or(format!("{path} is not there.")) }
     fn find(&mut self, stem: &str, what: &str) -> Option<String> { names::both(stem, what).into_iter().find(|p| self.files.contains_key(p)) }
     fn library(&mut self, _: &str) -> &Library { &self.library }
     fn text(&mut self, path: &str) -> Result<String, String> { self.texts.get(path).cloned().ok_or(format!("{path} is not there.")) }
     fn tables(&mut self) -> Option<Vec<String>> { Some(self.texts.keys().cloned().collect()) }
+    fn sounds(&mut self) -> Vec<String> { self.sounds.keys().cloned().collect() }
+    fn sound(&mut self, path: &str, _: u32) -> Result<f64, String> { Ok(self.sounds[path]) }
     fn clips(&mut self) -> Option<Vec<String>> { Some(self.files.keys().filter(|f| f.starts_with("library/")).cloned().collect()) }
 }
 
@@ -37,7 +41,7 @@ pub fn ball() -> Scene { labelled(plain(6), &[(1, "idle"), (4, "squash")]) }
 pub fn with_settings(mut c: Scene, settings: Value) -> Scene { c.settings = serde_json::from_value::<Vec<Setting>>(settings).unwrap(); c }
 
 /// Opens a game of clips, scenes and code. Names without a folder are clips. What is no .ts among the
-/// code is a table or other data.
+/// code is a table or other data, or in audio/ and music/ how many seconds a sound is long.
 pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trouble> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     struct Temp(PathBuf);
@@ -45,7 +49,7 @@ pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trou
     let dir = Temp(std::env::temp_dir().join(format!("strobe-game-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
     let put = |path: &str, text: &str| { let p = dir.0.join(path); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, text).unwrap(); };
     fs::create_dir_all(&dir.0).unwrap();
-    let mut memory = Memory { files: BTreeMap::new(), library: Library::default(), texts: BTreeMap::new() };
+    let mut memory = Memory { files: BTreeMap::new(), library: Library::default(), texts: BTreeMap::new(), sounds: BTreeMap::new() };
     for (name, scene) in files {
         scene.check().unwrap();
         let file = if name.starts_with("scenes/") { format!("{name}.scene.json") } else { path(name) };
@@ -53,7 +57,7 @@ pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trou
         if file.starts_with("library/") { memory.library.clips.insert(file.clone(), Arc::new(scene.clone())); }
         memory.files.insert(file, Arc::new(scene.clone()));
     }
-    for (path, text) in code { if path.ends_with(".ts") { put(path, text); } else { memory.texts.insert((*path).into(), (*text).into()); } }
+    for (path, text) in code { if path.ends_with(".ts") { put(path, text); } else if path.starts_with("audio/") || path.starts_with("music/") { memory.sounds.insert((*path).into(), text.parse().unwrap()); } else { memory.texts.insert((*path).into(), (*text).into()); } }
     let p = program(&Project::open(dir.0.to_str().unwrap()).unwrap());
     assert_eq!(p.wrong, []);
     Game::open(Box::new(memory), p.modules.into_iter().map(|m| (m.name, m.code)).collect(), p.classes, MAIN, 60)

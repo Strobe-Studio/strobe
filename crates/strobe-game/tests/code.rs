@@ -233,7 +233,7 @@ fn a_file_that_cannot_be_loaded_says_where() {
 fn code_has_no_way_out() {
     let code = "const all = [\"std\", \"os\", \"process\", \"require\", \"fetch\", \"eval\", \"strobe\"].filter((n) => n in globalThis);\nif (all.length) throw new Error(all.join());\nfor (const n of [\"std\", \"os\", \"qjs:std\", \"/etc/passwd\"]) { let there = true; try { await import(n + \"\"); } catch { there = false; } if (there) throw new Error(n); }\n";
     // Written as a module of the engine: strobe-code would not let such an import through.
-    let memory = Memory { files: [(MAIN.to_owned(), Arc::new(plain(1)))].into(), library: Library::default(), texts: BTreeMap::new() };
+    let memory = Memory { files: [(MAIN.to_owned(), Arc::new(plain(1)))].into(), library: Library::default(), sounds: BTreeMap::new(), texts: BTreeMap::new() };
     Game::open(Box::new(memory), vec![("logic/out".into(), code.into())], BTreeMap::new(), MAIN, 60).unwrap();
 }
 

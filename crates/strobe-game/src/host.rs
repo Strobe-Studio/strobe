@@ -1,6 +1,7 @@
 //! What a game's code can ask of the world. js/strobe.js calls this, in whichever engine it runs.
 use crate::input::{Input, Key};
 use crate::node::{Node, Prop};
+use crate::sounds::Wish;
 use crate::tables;
 use crate::world::{From, How, Id, News, World};
 use serde::Deserialize;
@@ -59,6 +60,19 @@ enum Ask {
     Caller { id: Id, name: String },
     /// Steps in a second.
     Rate,
+    /// Begins a sound at the end of the step and answers with its number. "place" is where it is in the scene, from the
+    /// left, for its pan. "clip" is the one with which it ends when it goes round. "seed" is for its variation.
+    Sound { name: String, volume: f64, #[serde(default)] pan: f64, place: Option<f64>, speed: f64, #[serde(rename = "loop")] repeat: bool, clip: Option<Id>, seed: u32 },
+    /// Another piece of music, or none without a name. What played before goes away in "fade" seconds.
+    Music { name: Option<String>, #[serde(default = "one")] volume: f64, #[serde(default = "one")] speed: f64, #[serde(default, rename = "loop")] repeat: bool, fade: f64, #[serde(default)] seed: u32 },
+    SoundVolume { number: u32, volume: f64 },
+    EndSound { number: u32, fade: f64 },
+    /// Whether it plays still.
+    SoundPlays { number: u32 },
+    /// How loud all are, and the music besides.
+    Volumes { all: f64, music: f64 },
+    /// Ends all, the music too.
+    EndSounds,
     /// The names of all keys.
     Keys,
     /// The cells of a table, as tables.rs gives them.
@@ -80,6 +94,8 @@ enum Ask {
     /// "was" is the "last" of the one before and "went" what went with it, inner before outer.
     Turn,
 }
+
+fn one() -> f64 { 1.0 }
 
 /// Answers a question in JSON: `{"ok":…}`, or `{"error":"…"}` with what to tell the person. "stirred" is there when
 /// something has come to the stage or gone from it, for "changes" to tell.
@@ -123,6 +139,16 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Listen { id, on } => world.listen(id, on),
         Ask::Caller { id, name } => return Ok(json!(world.recall(id).map(|n| caller(n, &name)))),
         Ask::Rate => return Ok(world.rate().into()),
+        Ask::Sound { name, volume, pan, place, speed, repeat, clip, seed } => {
+            let pan = place.map_or(pan, |x| x / world.scene().size[0] as f64 * 2.0 - 1.0);
+            return Ok(world.sound(Wish { name, volume, pan, speed, repeat, seed, clip })?.into())
+        }
+        Ask::Music { name, volume, speed, repeat, fade, seed } => return Ok(world.music(name.map(|name| Wish { name, volume, pan: 0.0, speed, repeat, seed, clip: None }), fade)?.into()),
+        Ask::SoundVolume { number, volume } => world.sounds.turn(number, volume),
+        Ask::EndSound { number, fade } => world.sounds.end(number, fade),
+        Ask::SoundPlays { number } => return Ok(world.sounds.plays(number).into()),
+        Ask::Volumes { all, music } => world.sounds.turn_all(all, music),
+        Ask::EndSounds => world.sounds.end_all(),
         Ask::Keys => return Ok(Key::ALL.iter().map(|k| k.word()).collect()),
         Ask::Table { name } => return tables::table(&mut *world.files, &name),
         Ask::Data { name } => return Ok(tables::data(&mut *world.files, &name)?.into()),
@@ -193,7 +219,7 @@ pub fn set_num(world: &mut World, id: Id, prop: u32, to: f64) -> u32 {
 pub fn step(world: &mut World, input: &Input) -> (String, Vec<News>) {
     world.go(input);
     let points = std::mem::take(&mut world.points);
-    let (rest, news): (Vec<_>, Vec<_>) = world.news().into_iter().partition(|n| matches!(n, News::Scene(_) | News::Sound { .. } | News::Link(_) | News::Trouble(_)));
+    let (rest, news): (Vec<_>, Vec<_>) = world.news().into_iter().partition(|n| matches!(n, News::Scene(_) | News::Link(_) | News::Trouble(_)));
     let words = |keys: &[Key]| keys.iter().map(|k| k.word()).collect::<Vec<_>>();
     let fingers: Vec<_> = input.fingers.iter().zip(std::mem::take(&mut world.taken))
         .map(|(f, on)| json!({ "id": f.id, "x": f.x, "y": f.y, "down": f.down, "touch": f.touch, "here": f.here, "on": on })).collect();

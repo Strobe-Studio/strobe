@@ -10,7 +10,8 @@ use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, GpuWaker};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
@@ -19,14 +20,18 @@ use strobe_code::open::RATE;
 use strobe_code::{Wrong, open_live};
 use strobe_core::{Live, Project};
 use strobe_game::quick::{Game, Halt, Kind as Say, Out, Trouble};
-use strobe_game::{Files, Input, World};
+use strobe_game::{Files, Input, Sound, World};
 use strobe_player::format::color;
 use strobe_player::{Kind, Painter, Shape};
+use strobe_sound::{How, Tuning};
 
 /// A gap longer than this is not caught up.
 const GAP: Duration = Duration::from_millis(250);
 /// The engine of the code may use 1 MB of the stack, and what it calls comes on top.
 const STACK: usize = 8 << 20;
+
+/// How long a scene waits for its sounds to be read.
+const READING: Duration = Duration::from_secs(3);
 
 /// A finished picture and the colour around it. "of" is the game it belongs to.
 struct Picture { painter: Painter, back: [f32; 3], of: u64 }
@@ -87,6 +92,7 @@ pub fn start(project: Project, scene: String) -> Result<(), String> {
     };
     let run = move || {
         let end = catch_unwind(AssertUnwindSafe(|| play(&project, &scene, game)));
+        crate::speaker().end_all();
         let mut d = desk();
         d.on = false;
         match end {
@@ -127,7 +133,17 @@ pub fn act(what: Act) {
         Act::Restart => { (d.again, d.paused, d.more) = (true, false, 0); d.halt.store(true, Ordering::Relaxed); }
         Act::Skip => { d.errors.pop_front(); }
     }
+    drop(d);
     ASKED.notify_all();
+    still();
+}
+
+/// The sounds stand still while the game does. The desk is never locked while somebody waits for the speaker, which may
+/// take long to open.
+fn still() {
+    let mut speaker = crate::speaker();
+    let still = { let d = desk(); d.paused || !d.errors.is_empty() };
+    speaker.pause(still);
 }
 
 /// Something from the mouse, a finger or a key.
@@ -141,11 +157,12 @@ pub fn input(what: What) {
 fn at(path: &str, line: u32, column: u32, says: &str) -> Value { json!({ "path": path, "line": line, "column": column, "says": says }) }
 
 pub fn state() -> Value {
+    let voices = crate::speaker().voices();
     let mut d = desk();
     json!({
         "on": d.on, "paused": d.paused, "scene": d.scene, "step": d.step, "used": (d.used * 1000.0).round() / 1000.0, "trouble": d.trouble,
         "wrong": d.wrong.iter().map(|w| at(&w.path, w.line, w.column, &w.says)).collect::<Vec<_>>(),
-        "error": d.errors.front().map(|t| at(&t.path, t.line, t.column, &t.says)), "lines": d.console.take(),
+        "error": d.errors.front().map(|t| at(&t.path, t.line, t.column, &t.says)), "lines": d.console.take(), "voices": voices,
     })
 }
 
@@ -175,6 +192,61 @@ fn next(due: &mut Option<Instant>, every: Duration) -> Next {
     }
 }
 
+/// The sounds of a game on their way to the speaker.
+struct Sounds<'a> { project: &'a Project,
+    /// Files as they were when they were first needed.
+    files: HashMap<String, Result<(PathBuf, String, Tuning), String>>,
+    /// What the speaker calls those that it plays.
+    numbers: HashMap<u32, u64>,
+    /// The speaker was asked to open. Where there is none, that takes long, so it is tried and told once.
+    opened: bool }
+
+impl Sounds<'_> {
+    fn new(project: &Project) -> Sounds<'_> { Sounds { project, files: HashMap::new(), numbers: HashMap::new(), opened: false } }
+
+    fn open(&mut self) { if !std::mem::replace(&mut self.opened, true) && let Err(says) = crate::speaker().open() { warn(says); } }
+
+    fn file(&mut self, path: &str) -> Result<(PathBuf, String, Tuning), String> {
+        if let Some(f) = self.files.get(path) { return f.clone() }
+        let p = self.project;
+        let found = p.info(path).and_then(|(full, _)| Ok((full, p.stamp(path)?, p.tuning(path)?)));
+        self.files.insert(path.into(), found.clone());
+        found
+    }
+
+    /// Reads what a scene may need, and opens the speaker. It waits for that, but not without end, and not when the game is
+    /// to stop. What is wrong with a file is said when it is to play.
+    fn prepare(&mut self, paths: Vec<String>, halt: &Halt) {
+        if paths.is_empty() { return }
+        self.open();
+        let mut left: Vec<_> = paths.iter().filter_map(|p| self.file(p).ok()).collect();
+        let end = Instant::now() + READING;
+        loop {
+            { let speaker = crate::speaker(); left.retain(|(path, stamp, _)| matches!(speaker.take(path.clone(), stamp.clone()), Ok(None))); }
+            if left.is_empty() || halt.load(Ordering::Relaxed) || Instant::now() > end { return }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn play(&mut self, what: Sound) {
+        match what {
+            Sound::Start { number, path, volume, pan, speed, repeat, seed, .. } => {
+                self.open();
+                let ready = self.file(&path).and_then(|(full, stamp, tuning)| {
+                    let mut speaker = crate::speaker();
+                    let take = speaker.take(full, stamp).map_err(|e| format!("{path}: {e}"))?.ok_or_else(|| format!("{path} was not read yet when it was to play, so it was left out."))?;
+                    Ok(speaker.start_one(take, How { tuning, volume, speed, pan, repeat, seed: seed.into() }))
+                });
+                match ready { Ok(id) => { self.numbers.insert(number, id); } Err(says) => warn(says) }
+            }
+            Sound::Volume { number, volume } => if let Some(id) = self.numbers.get(&number) { crate::speaker().change(*id, volume); }
+            Sound::End { number, fade } => if let Some(id) = self.numbers.remove(&number) { crate::speaker().end(id, fade); }
+        }
+    }
+}
+
+fn warn(says: String) { desk().console.add(Say::Warn, Trouble { says, ..Default::default() }); }
+
 /// The game itself, until it is asked to end. Answers with what kept it from starting.
 fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
     let live = Live::new(project.clone());
@@ -182,6 +254,8 @@ fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
     let every = Duration::from_secs(1) / RATE;
     let mut due = None;
     let mut game: Option<Game> = None;
+    let mut sounds = Sounds::new(project);
+    let mut shown = String::new();
     loop {
         let next = next(&mut due, every);
         let began = Instant::now();
@@ -189,13 +263,16 @@ fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
             Next::End => return vec![],
             Next::Again => {
                 game = None;
+                sounds = Sounds::new(project);
+                crate::speaker().end_all();
                 { let mut d = desk(); d.clear(); d.scene = scene.into(); }
+                still();
                 due = None;
                 let mut files = live.again();
                 // First, so the pictures are there before time begins to count.
                 files.library(scene);
                 match open_live(project, files, scene, halt.clone()) {
-                    Ok(g) => game = Some(g),
+                    Ok(mut g) => { sounds.prepare(g.soon(), &halt); shown = scene.into(); game = Some(g); }
                     // It was stopped on the way, and is asked to end or to start again.
                     Err(_) if halt.load(Ordering::Relaxed) => {}
                     Err(wrong) => return wrong,
@@ -206,13 +283,18 @@ fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
                 let input = take(g.world().scene().size);
                 let out = g.step(input);
                 if halt.load(Ordering::Relaxed) { continue }
-                tell(out, g.world().file(), &live);
+                let out = out.into_iter().filter_map(|o| match o { Out::Sound(s) => { sounds.play(s); None } o => Some(o) }).collect();
+                let wrong = tell(out, g.world().file(), &live);
+                if wrong { still(); }
                 paint(&mut g.world(), number);
                 let used = began.elapsed().as_secs_f64() * RATE as f64;
                 let mut d = desk();
                 d.step += 1;
                 // Smoothed, so it can be read.
                 d.used = if d.step == 1 { used } else { d.used * 0.9 + used * 0.1 };
+                drop(d);
+                // Another scene has opened, which starts in the next step.
+                if g.world().file() != shown { shown = g.world().file().into(); sounds.prepare(g.soon(), &halt); }
             }
         }
     }
@@ -221,8 +303,8 @@ fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
 /// What came in since the last step. Without a view there is no pointer, so its size does not matter.
 fn take(scene: [f32; 2]) -> Input { let mut d = desk(); let view = d.size.unwrap_or((1, 1)); d.input.take(view, scene) }
 
-/// Passes on what a step gave.
-fn tell(out: Vec<Out>, file: &str, live: &Live) {
+/// Passes on what a step gave. Whether the game stands at a mistake now.
+fn tell(out: Vec<Out>, file: &str, live: &Live) -> bool {
     let mut d = desk();
     // An action or the code may have opened another scene.
     if d.scene != file { d.scene = file.into(); }
@@ -233,10 +315,11 @@ fn tell(out: Vec<Out>, file: &str, live: &Live) {
             // Something in the files. The game goes on without it.
             Out::Trouble(t) if t.path.is_empty() => d.trouble = Some(t.says),
             Out::Trouble(t) => d.errors.push_back(t),
-            Out::Sound { .. } => {}
+            Out::Sound(_) => {}
         }
     }
     if d.trouble.is_none() { d.trouble = live.problems().into_iter().next(); }
+    !d.errors.is_empty()
 }
 
 fn paint(world: &mut World, game: u64) {
@@ -306,7 +389,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    const SCENE: &str = "scenes/scene-1.scene.json";
+    const SCENE: &str = "scenes/scene-1.scene.yaml";
 
     struct Dir(PathBuf);
     impl Dir {
@@ -480,5 +563,47 @@ mod tests {
         for _ in 0..100 { round(); }
         let after = memory();
         assert!(after < before + 20_000, "from {before} to {after} KB");
+    }
+
+    #[test]
+    fn sounds_play_stand_still_and_end_with_the_game() {
+        let _alone = alone();
+        crate::speaker().mute(true);
+        if let Err(e) = crate::speaker().open() { eprintln!("skipped: {e}"); return }
+        let dir = Dir::new("sounds");
+        let p = dir.project();
+        std::fs::create_dir_all(dir.0.join("audio")).unwrap();
+        // Silence, which counts too.
+        let mut wav = b"RIFF\x64\x7d\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\x3e\0\0".to_vec();
+        wav.resize(wav.len() + 16000, 0);
+        std::fs::write(dir.0.join("audio/hum.wav"), wav).unwrap();
+        std::fs::write(dir.0.join("audio/bad.wav"), "no sound").unwrap();
+        code(&p, "  n = 0;\n  start() { this.hum = this.sound(\"hum\", { loop: true }); this.sound(\"hum\", { speed: 0.5 }); }\n  update() { if (++this.n === 90) this.hum.stop(); if (this.n === 240) { sounds.music(\"hum\", { loop: true }); nothing.here; } }");
+        p.write("scenes/scene-1.ts", &p.read("scenes/scene-1.ts").unwrap().0.replace("{ Scene }", "{ Scene, sounds }"), None).unwrap();
+        let voices = |s: &Value| s["voices"].as_u64().unwrap();
+        start(p.clone(), SCENE.into()).unwrap();
+        // It was read before the first step, so both are there at once.
+        until(|s| voices(s) == 2);
+        // Paused, the one of two seconds does not get on.
+        act(Act::Pause);
+        std::thread::sleep(Duration::from_millis(2200));
+        assert_eq!(voices(&state()), 2);
+        act(Act::Go);
+        let s = until(|s| voices(s) == 1);
+        assert!(step(&s) >= 85, "{s}");
+        until(|s| voices(s) == 0);
+        // At a mistake the music stands still. It begins again with the game, and there is only one of it.
+        until(|s| !s["error"].is_null());
+        until(|s| voices(s) == 1);
+        act(Act::Restart);
+        until(|s| voices(s) == 2 && s["error"].is_null());
+        stop();
+        until(|s| voices(s) == 0);
+        // One that cannot be read is told with its path.
+        code(&p, "  start() { this.sound(\"bad\"); }");
+        start(p.clone(), SCENE.into()).unwrap();
+        let s = until(|s| !s["error"].is_null());
+        assert!(s["error"]["says"].as_str().unwrap().starts_with("audio/bad.wav: this sound could not be read"), "{s}");
+        stop();
     }
 }

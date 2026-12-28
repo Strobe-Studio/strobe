@@ -251,11 +251,11 @@ impl Studio {
     /// {"do":"leave"}: the keys go elsewhere now, so all are let go. It all waits until the next step.
     pub fn game_input(what: String) -> Result<(), String> { serde_json::from_str(&what).map(game::input).map_err(|e| e.to_string()) }
 
-    /// The game now, as { on, paused, scene, step, used, trouble, wrong, error, lines }: steps since the start, the part of a
+    /// The game now, as { on, paused, scene, step, used, trouble, wrong, error, lines, voices }: steps since the start, the part of a
     /// step's time that stepping and painting take, and what went wrong last beside the code, or null. wrong lists what
     /// kept it from starting, and error is the mistake in the code that it stands at, or null, both as
     /// { path, line, column, says } with line 0 when it is not known. lines are what the code wrote since this was last
-    /// asked: { kind: "log"|"warn"|"error", path, line, column, says, count }.
+    /// asked: { kind: "log"|"warn"|"error", path, line, column, says, count }. voices is how many of its sounds the speaker plays.
     pub fn game_state() -> String { game::state().to_string() }
 
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.

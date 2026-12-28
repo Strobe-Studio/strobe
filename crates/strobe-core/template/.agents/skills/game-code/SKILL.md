@@ -83,7 +83,9 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 - `game.time` `game.steps` `game.scene` `game.pause()` `game.resume()` `game.paused` `game.say("text")`. Paused, only an open menu goes on.
 - `random()` from 0 up to 1, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`, `random.mix(list)` gives a new list. `Math.random` is the same one.
 - `table("guns")` reads `data/guns.csv`, whose first line has the names: `.get("rifle").price` by the first column (`undefined` when it is not there), `.find((r) => r.price < 10)`, `.filter`, `.rows`, `.length`, `for (const r of table("guns"))`. `table("levels/waves")` is one elsewhere. Cells are numbers, `true` or `false`, or text, empty ones `null`; one word in a column makes all of it text. Formulas are not worked out yet. `data("story")` gives what is in `data/story.json`. Neither can be changed: copy a row with `{ ...row }`.
-- **Not there yet:** sounds from code, gamepads, saving, maps, touching and walls. Compare places instead.
+- `this.sound("bounce", { volume: 0.8, pan: -0.3, speed: 1.2, loop: true })` plays `audio/bounce.wav`, or else the file in `music/`; one in a folder is `"steps/gravel-1"`. `pan: "place"` is where the clip is. It gives the sound back: `.stop(0.2)` fades it out, `.volume = 0.5`, `.to({ volume: 0 }, 1)`, `.playing`. A loop ends with its clip.
+- `sounds.music("theme", { fade: 1, loop: true })` plays one piece at a time and goes on in the next scene; the one before fades out. `sounds.music(null, { fade: 2 })` ends it. `sounds.volume`, `sounds.musicVolume`, `sounds.stop()`. Write the names of sounds as plain text, not put together, so that they are read before they are needed.
+- **Not there yet:** gamepads, saving, maps, touching and walls. Compare places instead.
 
 **Without code:** `press: {goto: level-1}` on an instance, `- {at: 13, call: land}` under `calls:` in a scene or clip file. `call` runs the method of that name. See Buttons and actions in `.agents/skills/clips/SKILL.md`.
 
@@ -135,4 +137,4 @@ strobe play --all                                                 # every script
 strobe play --scene level-1 --steps 90 --hold right --picture /tmp/a.png   # without a script
 ```
 
-The answer names the line of the step that failed and what the value was, the errors in the code, and the console. The exit code is 0 when all went well. The same script gives the same result every time. It does not tell whether the game is fun: say that nobody has played it when nobody has.
+The answer names the line of the step that failed and what the value was, the errors in the code, and the console. The exit code is 0 when all went well. The same script gives the same result every time. With `--json`, `sounds` lists what would be heard, with the step in which each began. It does not tell whether the game is fun, or how it sounds: say that nobody has played it when nobody has.

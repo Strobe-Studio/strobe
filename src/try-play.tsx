@@ -1,7 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
-// game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, and one
-// that is YAML.
+// game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, one
+// with a sound, and one that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -54,6 +54,9 @@ const files: Record<string, string> = {
     if (this.still && !--this.still) console.log("then", this.x - this.began);
     if (pointer.hit) console.log("pointer", pointer.x, pointer.y, pointer.on?.name ?? "nothing");
   }`, 'import { keys, pointer } from "strobe";'),
+  "library/Hum.clip.json": JSON.stringify(square("Hum", "#f59e0b")),
+  "scenes/noisy.scene.json": JSON.stringify(scene("Noisy", [put("Hum", 590, 310)])),
+  "library/Hum.ts": clipCode("Hum", '  onPress() {\n    if (this.hum?.playing) this.hum.stop();\n    else this.hum = this.sound("bounce", { loop: true, pan: "place" });\n  }'),
   [WORDS]: 'export const words: string[] = ["saved"];\n',
   "library/Ball.ts": clipCode("Ball", '  jumps = 0;\n  start() { console.log("words:", words.join(" "), globalThis.typed ?? "nothing typed"); }\n  onPress() {\n    this.x += 300;\n    console.log("ball at", this.x);\n  }', 'import { words } from "../logic/words";'),
   "library/Oops.ts": clipCode("Oops", '  speed = 3;\n  onPress() {\n    console.warn("now it comes");\n    this.x += speeed;\n  }'),

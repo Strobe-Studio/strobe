@@ -2310,6 +2310,7 @@ dependencies = [
  "kira",
  "serde_json",
  "strobe-player",
+ "symphonia",
 ]
 
 [[package]]

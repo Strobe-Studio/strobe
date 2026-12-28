@@ -2,7 +2,8 @@
 import { computed, effect, gpuView, type KeyEvent, lifecycle, List, cleanup, platform, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 import { badLine, game, gameKeys, input, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
 import { Icon } from "./icons";
-import { isBlank } from "./studio";
+import { setSetting, setting } from "./settings";
+import { attempt, isBlank } from "./studio";
 import { focusMode, nameOf, openAt, playAgain } from "./tabs";
 import { Button, IconButton } from "./ui";
 
@@ -165,6 +166,8 @@ export function PlayPage() {
   const stuck = computed(() => game().wrong.length > 0);
   const wrong = computed(() => !!game().trouble || !!game().error);
   const still = computed(() => game().paused);
+  // The same for all of Strobe, and it stays so.
+  const hears = computed(() => setting<boolean>("sound.on") !== false);
   // Behind a mistake it goes on from there.
   const off = computed(() => !game().on || !!game().error);
   return (
@@ -174,6 +177,7 @@ export function PlayPage() {
           <IconButton icon="again" label="Start again" onPress={playAgain} />
           <IconButton icon={still() ? "play" : "pause"} label={still() ? "Go on" : "Pause"} off={off()} onPress={() => pauseGame(!still())} />
           <IconButton icon="step" label="One step" off={off()} onPress={stepGame} />
+          <IconButton icon={hears() ? "sound" : "silent"} label={hears() ? "Sound off" : "Sound on"} onPress={() => attempt(() => setSetting("sound.on", !hears()))} />
           <Text class="flex-1 min-w-0 pl-2 text-sm text-muted-foreground truncate">{nameOf(game().scene)}</Text>
         </View>
       )}

@@ -12,4 +12,4 @@ pub use mix::{Cue, Mix, cues};
 #[cfg(feature = "cpal")]
 pub use speaker::{File, Speaker};
 pub use take::{Take, Takes};
-pub use voice::{Tuning, Voice};
+pub use voice::{How, Tuning, Voice};

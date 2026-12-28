@@ -17,8 +17,10 @@ export type Game = {
   wrong: Place[];
   /** The mistake in the code that it stands at. */
   error: Place | null;
+  /** How many of its sounds play now. */
+  voices: number;
 };
-const NONE: Game = { on: false, paused: false, scene: "", step: 0, used: 0, trouble: null, wrong: [], error: null };
+const NONE: Game = { on: false, paused: false, scene: "", step: 0, used: 0, trouble: null, wrong: [], error: null, voices: 0 };
 export const game = signal<Game>(NONE);
 /** The text of the line with the mistake. */
 export const badLine = signal("");

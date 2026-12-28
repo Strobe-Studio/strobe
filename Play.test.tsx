@@ -23,7 +23,7 @@ async function state(app: App) {
   await app.keyboard.press("mod+shift+2");
   const said = () => app.texts().find((t) => t.startsWith("The game: "));
   await app.waitUntil(() => !!said());
-  const s = JSON.parse(said()!.slice(10)) as { on: boolean; paused: boolean; step: number; trouble: string | null; scene: string; error: { path: string; line: number } | null };
+  const s = JSON.parse(said()!.slice(10)) as { on: boolean; paused: boolean; step: number; trouble: string | null; scene: string; voices: number; error: { path: string; line: number } | null };
   await app.press("role:button[Dismiss]");
   return s;
 }
@@ -410,6 +410,40 @@ test("a key that is held moves the ball, and no longer", async () => {
   expect(said(app, "then ")).toEqual(["then 0"]);
   await app.screenshot(".nsh/shots/play-key.png");
 }, 60000);
+
+for (const size of [large, small]) {
+  test(`a sound goes round until it is stopped, and none is left after the tab at ${size.width}`, async () => {
+    const app = await start(size, "noisy");
+    await app.keyboard.press("mod+enter");
+    await app.waitUntil(() => step(app) > 2);
+    // Asking takes seconds, so it is asked only where it says something new.
+    const voices = async (n: number) => {
+      let now = await state(app);
+      for (let i = 0; i < 5 && now.voices !== n; i++) now = await state(app);
+      expect(now.voices).toBe(n);
+      return now;
+    };
+    await app.press("role:button[Sound off]");
+    await app.waitFor("role:button[Sound on]");
+    await app.screenshot(`.nsh/shots/play-sound-off-${size.width}.png`);
+    await app.press("role:button[Sound on]");
+    await app.waitFor("role:button[Sound off]");
+    await app.screenshot(`.nsh/shots/play-sound-${size.width}.png`);
+    await pressAt(app, 640, 360);
+    // Longer than the sound itself.
+    await app.wait(1000);
+    await voices(1);
+    if (size === small) {
+      await pressAt(app, 640, 360);
+      await voices(0);
+      await pressAt(app, 640, 360);
+      await voices(1);
+    }
+    await app.press("role:button[Close Play]");
+    await app.waitFor("role:tab[Play]", { state: "gone" });
+    expect((await voices(0)).on).toBe(false);
+  }, 90000);
+}
 
 test("an older project is changed over, says so and shows its name", async () => {
   const app = await start(large);

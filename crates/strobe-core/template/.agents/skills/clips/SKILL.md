@@ -194,7 +194,7 @@ An action is one of these. On `press` it works on the scene or clip that holds t
 | `{stop: true}` | Stops the timeline. |
 | `{play: open}` | Plays from that label to the next one, round and round. |
 | `{goto: level-1}` | Opens that scene: its file's name without folder and ending. When the timeline has a label of that name, it goes there and stands still. |
-| `{sound: click}` | Plays a sound from `audio/`, or else from `music/`: the file's name without folder and ending. Not heard yet. |
+| `{sound: click}` | Plays a sound from `audio/`, or else from `music/`: the file's path in there without its ending, such as `steps/gravel-1`. |
 | `{link: https://example.com}` | Opens an address: `https://`, `http://` or `mailto:`. |
 | `{call: land}` | Calls a method of the scene's or clip's own code. Only a name, never code: `land`, not `land()`. |
 

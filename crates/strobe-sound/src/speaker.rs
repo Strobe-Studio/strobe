@@ -1,7 +1,7 @@
-//! Plays a scene's sound files along with its picture.
+//! Plays a scene's sound files along with its picture, and the sounds that a running game asks for.
 use crate::mix::{Mix, Placed, placed};
 use crate::take::{self, Take, Takes};
-use crate::voice::Tuning;
+use crate::voice::{How, Tuning, Voice};
 use kira::backend::Backend;
 use kira::backend::cpal::{CpalBackend, CpalBackendSettings, cpal};
 use kira::info::Info;
@@ -10,8 +10,8 @@ use kira::{AudioManager, AudioManagerSettings, Decibels, Frame, Tween};
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use strobe_player::Scene;
@@ -20,10 +20,23 @@ use strobe_player::Scene;
 pub struct File { pub path: PathBuf, pub stamp: String, pub tuning: Tuning }
 
 /// The way out for sound. It is opened when something first plays, and tried again if that fails.
-pub struct Speaker<B: Backend = CpalBackend> { out: Option<AudioManager<B>>, playing: Option<Handle>, shelf: Shelf, pub muted: bool }
+pub struct Speaker<B: Backend = CpalBackend> { out: Option<AudioManager<B>>, playing: Option<Handle>, shelf: Shelf, pub muted: bool,
+    /// The sounds of a game, beside those of a scene. It is there from the first of them on.
+    live: Option<Live>,
+    /// The game stands still, and so do its sounds.
+    still: bool,
+    /// The number of the last sound of a game.
+    last: u64,
+    /// How many sounds of games there are now, those too that are just fading out.
+    voices: Arc<AtomicUsize> }
+
+struct Live { asks: Sender<Ask>, handle: Handle }
+
+/// What a game wants of its sounds.
+enum Ask { Start(u64, Voice), Turn(u64, f32), End(u64, f32) }
 
 impl<B: Backend> Default for Speaker<B> {
-    fn default() -> Self { Speaker { out: None, playing: None, shelf: Shelf::default(), muted: false } }
+    fn default() -> Self { Speaker { out: None, playing: None, shelf: Shelf::default(), muted: false, live: None, still: false, last: 0, voices: Arc::default() } }
 }
 
 impl Speaker {
@@ -33,9 +46,12 @@ impl Speaker {
     pub fn play(&mut self, find: impl Fn(&str) -> Result<File, String>, scene: &Scene, frame: u32) -> Result<(), String> {
         self.stop();
         if scene.audio.is_empty() { return Ok(()); }
-        if self.out.is_none() { self.out = Some(open()?); }
+        self.open()?;
         self.start(find, scene, frame)
     }
+
+    /// Opens the way out, if it is not open. Until then a game's sounds go nowhere.
+    pub fn open(&mut self) -> Result<(), String> { if self.out.is_none() { self.out = Some(open()?); } Ok(()) }
 }
 
 /// The usual output, or else the first one that works.
@@ -68,7 +84,9 @@ impl<B: Backend> Speaker<B> {
         }
         // Once whoever reads lets go of its end too, nobody else can come.
         drop(send);
-        match out.play(Playing { mix, late: Some(late), left: None, handle: Handle::default() }) { Ok(h) => self.playing = Some(h), Err(e) => wrong.push(e.to_string()) }
+        let mut playing = Playing::new(mix);
+        playing.late = Some(late);
+        match out.play(playing) { Ok(h) => self.playing = Some(h), Err(e) => wrong.push(e.to_string()) }
         if wrong.is_empty() { Ok(()) } else { Err(format!("Some sound could not play. {}.", wrong.iter().map(|w| w.trim_end_matches('.')).collect::<Vec<_>>().join(". "))) }
     }
 
@@ -83,6 +101,41 @@ impl<B: Backend> Speaker<B> {
 
     pub fn stop(&mut self) { if let Some(h) = self.playing.take() { h.stop.store(true, Relaxed); } }
 
+    /// A file if it was read already. If not, it is read now, in the background.
+    pub fn take(&self, path: PathBuf, stamp: String) -> Result<Option<Arc<Take>>, String> { self.shelf.ask(path, stamp, None) }
+
+    /// Begins a sound of a game, and gives the number by which it can be changed and ended.
+    pub fn start_one(&mut self, take: Arc<Take>, how: How) -> u64 {
+        self.last += 1;
+        if self.live.is_none() && let Some(out) = &mut self.out {
+            out.main_track().set_volume(volume(self.muted), Tween { duration: Duration::ZERO, ..Default::default() });
+            let (send, asks) = channel();
+            let mut playing = Playing::new(Mix::with_room(64));
+            (playing.asks, playing.voices) = (Some(asks), self.voices.clone());
+            playing.handle.still.store(self.still, Relaxed);
+            if let Ok(handle) = out.play(playing) { self.live = Some(Live { asks: send, handle }); }
+        }
+        self.ask(Ask::Start(self.last, how.voice(take)));
+        self.last
+    }
+
+    /// Changes how loud a sound of a game is. Nothing happens to one that is over.
+    pub fn change(&mut self, id: u64, volume: f32) { self.ask(Ask::Turn(id, volume)); }
+
+    /// Ends a sound of a game in so many seconds.
+    pub fn end(&mut self, id: u64, fade: f32) { self.ask(Ask::End(id, fade)); }
+
+    fn ask(&self, what: Ask) { if let Some(l) = &self.live { let _ = l.asks.send(what); } }
+
+    /// Lets the sounds of a game stand still, or go on from there.
+    pub fn pause(&mut self, on: bool) { self.still = on; if let Some(l) = &self.live { l.handle.still.store(on, Relaxed); } }
+
+    /// Ends all sounds of a game.
+    pub fn end_all(&mut self) { if let Some(l) = self.live.take() { l.handle.stop.store(true, Relaxed); } }
+
+    /// How many sounds of games there are now, counted where they are played.
+    pub fn voices(&self) -> usize { self.voices.load(Relaxed) }
+
     /// How long the scene's sound has played, in seconds.
     pub fn seconds(&self) -> Option<f64> { self.playing.as_ref().map(|h| f64::from_bits(h.seconds.load(Relaxed))) }
 }
@@ -91,7 +144,7 @@ impl<B: Backend> Speaker<B> {
 
 /// How the speaker reaches what plays on the sound's own thread.
 #[derive(Clone, Default)]
-struct Handle { stop: Arc<AtomicBool>,
+struct Handle { stop: Arc<AtomicBool>, still: Arc<AtomicBool>,
     /// An f64 as bits.
     seconds: Arc<AtomicU64> }
 
@@ -99,9 +152,26 @@ struct Handle { stop: Arc<AtomicBool>,
 struct Playing { mix: Mix,
     /// Those whose files were not read yet. None when no more can come.
     late: Option<Receiver<Placed>>,
+    /// Where a game asks. With it, this goes on until it is told to stop.
+    asks: Option<Receiver<Ask>>,
+    /// How many voices it has, as `counted` in the number for all.
+    voices: Arc<AtomicUsize>, counted: usize,
+    /// From 1 to 0 when it is to stand still, and back.
+    flow: f32,
     /// How much is left of a short fade, from 1 to 0, once it is to stop.
     left: Option<f32>,
     handle: Handle }
+
+impl Playing {
+    fn new(mix: Mix) -> Playing { Playing { mix, late: None, asks: None, voices: Arc::default(), counted: 0, flow: 1.0, left: None, handle: Handle::default() } }
+
+    fn count(&mut self, now: usize) {
+        self.voices.fetch_add(now, Relaxed);
+        self.voices.fetch_sub(std::mem::replace(&mut self.counted, now), Relaxed);
+    }
+}
+
+impl Drop for Playing { fn drop(&mut self) { self.count(0); } }
 
 impl SoundData for Playing {
     type Error = Infallible;
@@ -111,6 +181,17 @@ impl SoundData for Playing {
 
 impl Sound for Playing {
     fn on_start_processing(&mut self) {
+        if let Some(asks) = &self.asks {
+            for ask in asks.try_iter() {
+                match ask {
+                    Ask::Start(id, voice) => self.mix.begin(id, voice),
+                    Ask::Turn(id, volume) => if let Some(v) = self.mix.voice(id) { v.turn(volume); }
+                    Ask::End(id, fade) => if let Some(v) = self.mix.voice(id) { v.end(fade); }
+                }
+            }
+            let now = self.mix.sweep();
+            self.count(now);
+        }
         while let Some(late) = &self.late { match late.try_recv() { Ok(p) => self.mix.join(p), Err(TryRecvError::Empty) => break, Err(TryRecvError::Disconnected) => self.late = None } }
         if self.left.is_none() && self.handle.stop.load(Relaxed) { self.left = Some(1.0); }
         self.handle.seconds.store(self.mix.seconds().to_bits(), Relaxed);
@@ -118,20 +199,28 @@ impl Sound for Playing {
 
     fn process(&mut self, out: &mut [Frame], dt: f64, _: &Info) {
         let rate = (1.0 / dt).round() as u32;
+        let still = self.handle.still.load(Relaxed);
         let mut part = [[0.0; 2]; 128];
         for out in out.chunks_mut(part.len()) {
+            if still && self.flow == 0.0 {
+                out.fill(Frame::ZERO);
+                if self.left.is_some() { self.left = Some(0.0); }
+                continue
+            }
             let part = &mut part[..out.len()];
             self.mix.fill(part, rate);
             for (o, [l, r]) in out.iter_mut().zip(part) {
-                let gain = self.left.map_or(1.0, |g| g * g);
+                let gain = self.left.map_or(1.0, |g| g * g) * self.flow * self.flow;
                 *o = Frame::new(*l * gain, *r * gain);
                 // In 10 ms, so that it does not click.
                 if let Some(g) = &mut self.left { *g = (*g - 100.0 / rate as f32).max(0.0); }
+                self.flow = (self.flow + if still { -100.0 } else { 100.0 } / rate as f32).clamp(0.0, 1.0);
             }
         }
+        if self.left == Some(0.0) { self.count(0); }
     }
 
-    fn finished(&self) -> bool { self.left == Some(0.0) || (self.late.is_none() && self.mix.done()) }
+    fn finished(&self) -> bool { self.left == Some(0.0) || (self.asks.is_none() && self.late.is_none() && self.mix.done()) }
 }
 
 // ---- Files ----
@@ -274,5 +363,51 @@ mod tests {
         while s.out.as_mut().unwrap().main_track().num_sounds() > 0 { beat(&mut s); end = s.seconds().unwrap(); assert!(end < 3.0); }
         assert!(from >= 1.0 && (end - 2.0).abs() < 0.05, "{from} {end}");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sounds_of_a_game_begin_change_and_end() {
+        let mut s = mock();
+        let take = Arc::new(Take { rate: RATE, frames: vec![[3277; 2]; RATE as usize / 2] });
+        let how = How { tuning: Tuning::default(), volume: 1.0, speed: 1.0, pan: 0.0, repeat: false, seed: 0 };
+        let beats = |s: &mut Speaker<MockBackend>, seconds: f64| for _ in 0..(seconds * RATE as f64 / 128.0).ceil() as usize { beat(s) };
+        let round = s.start_one(take.clone(), How { repeat: true, ..how });
+        let short = s.start_one(take.clone(), how);
+        assert!(round != short);
+        beats(&mut s, 0.1);
+        assert_eq!(s.voices(), 2);
+        // Standing still, nothing passes, and what begins meanwhile waits.
+        s.pause(true);
+        beats(&mut s, 0.1);
+        s.start_one(take.clone(), how);
+        beats(&mut s, 3.0);
+        assert_eq!(s.voices(), 3);
+        s.pause(false);
+        beats(&mut s, 1.0);
+        assert_eq!(s.voices(), 1);
+        s.change(round, 0.2);
+        s.end(round, 0.2);
+        beats(&mut s, 0.1);
+        assert_eq!(s.voices(), 1);
+        beats(&mut s, 0.2);
+        // One that is over hears nothing more.
+        (s.change(round, 1.0), s.end(short, 0.0));
+        beats(&mut s, 0.1);
+        assert_eq!(s.voices(), 0);
+        // All of them, also while they stand still. Then another game begins.
+        for still in [false, true] {
+            for _ in 0..5 { s.start_one(take.clone(), How { repeat: true, ..how }); }
+            beats(&mut s, 0.1);
+            s.pause(still);
+            beats(&mut s, 0.1);
+            assert_eq!(s.voices(), 5);
+            s.end_all();
+            beats(&mut s, 0.2);
+            assert_eq!((s.voices(), s.out.as_mut().unwrap().main_track().num_sounds()), (0, 0));
+            s.pause(false);
+        }
+        // Without speakers there is a number, and nothing to hear.
+        let mut none = Speaker::<MockBackend>::default();
+        assert!(none.start_one(take, how) > 0 && none.voices() == 0);
     }
 }

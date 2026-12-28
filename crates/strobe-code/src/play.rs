@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use strobe_core::script::{self, Is, Script, Step, Term, Test, What};
 use strobe_core::{Live, Project};
 use strobe_game::quick::{Game, Halt, Kind, Out, Start};
-use strobe_game::{Files, Finger, Input, Key, News, Value, World};
+use strobe_game::{Files, Finger, Input, Key, News, Sound, Value, World};
 
 /// What happened. It went well when nothing failed and no code had an error.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -20,6 +20,9 @@ pub struct Report {
     /// Mistakes in the code. The first one ends the play.
     pub errors: Vec<Wrong>,
     pub console: Vec<Line>, pub said: Vec<Said>, pub pictures: Vec<String>,
+    /// Nobody hears them. They are only written down.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<Heard>,
     /// The game could be opened.
     #[serde(skip)]
     pub started: bool }
@@ -35,6 +38,18 @@ pub struct Said { pub step: u32, pub line: u32, pub what: String, pub value: Val
 /// A line of the console, with the step of the game in which it came.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Line { pub step: u32, pub kind: &'static str, pub path: String, pub line: u32, pub column: u32, pub says: String }
+
+/// A sound that would be heard: its file, the step in which it began, and how. `ended` is the step in which it was ended
+/// before its time.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Heard { pub step: u32, pub path: String, pub volume: f32, pub pan: f32, pub speed: f64,
+    #[serde(rename = "loop")]
+    pub repeat: bool,
+    pub music: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<u32>,
+    #[serde(skip)]
+    number: u32 }
 
 /// Draws what is seen into a .png.
 pub type Draw<'a> = &'a mut dyn FnMut(&mut World, &Path) -> Result<(), String>;
@@ -180,7 +195,10 @@ impl Player<'_> {
             match o {
                 Out::Trouble(t) => self.out.errors.push(Wrong { path: t.path, line: t.line, column: t.column, says: t.says }),
                 Out::Line { kind, at } => self.out.console.push(Line { step, kind: match kind { Kind::Log => "log", Kind::Warn => "warn", Kind::Error => "error" }, path: at.path, line: at.line, column: at.column, says: at.says }),
-                Out::Sound { .. } | Out::Link(_) => {}
+                Out::Sound(Sound::Start { number, path, volume, pan, speed, repeat, music, .. }) => self.out.sounds.push(Heard { step, path, volume, pan, speed, repeat, music, ended: None, number }),
+                Out::Sound(Sound::End { number, .. }) => if let Some(s) = self.out.sounds.iter_mut().rev().find(|s| s.number == number) { s.ended = Some(step); }
+                // How loud it is meanwhile may change in every step.
+                Out::Sound(Sound::Volume { .. }) | Out::Link(_) => {}
             }
         }
         if self.out.errors.is_empty() { Ok(()) } else { Err(End::Code) }

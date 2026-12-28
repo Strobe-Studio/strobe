@@ -50,7 +50,7 @@ export default class Ball extends Clip<"Ball"> {
 | Moving with walls | `move(dx, dy, walls)` moves until something is in the way, and says what and on which side |
 | Over time | `await this.to({ x: 400, alpha: 0 }, 0.5)` goes there in half a second, and `from` comes from there. `await this.wait(1)`, `await this.ended()` (the part has played), `await this.next("press")`, `halt()`. See "Over time". |
 | Events | `on("press", fn)` gives back a function that ends it. Methods do the same: `onPress`, `onRelease`, `onOver`, `onOut`, `onEnd`, `onRemove`. `press` and `release` get `{ x, y }` in the clip's own coordinates. `tell("hit", 3)` sends an event of your own, to `onHit` and to those who listen. |
-| Sound | `sound("bounce", { volume, pan, speed, loop })` gives back a sound with `stop()` and `volume` |
+| Sound | `sound("bounce", { volume, pan, speed, loop })` gives back a sound with `stop(0.2)`, `volume`, `playing` and `to({ volume: 0 }, 1)`. See "Sounds" |
 | Buttons | `off = true` switches it off |
 
 A setting or an instance may not take one of these names. `strobe check` says so.
@@ -131,10 +131,22 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing. A name with a folder counts from the project's folder: `table("levels/waves")`. A column has one type: with one word in it, all its cells are text. Empty is `null`. Rows are frozen.
 - `data("story")` reads `data/story.json`, frozen too.
 - `const music = sounds.music("theme")`, then `music.go("fight")` goes to another part of a song on the next bar (343).
-- `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.stop()`.
+- `sounds.music("theme", { fade: 1 })` plays one piece at a time, `sounds.volume = 0.5`, `sounds.musicVolume = 0.7`, `sounds.stop()`. See "Sounds".
 - `game.time` (seconds played, only while it runs), `game.steps`, `game.scene` (its name), `game.say("text")` for the console.
 - `game.pause()`, `game.resume()`, `game.paused`. Paused, only an open menu (`"menu": true`) and what is in it moves, reacts and gets `update`. Another scene always starts running. No `Date` for game rules: the test below could not repeat it.
 - `map`: see below.
+
+## Sounds
+
+- **A name** is a file in `audio/`, or else in `music/`, without its ending: `"steps/gravel-1"`. Files are `.wav`, `.mp3`, `.ogg` and `.flac`. An unknown one is an error with the nearest name. `{ sound: click }` on a frame or a button is the same as `sound("click")`.
+- **What is set beside the file** (`sound-and-tables.md`) holds here too, and code comes on top. `vary` has a row of chance of its own, so a sound more or less changes no `random()`.
+- `volume` goes from 0 to 4 and `pan` from -1 to 1, with `"place"` for where the clip is on the stage when it begins. `speed` 2 is twice as fast and an octave higher.
+- **A loop ends with its clip.** A short sound plays to its end. Music belongs to no clip and goes on in the next scene.
+- `sounds.music("theme", { fade: 1, loop: true, volume, speed })`: the piece that plays now fades out in a second, and the new one begins at once, also when it is the same. `sounds.music(null, { fade: 2 })` only ends it. `sounds.volume` is for everything and `sounds.musicVolume` for the music besides. `sounds.stop()` ends all, with the music.
+- **At most 32 at once**, and at most 4 of one file begun within 50 ms: the oldest ends. Music counts, but is never the one to end.
+- They begin at the end of the step, in the order in which they were asked for. `playing` is counted in steps from the length of the file and never asks a speaker, so a game goes the same way with sound and without. A sound that was told to stop is not `playing`, though it may still fade.
+- Files are read before they are needed: at the start and when a scene opens, those whose names stand as plain text in the code, on its frames and on its buttons. The scene waits for that, at most 3 seconds. A name that code puts together is read when it is first asked for: that one time it is left out, and the console says so.
+- `strobe play --json` lists under `sounds` what would be heard: `step`, `path`, `volume`, `pan`, `speed`, `loop`, `music`, and `ended` for one that was ended early.
 
 ## The step
 

@@ -42,3 +42,7 @@ required-features = ["quick"]
 [[test]]
 name = "values"
 required-features = ["quick"]
+
+[[test]]
+name = "sounds"
+required-features = ["quick"]

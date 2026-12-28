@@ -123,7 +123,7 @@ impl Action {
                 Err(format!("\"{n}\" is not a name. {}", if settings::reachable(name) { format!("Write only {name}.") } else { "A name starts with a letter and has only letters, digits and _.".into() }))
             }
             Action::Goto(n) => bare("goto", n, (n.contains('/') || n.ends_with(".json") || n.ends_with(".yaml")) && !labels.iter().any(|l| l.name == *n)),
-            Action::Sound(n) => bare("sound", n, n.contains('/') || Type::Sound.names(n)),
+            Action::Sound(n) => bare("sound", n, n.starts_with("audio/") || n.starts_with("music/") || Type::Sound.names(n)),
             Action::Play(n) => bare("play", n, false),
             Action::Stop(true) => Ok(()),
             Action::Stop(false) => Err("\"stop\" takes only true. Leave it out instead.".into()),

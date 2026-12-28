@@ -353,7 +353,7 @@ export function strobe(host) {
 
   /** Something to wait for. Its promise comes with "comes", or never when one of the two clips goes. */
   function waiter(o, more) {
-    const m = mine(o), w = { o, m, by: now && now.m !== m ? now.m : null, resolve: null, value: undefined, ...more };
+    const m = meOf(o), w = { o, m, by: now && now.m !== m ? now.m : null, resolve: null, value: undefined, ...more };
     w.promise = new Promise((resolve) => { w.resolve = resolve; });
     return w;
   }
@@ -398,7 +398,7 @@ export function strobe(host) {
     for (const key of Object.keys(options)) if (!["ease", "wait", "short"].includes(key)) throw new Error(`${call} does not take ${key}. It takes ease, wait and short.`);
     const { ease = "out", wait = 0, short = false } = options, own = typeof ease === "function";
     if (!own && !(typeof ease === "string" && has(EASES, ease))) throw new Error(`There is no ease ${show(ease)}. There are ${Object.keys(EASES).join(", ")}, or give a function.`);
-    const long = stepsOf(call, seconds), before = stepsOf("wait", wait), m = mine(o);
+    const long = stepsOf(call, seconds), before = stepsOf("wait", wait), m = meOf(o);
     if (m.last) return new Promise(() => {});
     const parts = Object.keys(goal).map((name) => {
       const prop = MOVED.includes(name) ? PROPS.indexOf(name) : -1;
@@ -537,6 +537,14 @@ export function strobe(host) {
     /** Puts a new clip into this one and gives it back. It has started by then. */
     add(clip, options = {}) { return addTo(this, clip, options); }
     remove() { removeFrom(this.#me); }
+    /** Begins a sound of audio/ or music/ at the end of this step and gives it back. One that goes round ends with the clip. */
+    sound(name, options = {}) {
+      const m = this.#me, { pan = 0, ...how } = soundOptions("sound", options, ["volume", "pan", "speed", "loop"]);
+      if (pan !== "place") soundNumber("pan", pan);
+      let place;
+      if (pan === "place") { const { way: [a, , c, , e], middle: [x, y] } = wayOf(m); place = a * x + c * y + e; }
+      return newSound("sound", name, { ...how, ...(pan === "place" ? { place } : { pan }), clip: m.last ? undefined : m.id }, m.owner);
+    }
     /** Gives a function that ends it. */
     on(event, fn) { return listen(this, event, fn); }
     tell(event, ...args) {
@@ -617,6 +625,78 @@ export function strobe(host) {
       act(m, { do: "restart" });
       pending = { name: game.scene, data: m.data };
     }
+  }
+
+  // Sounds. Which file is meant, how many there are at once and when one is over is in src/sounds.rs.
+
+  /** What the library knows of a sound. */
+  let ofSound;
+  const meOf = (o) => (o instanceof Sound ? ofSound(o) : mine(o));
+  function soundNumber(name, value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${name} takes a number, not ${show(value)}.`);
+    return value;
+  }
+  const loud = (name, value) => Math.min(4, Math.max(0, soundNumber(name, value)));
+  function fadeOf(call, fade) {
+    if (typeof fade !== "number" || !Number.isFinite(fade) || fade < 0) throw new Error(`${call} takes seconds, such as 0.5, not ${show(fade)}.`);
+    return fade;
+  }
+  function soundOptions(call, options, all) {
+    if (typeof options !== "object" || options === null) throw new Error(`${call} takes { ${all.join(", ")} } after the name, not ${show(options)}.`);
+    for (const key of Object.keys(options)) if (!all.includes(key)) throw new Error(`${call} does not take ${key}. It takes ${all.join(", ")}.`);
+    const { volume = 1, speed = 1, loop = false } = options;
+    if (soundNumber("speed", speed) <= 0) throw new Error(`speed takes a number above 0, such as 1.2, not ${speed}.`);
+    if (typeof loop !== "boolean") throw new Error(`loop takes true or false, not ${show(loop)}.`);
+    return { ...options, volume: loud("volume", volume), speed, loop };
+  }
+  function newSound(call, name, how, owner) {
+    if (typeof name !== "string" || !name) throw new Error(`${call} takes the name of a sound in audio/ or music/, not ${show(name)}.`);
+    const number = ask({ do: call, name, ...how, seed: vary() });
+    // The rest is what a move wants to know of what it moves.
+    return new Sound({ number, volume: how.volume, owner, id: -1, last: null, away: false, moves: null, late: 0, lateAt: -1 });
+  }
+  class Sound {
+    #me;
+    constructor(m) { this.#me = m; }
+    static { ofSound = (o) => o.#me; }
+    get volume() { return this.#me.volume; }
+    set volume(value) {
+      const m = this.#me;
+      m.volume = loud("volume", value);
+      ask({ do: "sound_volume", number: m.number, volume: m.volume });
+    }
+    /** Until it is over or told to stop. */
+    get playing() { return ask({ do: "sound_plays", number: this.#me.number }); }
+    /** Ends it, in so many seconds. */
+    stop(fade = 0) { ask({ do: "end_sound", number: this.#me.number, fade: fadeOf("stop", fade) }); }
+    /** Goes to another volume in so many seconds, as a clip goes to a place. */
+    to(goal, seconds, options) {
+      for (const key of Object.keys(goal ?? {})) if (key !== "volume") throw new Error(`to cannot move ${key} of a sound. It moves volume.`);
+      return move(this, "to", goal, seconds, options);
+    }
+  }
+  const volumes = { all: 1, music: 1 };
+  function turnAll(which, name, value) { volumes[which] = loud(name, value); ask({ do: "volumes", ...volumes }); }
+  const sounds = Object.freeze({
+    /** Plays one piece at a time, also when another scene opens. null ends it. "fade" is for the one that plays now. */
+    music(name, options = {}) {
+      const { fade = 0, ...how } = soundOptions("music", options, ["fade", "volume", "speed", "loop"]);
+      fadeOf("fade", fade);
+      if (name === null) { ask({ do: "music", fade }); return null; }
+      return newSound("music", name, { ...how, fade }, now?.m.owner ?? "");
+    },
+    /** How loud everything is. */
+    get volume() { return volumes.all; },
+    set volume(value) { turnAll("all", "volume", value); },
+    /** How loud the music is besides. */
+    get musicVolume() { return volumes.music; },
+    set musicVolume(value) { turnAll("music", "musicVolume", value); },
+    /** Ends all sounds, and the music. */
+    stop() { ask({ do: "end_sounds" }); },
+  });
+  /** A frame or a button asks for one. */
+  function noise({ name, volume }) {
+    try { newSound("sound", name, { volume, speed: 1, loop: false }, ""); } catch (e) { tell(e.message, ""); }
   }
 
   /** What the scene that opens next is given, and what the one that is open was given. */
@@ -799,7 +879,7 @@ export function strobe(host) {
 
   // A step: these lists one after the other. A call that the engine stops ends step() as well, and the next step() goes
   // on behind it.
-  const buttons = [], gone = [], fresh = [], late = [], calls = [], ends = [], all = [], leaving = [], once = [0];
+  const buttons = [], gone = [], fresh = [], late = [], calls = [], noises = [], ends = [], all = [], leaving = [], once = [0];
   let list = 0, at = 0;
   /** Not all clips are in "all", but those in a menu, or without some that have no object yet. */
   let some = false;
@@ -811,6 +891,7 @@ export function strobe(host) {
     // The mouse was already where they appeared.
     [late, button],
     [calls, answer],
+    [noises, noise],
     [ends, ({ id, label }) => { const o = objects.get(id); if (isThere(o)) emit(o, "end", [label ?? undefined]); }],
     // What is added from here on is updated in the next step.
     [once, gather],
@@ -875,13 +956,14 @@ export function strobe(host) {
     if (!still) steps++;
     const { news, points, input } = JSON.parse(host.step());
     takeIn(input);
-    for (const l of [buttons, gone, fresh, late, calls, ends, leaving]) l.length = 0;
+    for (const l of [buttons, gone, fresh, late, calls, noises, ends, leaving]) l.length = 0;
     const come = new Set();
     for (const one of news) {
       const kind = Object.keys(one)[0], what = one[kind];
       if (kind === "new") come.add(what.id);
       else if (kind === "gone") { come.delete(what); gone.push(what); }
       else if (kind === "call") calls.push(what);
+      else if (kind === "sound") noises.push(what);
       else if (kind === "end") ends.push(what);
       else if (POINTER.includes(kind)) buttons.push({ kind, id: what, point: kind === "press" || kind === "release" ? points.shift() : null });
     }
@@ -956,10 +1038,13 @@ export function strobe(host) {
   // Chance. All of it comes from one row of numbers, so the same seed gives the same game.
 
   let seed = 0, draw = null;
+  /** A second row, for how sounds vary, so that a sound more or less changes nothing else in the game. */
+  let vary = null;
   function sow(value) {
     if (typeof value !== "number" || value >>> 0 !== value) throw new Error(`seed takes a whole number from 0 to 4294967295, not ${show(value)}.`);
     seed = value;
     draw = chance(value);
+    vary = chance(value ^ 0x736f756e);
   }
   sow(host.seed ?? Date.now() >>> 0);
   const listed = (call, list) => { if (!Array.isArray(list)) throw new Error(`random.${call} takes a list, not ${show(list)}.`); };
@@ -1006,9 +1091,9 @@ export function strobe(host) {
   });
   const readData = (name) => readOnce(datas, "data", name, (text) => freeze(JSON.parse(text)));
 
-  for (const one of [Clip, Scene]) { Object.freeze(one.prototype); Object.freeze(one); }
+  for (const one of [Clip, Scene, Sound]) { Object.freeze(one.prototype); Object.freeze(one); }
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 
-  return { api: Object.freeze({ Clip, Scene, data: readData, game, gameMath, keys, pointer, random, table }), step, reload, lost, look: seek };
+  return { api: Object.freeze({ Clip, Scene, data: readData, game, gameMath, keys, pointer, random, sounds, table }), step, reload, lost, look: seek };
 }

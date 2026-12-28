@@ -1,5 +1,6 @@
 //! What the window hears from the mouse, fingers and keys, until the game's next step takes it.
 use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
 use strobe_game::{Finger, Input, Key};
 
 /// One thing that happened, as the window tells it.
@@ -26,12 +27,23 @@ pub struct Point { id: u32, x: f32, y: f32, down: bool, here: bool, #[serde(defa
 #[derive(Debug)]
 enum Event { Point(Point), Key(Key, bool), Typed(String) }
 
+/// Some systems tell a held key that repeats itself as let go and pressed again in the same moment (Linux with an input
+/// method such as fcitx). No finger is that quick, so a press within BLINK takes the letting go back. Nothing repeats
+/// before it was held for a while, so a key that was only tapped is let go at once.
+const BLINK: Duration = Duration::from_millis(10);
+const TAP: Duration = Duration::from_millis(100);
+
+struct Held { key: Key, since: Instant, /** Let go then, if no press follows at once. */ loose: Option<Instant> }
+
 #[derive(Default)]
-pub struct Waiting { list: VecDeque<Event>, held: Vec<Key>, down: HashMap<u32, bool>, wheel: f32 }
+pub struct Waiting { list: VecDeque<Event>, held: Vec<Held>, down: HashMap<u32, bool>, wheel: f32 }
 
 impl Waiting {
     /// Takes in what happened. While the game stands still for a mistake, "still", nothing new is pressed.
-    pub fn add(&mut self, what: What, still: bool) {
+    pub fn add(&mut self, what: What, still: bool) { self.add_at(what, still, Instant::now()) }
+
+    fn add_at(&mut self, what: What, still: bool, now: Instant) {
+        self.settle(now);
         match what {
             What::Pointer(mut p) => {
                 let was = self.down.get(&p.id).copied().unwrap_or(false);
@@ -42,20 +54,35 @@ impl Waiting {
             }
             What::Key { code, key, typed, down } => {
                 if let Some(k) = place(&code, &key) {
-                    let held = self.held.contains(&k);
-                    if down && !held && !still { self.held.push(k); self.list.push_back(Event::Key(k, true)); }
-                    if !down && held { self.held.retain(|h| *h != k); self.list.push_back(Event::Key(k, false)); }
+                    match self.held.iter_mut().find(|h| h.key == k) {
+                        Some(h) if down => h.loose = None,
+                        Some(h) => {
+                            h.loose.get_or_insert(now);
+                            if now - h.since < TAP { self.let_go(|h| h.key == k); }
+                        }
+                        None if down && !still => { self.held.push(Held { key: k, since: now, loose: None }); self.list.push_back(Event::Key(k, true)); }
+                        None => {}
+                    }
                 }
                 if down && !still && !typed.is_empty() { self.list.push_back(Event::Typed(typed)); }
             }
             What::Wheel { by } => if !still { self.wheel += by; }
-            What::Leave => self.list.extend(self.held.drain(..).map(|k| Event::Key(k, false))),
+            What::Leave => self.let_go(|_| true),
         }
     }
 
+    fn let_go(&mut self, which: impl Fn(&Held) -> bool) {
+        self.list.extend(self.held.extract_if(.., |h| which(h)).map(|h| Event::Key(h.key, false)));
+    }
+    /// No press followed: these keys are really let go.
+    fn settle(&mut self, now: Instant) { self.let_go(|h| h.loose.is_some_and(|at| now - at >= BLINK)) }
+
     /// Everything for one step, with places in the scene, which lies in the middle of the view as large as it fits.
     /// A key that is pressed again after it was let go waits for the step after, so the order stays clear.
-    pub fn take(&mut self, view: (u32, u32), scene: [f32; 2]) -> Input {
+    pub fn take(&mut self, view: (u32, u32), scene: [f32; 2]) -> Input { self.take_at(view, scene, Instant::now()) }
+
+    fn take_at(&mut self, view: (u32, u32), scene: [f32; 2], now: Instant) -> Input {
+        self.settle(now);
         let (w, h) = (view.0 as f32, view.1 as f32);
         let scale = (w / scene[0]).min(h / scene[1]).max(f32::MIN_POSITIVE);
         let mut out = Input { wheel: std::mem::take(&mut self.wheel), ..Input::default() };
@@ -124,6 +151,42 @@ mod tests {
         w.add(What::Key { code: "KeyA".into(), key: "a".into(), typed: String::new(), down: false }, true);
         let i = take(&mut w);
         assert_eq!((i.keys_down, i.keys_up, i.typed.as_str()), (vec![Key::A], vec![Key::A], ""));
+    }
+
+    #[test]
+    fn a_held_key_that_is_told_as_let_go_and_pressed_stays_down() {
+        let (mut w, start) = (Waiting::default(), Instant::now());
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let key = |w: &mut Waiting, down: bool, ms: u64| w.add_at(What::Key { code: "ArrowRight".into(), key: String::new(), typed: String::new(), down }, false, at(ms));
+        let take = |w: &mut Waiting, ms: u64| { let i = w.take_at((800, 600), [400.0, 200.0], at(ms)); (i.keys_down, i.keys_up) };
+        key(&mut w, true, 0);
+        assert_eq!(take(&mut w, 1), (vec![Key::Right], vec![]));
+        for ms in (250..1000).step_by(25) {
+            key(&mut w, false, ms);
+            // Even when a step comes in between.
+            assert_eq!(take(&mut w, ms), (vec![], vec![]), "{ms}");
+            key(&mut w, true, ms + 1);
+            assert_eq!(take(&mut w, ms + 16), (vec![], vec![]), "{ms}");
+        }
+        // Really let go, it is told with the next step, and a new press counts.
+        key(&mut w, false, 1000);
+        assert_eq!(take(&mut w, 1004), (vec![], vec![]));
+        assert_eq!(take(&mut w, 1020), (vec![], vec![Key::Right]));
+        key(&mut w, true, 1100);
+        // A tap ends at once.
+        key(&mut w, false, 1150);
+        assert_eq!(take(&mut w, 1151), (vec![Key::Right], vec![Key::Right]));
+        // Pressed again after a real pause, with no step in between, both are told.
+        key(&mut w, true, 2000);
+        assert_eq!(take(&mut w, 2001), (vec![Key::Right], vec![]));
+        key(&mut w, false, 2200);
+        key(&mut w, true, 2230);
+        assert_eq!(take(&mut w, 2231), (vec![], vec![Key::Right]));
+        assert_eq!(take(&mut w, 2247), (vec![Key::Right], vec![]));
+        // Leaving lets go at once.
+        key(&mut w, false, 2500);
+        tell(&mut w, r#"{"do":"leave"}"#);
+        assert_eq!(take(&mut w, 2501), (vec![], vec![Key::Right]));
     }
 
     #[test]

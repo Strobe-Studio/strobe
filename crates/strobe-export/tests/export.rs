@@ -72,9 +72,9 @@ fn a_cancel_or_an_error_leaves_the_folder_as_it_was() {
     let s = wait(&e);
     assert!(t.elapsed() < Duration::from_secs(2) && s.done < s.total && s.out.is_none() && s.error.is_none(), "{s:?}");
     assert_eq!((files(&d), fs::read_to_string(d.join("a.mp4")).unwrap().as_str()), (vec!["a.mp4".into()], "the one before"));
-    // A sound that is no sound: FFmpeg's own words come along.
+    // A sound that is no sound is named.
     fs::write(d.join("bad.wav"), "no sound").unwrap();
-    for (src, says) in [("bad.wav", "FFmpeg could not"), ("gone.wav", "gone.wav")] {
+    for (src, says) in [("bad.wav", "bad.wav: this sound could not be read"), ("gone.wav", "gone.wav")] {
         let mut s = scene(24);
         s.audio = vec![strobe_player::format::Sound { src: src.into(), at: 1, skip: 0.0 }];
         let s = wait(&Export::start(job(&d, s, "a.mp4")).unwrap());

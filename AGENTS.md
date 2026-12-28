@@ -22,7 +22,7 @@
 |---|---|
 | `crates/strobe-player` | The scene format, tweens and drawing. Everything a finished game needs. |
 | `crates/strobe-gpu` | Draws a scene with the graphics card. |
-| `crates/strobe-sound` | Plays sound. No system packages needed. |
+| `crates/strobe-sound` | Reads, mixes and plays sound, for the speaker and for videos alike. No system packages needed. |
 | `crates/strobe-table` | Reads tables: a CSV's text in, cells out. Depends on nothing. |
 | `crates/strobe-game` | A running game: clips that play, stop and move on their own. With the feature `quick` also their TypeScript, through `js/strobe.js`. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |

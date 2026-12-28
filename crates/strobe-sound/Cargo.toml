@@ -1,17 +1,20 @@
 [package]
 name = "strobe-sound"
-description = "Plays a Strobe scene's sound files. The file readers are built in, so nothing has to be installed."
+description = "Plays and mixes a Strobe scene's sound files. The file readers are built in, so nothing has to be installed."
 version.workspace = true
 edition.workspace = true
 license = "Apache-2.0"
 
+[features]
+default = ["cpal"]
+# The speaker. Without it there are only the files and the mixing, which need no system.
+cpal = ["kira/cpal", "dep:cpal"]
+
 [dependencies]
 strobe-player = { path = "../strobe-player" }
-kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
+serde_json = "1"
+kira = { version = "0.12", default-features = false, features = ["mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
 
 # On Linux, sound goes straight to PulseAudio or PipeWire, or to ALSA when neither runs.
 [target.'cfg(target_os = "linux")'.dependencies]
-cpal = { version = "0.18", features = ["pulseaudio"] }
-
-[dev-dependencies]
-serde_json = "1"
+cpal = { version = "0.18", features = ["pulseaudio"], optional = true }

@@ -3,7 +3,8 @@ mod camera;
 
 use camera::Camera;
 use serde::Serialize;
-use std::io::{ErrorKind, Read, Write};
+use std::collections::HashMap;
+use std::io::{BufWriter, ErrorKind, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -12,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use strobe_core::{Project, project::library};
 use strobe_player::{Library, Painter, Scene};
+use strobe_sound::{Mix, Take, take};
 
 /// What to make. It owns its scene, so the original can change meanwhile.
 pub struct Job {
@@ -156,7 +158,8 @@ fn make(job: &Job, plan: &Plan, done: &AtomicU32, cancel: &AtomicBool) -> Result
     // Captions go beside the video, for sites that take a file, and into it, for players that can turn them on.
     let beside = (!words.is_empty()).then(|| Draft::new(&job.out.with_extension("srt")));
     if let Some(b) = &beside { std::fs::write(&b.temp, words).map_err(|e| format!("{} could not be saved: {e}", b.out.display()))?; }
-    let mut command = ffmpeg(job, plan, &draft.temp, beside.as_ref().map(|b| b.temp.as_path()))?;
+    let sound = if scene.audio.is_empty() { None } else { Some(Sound::make(job, plan, &go)?) };
+    let mut command = ffmpeg(scene, plan, &draft.temp, sound.as_ref().map(|s| s.0.as_path()), beside.as_ref().map(|b| b.temp.as_path()));
     if job.gentle { step_back_too(&mut command); }
     let mut child = Running(command.spawn().map_err(|e| if e.kind() == ErrorKind::NotFound { MISSING.into() } else { format!("FFmpeg could not start: {e}") })?);
     let (mut pipe, mut says) = (child.0.stdin.take().ok_or("FFmpeg takes no pictures.")?, child.0.stderr.take().ok_or("FFmpeg says nothing.")?);
@@ -184,31 +187,62 @@ const MISSING: &str = if cfg!(target_os = "macos") { "Making a video needs FFmpe
     else if cfg!(windows) { "Making a video needs FFmpeg, which is not on this computer. Install it with: winget install ffmpeg. Then start Strobe again." }
     else { "Making a video needs FFmpeg, which is not on this computer. Install the package \"ffmpeg\" with your system's software manager." };
 
+/// The scene's sound between two frames as a WAV file, as long as the picture. Gone when it is let go.
+struct Sound(PathBuf);
+impl Drop for Sound { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
+
+impl Sound {
+    const RATE: u32 = 48_000;
+
+    fn make(job: &Job, plan: &Plan, go: &dyn Fn() -> Result<(), String>) -> Result<Sound, String> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        // A scene may use a file often.
+        let mut read: HashMap<String, Arc<Take>> = HashMap::new();
+        let mut load = |src: &str| {
+            go()?;
+            let take = match read.get(src) {
+                Some(t) => t.clone(),
+                None => {
+                    let bytes = std::fs::read(job.project.info(src)?.0).map_err(|e| format!("{src} could not be read: {e}"))?;
+                    let t = Arc::new(take::read(bytes).map_err(|e| format!("{src}: {e}"))?);
+                    read.insert(src.into(), t.clone());
+                    t
+                }
+            };
+            Ok((take, job.project.tuning(src)?))
+        };
+        let (mut mix, wrong) = Mix::new(&job.scene, plan.first, &mut load);
+        go()?;
+        if !wrong.is_empty() { return Err(wrong.join("\n")) }
+        let sound = Sound(std::env::temp_dir().join(format!("strobe-{}-{}.wav", std::process::id(), NEXT.fetch_add(1, Relaxed))));
+        let why = |e: std::io::Error| format!("The sound could not be saved in {}: {e}", std::env::temp_dir().display());
+        let mut wav = take::Wav::new(BufWriter::new(std::fs::File::create(&sound.0).map_err(why)?), Self::RATE).map_err(why)?;
+        let mut left = ((plan.last - plan.first + 1) as f64 / job.scene.fps as f64 * Self::RATE as f64).round() as usize;
+        let mut part = vec![[0.0; 2]; Self::RATE as usize];
+        while left > 0 {
+            go()?;
+            let n = left.min(part.len());
+            mix.fill(&mut part[..n], Self::RATE);
+            wav.add(&part[..n]).map_err(why)?;
+            left -= n;
+        }
+        wav.finish().map_err(why)?;
+        Ok(sound)
+    }
+}
+
 /// The command that turns raw pictures into a video with the scene's sound and captions.
-fn ffmpeg(job: &Job, plan: &Plan, out: &Path, words: Option<&Path>) -> Result<Command, String> {
-    let scene = &job.scene;
+fn ffmpeg(scene: &Scene, plan: &Plan, out: &Path, sound: Option<&Path>, words: Option<&Path>) -> Command {
     let mut c = Command::new("ffmpeg");
     c.args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", plan.size.0, plan.size.1), "-r", &scene.fps.to_string(), "-i", "-"]);
-    let from = (plan.first - 1) as f32 / scene.fps;
-    // Each sound starts at its frame, seen from the first frame drawn.
-    let mut sounds = vec![];
-    for s in &scene.audio {
-        let at = (s.at.max(1) - 1) as f32 / scene.fps - from;
-        sounds.push((job.project.info(&s.src)?.0, at.max(0.0), s.skip + (-at).max(0.0)));
-    }
-    for (src, _, skip) in &sounds { c.args(["-ss", &skip.to_string(), "-i"]).arg(src); }
-    if let Some(words) = words {
-        c.arg("-i").arg(words).args(["-map", &format!("{}:s", sounds.len() + 1), "-c:s", "mov_text"]);
-        if sounds.is_empty() { c.args(["-map", "0:v"]); }
-    }
-    if !sounds.is_empty() {
-        let delays: String = sounds.iter().enumerate().map(|(i, (_, at, _))| format!("[{}:a]adelay={}:all=1[a{i}];", i + 1, (at * 1000.0) as u32)).collect();
-        let names: String = (0..sounds.len()).map(|i| format!("[a{i}]")).collect();
-        c.args(["-filter_complex", &format!("{delays}{names}amix=inputs={}:normalize=0[a]", sounds.len()), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]);
-    }
+    if let Some(sound) = sound { c.arg("-i").arg(sound); }
+    if let Some(words) = words { c.arg("-i").arg(words); }
+    c.args(["-map", "0:v"]);
+    if sound.is_some() { c.args(["-map", "1:a", "-c:a", "aac", "-b:a", "192k"]); }
+    if words.is_some() { c.args(["-map", if sound.is_some() { "2:s" } else { "1:s" }, "-c:s", "mov_text"]); }
     c.args(["-t", &((plan.last - plan.first + 1) as f32 / scene.fps).to_string(), "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
     c.arg(out).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
-    Ok(c)
+    c
 }
 
 fn picture(path: &Path, size: (u32, u32), pixels: &[u8]) -> Result<(), Box<dyn std::error::Error>> {

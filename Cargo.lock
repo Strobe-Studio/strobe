@@ -2249,6 +2249,7 @@ dependencies = [
  "serde_json",
  "strobe-game",
  "strobe-player",
+ "strobe-sound",
 ]
 
 [[package]]
@@ -2262,6 +2263,7 @@ dependencies = [
  "strobe-core",
  "strobe-gpu",
  "strobe-player",
+ "strobe-sound",
 ]
 
 [[package]]

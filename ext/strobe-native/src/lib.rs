@@ -12,7 +12,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use strobe_core::settings::Place;
 use strobe_core::{Checker, Drawing, Editor, Project, Scenes, Settings};
 use strobe_export::{Export, Job, State};
-use strobe_sound::Speaker;
+use strobe_sound::{File, Speaker};
 
 /// The open project and its open scenes: the window changes them, and the stage's thread draws the current one.
 static OPEN: Mutex<Option<Scenes>> = Mutex::new(None);
@@ -167,6 +167,9 @@ impl Studio {
         let scenes = o.as_mut().ok_or(CLOSED)?;
         let error = scenes.open(&path)?;
         *SENT.lock().unwrap_or_else(|e| e.into_inner()) = Value::Null;
+        // Read in the background, so that they are there at Play. What is wrong with them is said then.
+        let project = scenes.project();
+        speaker().prepare(scenes.current().into_iter().flat_map(|e| &e.scene.audio).filter_map(|s| Some((project.info(&s.src).ok()?.0, project.stamp(&s.src).ok()?))));
         Ok(with(scenes.current().ok_or("No scene is open.")?, error))
     }
 
@@ -221,11 +224,12 @@ impl Studio {
     /// Stops the export and removes what it had made. exportState stays busy for a moment.
     pub fn export_cancel() { if let Some(e) = EXPORT.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { e.cancel(); } }
 
-    /// Plays the open scene's sound from this frame.
+    /// Plays the open scene's sound from this frame, with the files and what is set for them as they are now. A file
+    /// that is still being read comes in at the right place once it is ready.
     pub fn sound(frame: u32) -> Result<(), String> {
         // Copied out, so opening the sound does not hold up the stage.
         let (project, scene) = { let o = open(); let s = o.as_ref().ok_or(CLOSED)?; (s.project().clone(), s.current().ok_or("No scene is open.")?.scene.clone()) };
-        speaker().play(|p| project.resolve(p), &scene, frame)
+        speaker().play(|p| Ok(File { path: project.info(p)?.0, stamp: project.stamp(p)?, tuning: project.tuning(p)? }), &scene, frame)
     }
 
     /// Stops the sound.

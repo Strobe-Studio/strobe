@@ -66,6 +66,13 @@ pub fn check(project: &Project) -> Vec<Finding> {
     for f in files.iter().filter(|f| f.path.starts_with("tests/") && f.path.ends_with(script::END)) {
         match project.read(&f.path) { Ok((text, _)) => for w in script::read(&text, &files).err().into_iter().flatten() { say(&f.path, Some(w.line), w.says); }, Err(e) => say(&f.path, None, e) }
     }
+    // Settings beside a sound or a song. In references/ anything may lie.
+    for f in files.iter().filter(|f| !f.path.starts_with("references/")) {
+        let Some(of) = f.path.strip_suffix(".yaml").filter(|of| Project::beside(of).is_some()) else { continue };
+        if !there.contains(of) { say(&f.path, None, format!("holds the settings of {}, which does not exist", of.rsplit('/').next().unwrap_or(of))); }
+        // What stands beside a song is not a sound's.
+        else if crate::project::kind(of) == "sound" && let Err(w) = project.tuned(of) { say(&w.path, w.line, w.says); }
+    }
     // Yours are not the project's business.
     for f in settings::in_project(project) { say(&f.path, f.line, f.says); }
     for f in &files { if let Some(e) = misplaced(f, &there) { say(&f.path, None, e); } }

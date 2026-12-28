@@ -1,4 +1,5 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
+use crate::check::Finding;
 use crate::scene_text::{self, Notes};
 use crate::settings::{Settings, blank, understood};
 use crate::yaml;
@@ -11,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use strobe_sound::Tuning;
 use strobe_player::{names, Art, Kind, Library, Picture, Scene, Shape, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
@@ -242,8 +244,14 @@ impl Project {
         Ok(full)
     }
 
-    /// The project's files that are not hidden, by path, as many as the window is told about.
-    pub fn files(&self) -> Vec<Entry> { self.list(MAX_FILES) }
+    /// The project's files that are not hidden, by path, as many as the window is told about. Settings beside a sound or
+    /// a song are part of it and not a file of their own, as long as it is there.
+    pub fn files(&self) -> Vec<Entry> {
+        let mut all = self.list(MAX_FILES);
+        let there: HashSet<String> = all.iter().filter_map(|f| Self::beside(&f.path)).collect();
+        all.retain(|f| !there.contains(&f.path));
+        all
+    }
 
     /// The same with a limit of your own. usize::MAX is all of them.
     pub fn list(&self, most: usize) -> Vec<Entry> {
@@ -280,6 +288,42 @@ impl Project {
     pub fn read(&self, path: &str) -> Result<(String, String), String> {
         let (bytes, stamp) = self.load(path, MAX_TEXT)?;
         Ok((text(path, bytes)?, stamp))
+    }
+
+    /// The file with the settings of a sound or a song, whether it is there or not. None for all other files.
+    pub fn beside(path: &str) -> Option<String> { matches!(kind(path), "sound" | "music").then(|| format!("{path}.yaml")) }
+
+    /// What is set for a sound in the file beside it. Without one it plays as it is.
+    pub fn tuning(&self, path: &str) -> Result<Tuning, String> { self.tuned(path).map_err(|f| f.to_string()) }
+
+    /// The same, and what is wrong with its line.
+    pub(crate) fn tuned(&self, path: &str) -> Result<Tuning, Finding> {
+        let Some(file) = Self::beside(path) else { return Ok(Tuning::default()) };
+        let bad = |line: Option<usize>, says: String| Finding { path: file.clone(), line: line.map(|n| n as u32), says };
+        if self.stamp(&file).map_err(|e| bad(None, e))?.is_empty() { return Ok(Tuning::default()) }
+        let text = self.read(&file).map_err(|e| bad(None, e))?.0;
+        let value = yaml::read(&text).map_err(|w| bad(Some(w.line), w.says))?;
+        Tuning::from_value(&value).map_err(|w| bad(if w.field.is_empty() { Some(1) } else { yaml::line(&text, &[&w.field]) }, w.says))
+    }
+
+    /// Sets how a sound plays, in the file beside it. Comments in it stay, and it goes when nothing is set any more.
+    pub fn tune(&self, path: &str, tuning: &Tuning) -> Result<(), String> {
+        let Some(file) = Self::beside(path).filter(|_| kind(path) == "sound") else { return Err(format!("{path} is not a sound.")) };
+        let new = tuning.to_value();
+        // Nothing is written that could not be read again.
+        Tuning::from_value(&new).map_err(|w| w.says)?;
+        let stamp = self.stamp(&file)?;
+        if stamp.is_empty() { return if tuning.is_plain() { Ok(()) } else { self.write(&file, &yaml::text(&new), Some("")).map(|_| ()) } }
+        // One that cannot be read may hold what somebody still wants.
+        let old = self.tuned(path).map_err(|f| format!("{f} Mend this first. Nothing was changed."))?.to_value();
+        if tuning.is_plain() {
+            if self.stamp(&file)? != stamp { return Err(CHANGED.into()) }
+            return fs::remove_file(self.resolve(&file)?).map_err(|e| format!("{file} could not be taken away: {e}"))
+        }
+        let (Value::Object(old), Value::Object(new)) = (old, new) else { return Ok(()) };
+        let changes: Vec<yaml::Change> = old.keys().chain(new.keys().filter(|n| !old.contains_key(*n))).filter(|n| old.get(*n) != new.get(*n)).map(|n| (vec![n.clone()], new.get(n).cloned())).collect();
+        let text = yaml::set_all(&self.read(&file)?.0, &changes).map_err(|w| format!("{file}:{}: {}", w.line, w.says))?;
+        self.write(&file, &text, Some(&stamp)).map(|_| ())
     }
 
     /// A scene or clip, read and checked, and its stamp.

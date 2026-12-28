@@ -9,6 +9,7 @@ license = "AGPL-3.0-only"
 strobe-core = { path = "../strobe-core" }
 strobe-player = { path = "../strobe-player" }
 strobe-gpu = { path = "../strobe-gpu" }
+strobe-sound = { path = "../strobe-sound", default-features = false }
 pollster = "0.4"
 png = "0.18"
 serde = { version = "1", features = ["derive"] }

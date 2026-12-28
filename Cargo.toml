@@ -12,3 +12,15 @@ edition = "2024"
 quickjs-jit-sys = { opt-level = 2 }
 quickjs-jit-core = { opt-level = 2 }
 serde_json = { opt-level = 2 }
+# So are the readers of sound files: a song of 4 minutes takes most of a minute.
+kira = { opt-level = 2 }
+symphonia = { opt-level = 2 }
+symphonia-bundle-flac = { opt-level = 2 }
+symphonia-bundle-mp3 = { opt-level = 2 }
+symphonia-codec-pcm = { opt-level = 2 }
+symphonia-codec-vorbis = { opt-level = 2 }
+symphonia-common = { opt-level = 2 }
+symphonia-core = { opt-level = 2 }
+symphonia-format-ogg = { opt-level = 2 }
+symphonia-format-riff = { opt-level = 2 }
+symphonia-metadata = { opt-level = 2 }

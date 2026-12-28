@@ -2643,6 +2643,7 @@ dependencies = [
  "serde_json",
  "strobe-game",
  "strobe-player",
+ "strobe-sound",
 ]
 
 [[package]]
@@ -2656,6 +2657,7 @@ dependencies = [
  "strobe-core",
  "strobe-gpu",
  "strobe-player",
+ "strobe-sound",
 ]
 
 [[package]]
@@ -2716,6 +2718,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "kira",
+ "serde_json",
  "strobe-player",
 ]
 

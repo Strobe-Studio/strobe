@@ -54,6 +54,8 @@ fn the_template_is_whole_and_its_examples_work() {
     for (path, text) in GUIDES {
         // The settings in their own guide are read in settings.rs. Play scripts, the only JSON, are played by a test of the command.
         for b in blocks(text, "yaml").into_iter().filter(|_| !path.contains("/settings/")) {
+            // The settings of a sound, in the guide to where files go.
+            if path.contains("/project-layout/") { assert!(!strobe_sound::Tuning::from_value(&strobe_core::yaml::read(b).unwrap()).unwrap().is_plain()); continue }
             scenes += 1;
             let text = whole(b);
             assert_eq!(tidy(&text).unwrap_or_else(|e| panic!("{path}: {e}\n{text}")), text, "{path}: not in the form that Strobe writes");

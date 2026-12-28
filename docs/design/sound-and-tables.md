@@ -19,6 +19,7 @@ vary: 0.05
 ```
 
 - `start` and `end` in seconds of the file. `volume` 1 is as recorded, up to 4. `pitch` in half steps; like a tape, higher is also shorter. `vary` changes pitch and volume a little each time, by at most this part, so ten footsteps are not the same footstep.
+- Whoever changes it writes only what differs, and the file goes when nothing does. A mistake in it is named with its line by `strobe check`.
 - The Files list does not show these files. Moving or renaming a sound takes them along.
 - It applies wherever the sound is used. One use can add its own.
 

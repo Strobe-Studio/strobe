@@ -46,7 +46,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | the running game | not a file | the tab **Play**, see below |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
 
-Folders and files starting with a dot are not listed. Names show their extension, except scenes and library items.
+Folders and files starting with a dot are not listed, nor are the settings beside a sound or a song (`audio/jump.wav.yaml`). Names show their extension, except scenes and library items.
 
 ## Shared pieces
 

@@ -8,6 +8,7 @@ license = "AGPL-3.0-only"
 [dependencies]
 strobe-player = { path = "../strobe-player" }
 strobe-game = { path = "../strobe-game" }
+strobe-sound = { path = "../strobe-sound", default-features = false }
 serde = { version = "1", features = ["derive"] }
 # With preserve_order, what stands first in a file stays first. With float_roundtrip, a number read and written again
 # stays the same to its last digit.

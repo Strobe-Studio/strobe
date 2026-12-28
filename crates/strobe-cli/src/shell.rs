@@ -4,7 +4,7 @@ use crate::tools::{self, Answer, Group, Place, TEXT, TOOLS, Tool, Wrong, listed,
 use crate::words::{self, Run, WORDS, Word, unknown};
 use crate::{out, settings, window};
 use serde_json::{Map, Value, json};
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::Path;
 use strobe_core::Project;
 use strobe_game::hint;
@@ -40,8 +40,9 @@ fn run(args: Vec<String>) -> Result<i32, Wrong> {
     }
     if let Some(tool) = tools::find(name) {
         let Some(input) = typed(tool, rest, &mut common)? else { return page(name).map(|p| show(&p)) };
+        let told = tool.name == "settings" && input["do"] == "set" && input["name"].as_str().is_some_and(settings::is_key) && !rest.iter().any(|a| a == "-" || a == "--value=-");
         // Here one wants to see how it is typed.
-        return with(tool, input, &common).map_err(|w| if w.code == "missing-field" && w.hint.as_ref().is_some_and(|h| h.ends_with(tool.example)) { Wrong { hint: Some(format!("An example: {}", tool.shell[0])), ..w } } else { w })
+        return with(tool, input, &common).map_err(|w| if w.code == "missing-field" && w.hint.as_ref().is_some_and(|h| h.ends_with(tool.example)) { Wrong { hint: Some(format!("An example: {}", tool.shell[0])), ..w } } else { w }).inspect(|_| if told { complain!("The key stands in the history of your shell now. With - in its place, Strobe asks for it and does not show it."); })
     }
     let Some(word) = words::find(name) else { return Err(no_command(name)) };
     if rest.iter().any(|a| a == "--help" || a == "-h") { return page(name).map(|p| show(&p)) }
@@ -180,7 +181,12 @@ fn twice(name: &str, long: bool) -> Wrong { Wrong::written(format!("{name} is th
 
 /// The words without an option, each for the field that it stands for.
 fn places(tool: &Tool, fields: &Map<String, Value>, plain: Vec<String>, pipe: &mut bool) -> Result<Vec<(String, Value)>, Wrong> {
-    if tool.name == "settings" { return Ok(settings::words(&plain)?.into_iter().map(|(n, v)| (n.into(), v.into())).collect()) }
+    if tool.name == "settings" {
+        let mut plain = plain;
+        // A key with - is asked for, or read from the pipe, so that it stands in no history.
+        if let [way, name, value] = &mut plain[..] && way == "set" && settings::is_key(name) && value == "-" { *value = asked_for(name, pipe)?; }
+        return Ok(settings::words(&plain)?.into_iter().map(|(n, v)| (n.into(), v.into())).collect())
+    }
     let (mut out, mut it) = (vec![], plain.into_iter());
     let args = if tool.name == "window" { window::args(it.as_slice().first().map(String::as_str)) } else { tool.args };
     for name in args {
@@ -198,6 +204,12 @@ fn places(tool: &Tool, fields: &Map<String, Value>, plain: Vec<String>, pipe: &m
 fn read_long(field: &Value, text: String) -> Value { if field["type"] == "array" { text.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().into() } else { text.into() } }
 
 fn from_pipe(pipe: &mut bool) -> Result<String, Wrong> { if std::mem::replace(pipe, true) { Err(Wrong::written("- stands there twice, but there is only one pipe.", "Give the other one with a file.")) } else { piped() } }
+
+/// A key: from the pipe, or typed without being shown.
+fn asked_for(name: &str, pipe: &mut bool) -> Result<String, Wrong> {
+    if !std::io::stdin().is_terminal() { return Ok(from_pipe(pipe)?.trim().to_owned()) }
+    rpassword::prompt_password(format!("{name} (it does not show while you type): ")).map(|k| k.trim().to_owned()).map_err(|e| Wrong::from(format!("The key could not be read: {e}.")))
+}
 
 fn word(field: &Value, v: String, pipe: &mut bool) -> Result<Value, Wrong> { if v == "-" && long(field) { Ok(read_long(field, from_pipe(pipe)?)) } else { Ok(v.into()) } }
 

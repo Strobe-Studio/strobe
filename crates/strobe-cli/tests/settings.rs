@@ -45,7 +45,7 @@ fn settings_are_found_changed_and_put_back() {
     assert!(out.lines().count() == 4 && out.lines().next().unwrap().starts_with("playback.loop: false ") && out.contains(&format!("{}:2\n", file.display())), "{out}");
     let list = r.json("outside", &["list", "new shapes"]);
     assert_eq!((list.as_array().unwrap().len(), &list[2]["name"], &list[2]["value"], &list[2]["default"], &list[2]["line"], &list[2]["place"]), (4, &json!("drawing.width"), &json!(7), &json!(4), &json!(2), &json!("both")));
-    assert!(r.says("outside", &["list"]).matches("It takes").count() == 34 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
+    assert!(r.says("outside", &["list"]).matches("It takes").count() == 42 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
     assert_eq!(r.says("outside", &["unset", "drawing.width"]), "drawing.width is 4 now: the default.\n");
     assert_eq!(r.json("outside", &["get", "drawing.width"])["from"], "default");
     let (code, _, err) = r.run("outside", &["set", "drawing.width", "wide"]);
@@ -85,9 +85,9 @@ fn mistakes_examples_and_files() {
     for (word, begins) in [("preferences", "# preferences.yaml"), ("project", "# strobe.yaml")] { assert!(r.says("outside", &["example", word]).starts_with(begins)); }
     assert!(r.json("outside", &["example", "preferences"])["text"].as_str().unwrap().contains("width: 4"));
     assert!(r.run("outside", &["example", "nothing"]).2.contains("There are preferences, grids"));
-    assert_eq!((r.says("outside", &["files"]).lines().count(), r.says("film", &["files"]).lines().count()), (7, 8));
+    assert_eq!((r.says("outside", &["files"]).lines().count(), r.says("film", &["files"]).lines().count()), (6, 7));
     let files = r.json("film", &["files"]);
-    assert_eq!((&files[0]["there"], &files[1]["there"], &files[7]["file"]), (&json!(true), &json!(false), &json!("strobe.yaml")));
+    assert_eq!((&files[0]["there"], &files[1]["there"], &files[6]["file"]), (&json!(true), &json!(false), &json!("strobe.yaml")));
     assert!({ let (code, _, err) = r.run("outside", &["wrong"]); code == 2 && err.contains("do is \"wrong\". It takes one of list, get, set,") });
 }
 

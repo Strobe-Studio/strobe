@@ -1,13 +1,15 @@
 // The Preferences page. It is made from the list of settings in crates/strobe-core/src/settings.rs and knows no setting by its
-// name: a row follows from its kind. Only layouts and the keys of commands, which are many of a kind, have views of their own.
+// name: a row follows from its kind. Only what is many of a kind has views of its own: layouts, the keys of commands, and
+// in src/models.tsx models and the keys for services.
 import { Clipboard, computed, effect, type InputRef, type JSX, type KeyEvent, keymap, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { ContextMenu, Input, Menu, Switch } from "nsh/base";
 import { asBound, calledOf, type Command, FIXED, keysOf, keysSetting, recording, strokesOf, whoHas } from "./commands";
 import { connect } from "./door";
 import { reveal } from "./files";
 import { Icon } from "./icons";
+import { Keys as ServiceKeys, Models, slotsWith } from "./models";
 import { Swatch } from "./properties";
-import { type Entry, got, isLayoutWritten, isOurs, type Layout, layouts, list, type Mistake, putBack, removeLayout, renameLayout, type SettingKind, setSetting, settingsFolder, wordsOf, wrong } from "./settings";
+import { type Entry, got, isLayoutWritten, isOurs, keys, type Layout, layouts, list, type Mistake, models, putBack, removeLayout, renameLayout, type SettingKind, setSetting, settingsFolder, wordsOf, wrong } from "./settings";
 import { attempt, project, scene, tell } from "./studio";
 import { mineOf, openAt, openMistake, part, pickLayout, wanted, wantsSearch } from "./tabs";
 import { Button, Field, Item, POPUP, RING, Scrub } from "./ui";
@@ -15,13 +17,13 @@ import { Button, Field, Item, POPUP, RING, Scrub } from "./ui";
 /** The part with the lines for other programs. It has no setting. */
 const CONNECT = "Connect an agent";
 /** The parts, in this order. One that has no setting does not show. */
-const PARTS = ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", CONNECT, "Models", "Export"];
+const PARTS = ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", CONNECT, "Models", "Keys", "Export"];
 /** Narrower than this, the parts stand over the rows. */
 const NARROW = 620;
 /** From so many choices on they are in a menu. */
 const MANY = 5;
 
-const Dim = (props: { children: string }) => <Text class="text-xs text-muted-foreground">{props.children}</Text>;
+export const Dim = (props: { children: string }) => <Text class="text-xs text-muted-foreground">{props.children}</Text>;
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 /** A value as a person says it. */
 const said = (value: unknown): string => (Array.isArray(value) ? value.join(" × ") : value === true ? "on" : value === false ? "off" : String(value));
@@ -38,7 +40,7 @@ const valueOf = (e: Entry) => {
   return (written(e) ?? (isHere(e) ? g?.mine : null))?.value ?? g?.usual;
 };
 /** Whether the file that a row changes cannot be read. Then nothing is written to it. */
-const isBroken = (file: string, here: boolean) => wrong().some((m) => !m.name && (here ? m.project : m.path === file));
+export const isBroken = (file: string, here: boolean) => wrong().some((m) => !m.name && (here ? m.project : m.path === file));
 const change = (name: string, value: unknown, here: boolean) => attempt(() => setSetting(name, value, here));
 
 /** Opens the file that something stands in, at its line. */
@@ -125,6 +127,11 @@ function Control(props: { kind: SettingKind; name: string; label: string; value:
         </View>
       );
     }
+    // These are only in models and keys, which have views of their own.
+    case "command":
+    case "free":
+    case "key":
+      return null;
     case "keys":
       return <Keys name={props.name} label={props.label} keys={strokesOf(props.value).map(asBound)} />;
   }
@@ -226,14 +233,14 @@ function Keys(props: { name: string; label: string; keys: string[] }) {
 // ---- rows ----
 
 /** Mistakes in the engine's words. */
-function Mistakes(props: { of: Mistake[] }) {
+export function Mistakes(props: { of: Mistake[] }) {
   return (
     <View>
       {props.of.map((m) => (
         <View role="alert" accessibilityLabel={wordsOf(m)} class="my-1 pl-3 pr-2 py-1.5 flex-row items-center gap-3 rounded-md bg-input">
           <Icon name="warn" size={14} class="tint-primary" />
           <Text class="flex-1 min-w-0 text-sm text-foreground">{wordsOf(m)}</Text>
-          <Button label="Open the file" onPress={() => openMistake(m)} />
+          <Button label={m.path === "keys.yaml" ? "Show the file" : "Open the file"} onPress={() => openMistake(m)} />
         </View>
       ))}
     </View>
@@ -431,21 +438,25 @@ const words = computed(() => wanted().trim().toLowerCase());
 const has = (...texts: string[]) => texts.some((t) => t.toLowerCase().includes(words()));
 const alike = (a: { length: number }, b: { length: number }) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Whether a setting has a free name for a command or for a layout. Those have rows of their own. */
-const isForMany = (e: Entry) => e.name.includes("*");
+const first = (name: string) => name.split(".")[0];
+/** Whether a part has the settings with this first word. */
+const holds = (p: string, word: string) => list().settings.some((e) => e.part === p && first(e.name) === word);
+/** Whether a setting has a free name, or is about something that has. Those have rows of their own. */
+const isForMany = (e: Entry) => e.name.includes("*") || first(e.name) === "models";
 const partsNow = computed(() => PARTS.filter((p) => p === CONNECT || list().settings.some((e) => e.part === p)), { equals: alike });
 const rowsOf = (p: string) => list().settings.filter((e) => e.part === p && !isForMany(e) && has(e.name, e.about));
 /** Whether this part has the keys of commands, or the layouts: a setting with free names of that kind. */
 const hasCommands = (p: string) => list().settings.some((e) => e.part === p && isForMany(e) && e.kind.is === "keys");
-const hasLayouts = (p: string) => list().settings.some((e) => e.part === p && isForMany(e) && e.kind.is !== "keys");
+const hasLayouts = (p: string) => holds(p, "layouts");
+const hasModels = (p: string) => holds(p, "models") && !!slotsWith(has).length;
+const hasKeys = (p: string) => holds(p, "keys") && (has("keys", "key") || keys().some((k) => has(k)));
 const commandsOf = (p: string) => (hasCommands(p) ? FIXED.filter((c) => has(calledOf(c), keysSetting(c.id))) : []);
 const layoutsOf = (p: string) => (hasLayouts(p) ? layouts().filter((l) => has(l.name, `layouts.${l.name}`)).map((l) => l.name) : []);
-const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length;
+const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length || hasModels(p) || hasKeys(p);
 
 /** How agents are connected. It is looked up again each time the page opens. */
 const lines = signal(connect());
 
-const first = (name: string) => name.split(".")[0];
 /** The mistakes that stand over a whole part: those of files that cannot be read, and those about no row. */
 function mistakesOver(p: string) {
   const all = list().settings;
@@ -453,7 +464,8 @@ function mistakesOver(p: string) {
   return wrong().filter((m) => {
     const isIn = (e: Entry) => (m.project ? e.place !== "mine" : e.in === m.path);
     if (!m.name) return all.some((e) => e.part === p && isIn(e));
-    if (rows.has(m.name)) return false;
+    // What makes pictures says it where it stands. Of a slot that there is not, it is said here.
+    if (rows.has(m.name) || models().some((s) => `${m.name}.`.startsWith(`models.${s.slot}.`))) return false;
     return (all.find((e) => first(e.name) === first(m.name!)) ?? all.find(isIn))?.part === p;
   });
 }
@@ -468,11 +480,16 @@ function Part(props: { name: string; titled: boolean }) {
   const commands = computed(() => commandsOf(p), { equals: (a, b) => a.map((c) => c.id).join() === b.map((c) => c.id).join() });
   const menus = computed(() => [...new Set(commands().map((c) => c.menu))], { equals: alike });
   const names = computed(() => layoutsOf(p), { equals: alike });
+  // Asked in the view itself, each change would build them anew, and what is open in them would close.
+  const withModels = computed(() => hasModels(p));
+  const withKeys = computed(() => hasKeys(p));
   return (
     <View accessibilityLabel={p}>
       {props.titled ? <Heading>{p}</Heading> : null}
       {over().length ? <Mistakes of={over()} /> : null}
       {p === CONNECT ? <Connecting /> : null}
+      {withModels() ? <Models find={has} /> : null}
+      {withKeys() ? <ServiceKeys find={(...t) => has("keys", "key", ...t)} /> : null}
       <Each of={rows()} key={(e) => e.name}>
         {(e, i) => (
           // Rows about one thing stand together.

@@ -2,7 +2,7 @@
 //! own. How the files behave is in docs/design/settings.md. A new setting is one entry in SETTINGS and nothing else.
 use crate::check::Finding;
 use crate::project::{CHANGED, FILE, Project, folder_name, own_file, put_file, slug, stamp_of};
-use crate::yaml;
+use crate::{keys, models, yaml};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::fs;
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use strobe_game::hint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum File { Preferences, Grids, Layouts, Shortcuts, Agents, Models, Keys, Project }
+pub enum File { Preferences, Grids, Layouts, Shortcuts, Models, Keys, Project }
 
 /// Whose a setting is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +25,13 @@ pub enum Kind { YesNo, Number { min: f64, max: f64, whole: bool }, Words, Color 
     /// Two whole numbers.
     Size { min: f64, max: f64 },
     /// What to press: a stroke such as ctrl+shift+d, a list of at most 3, or none.
-    Keys }
+    Keys,
+    /// A program to run: its path, or a list with what it is given.
+    Command,
+    /// Any value, such as what is sent to a service.
+    Free,
+    /// A key for a service. It is written, and never shown.
+    Key }
 
 #[derive(Clone, Debug)]
 pub struct Setting {
@@ -37,7 +43,7 @@ pub struct Setting {
     /// As it is written in YAML.
     pub default: &'static str,
     pub place: Place,
-    /// The part of the Preferences page: General, Look, Stage and grids, Layouts, Shortcuts, Agents, Models or Export.
+    /// The part of the Preferences page: General, Look, Stage and grids, Layouts, Shortcuts, Agents, Models, Keys or Export.
     pub part: &'static str,
 }
 
@@ -68,6 +74,32 @@ pub const SETTINGS: &[Setting] = &[
     one("layouts.*.split", "How much of the width the left side has. With none there is one side.", Kind::Part { min: 0.2, max: 0.8 }, "none", Place::Mine, "Layouts"),
     one("layouts.*.footer", "Whether the row at the bottom shows.", Kind::YesNo, "true", Place::Mine, "Layouts"),
     one("shortcuts.*", "The keys for a command of the window.", Kind::Keys, "none", Place::Mine, "Shortcuts"),
+    one("models.image.use", "What makes pictures: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.video.use", "What makes videos: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.sound.use", "What makes sounds: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.music.use", "What makes music: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.voice.use", "What speaks a text: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.cutout.use", "What cuts a figure out of a picture: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.between.use", "What draws the pictures between two others: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.lipsync.use", "What moves a mouth to a voice: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
+    one("models.*.*.url", "The web address to send to.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.model", "The model's name, as the service calls it.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.key", "The name of a key in keys.yaml.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.headers", "The lines sent along. Left out, it is the key: { Authorization: \"Bearer {key}\" }.", Kind::Free, "{}", Place::Mine, "Models"),
+    one("models.*.*.as", "How it is sent: as JSON, or as a form with fields and files.", Kind::Choice(&["json", "form"]), "json", Place::Mine, "Models"),
+    one("models.*.*.send", "What is sent. Strobe fills in words such as {prompt}.", Kind::Free, "{ model: \"{model}\", prompt: \"{prompt}\" }", Place::Mine, "Models"),
+    one("models.*.*.result", "Where the result lies in the answer, such as data.*.url. With body, the answer itself is the file.", Kind::Words, "body", Place::Mine, "Models"),
+    one("models.*.*.later.id", "Where the number to ask with lies in the first answer.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.later.ask", "The address that says how far it is, with {id} in it.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.later.done", "How the answer looks when it is done, such as status = finished.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.later.failed", "How the answer looks when it went wrong, such as status = failed.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.later.why", "Where the reason lies when it went wrong.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.later.every", "How many seconds to wait between two questions.", number(0.1, 600.0), "5", Place::Mine, "Models"),
+    one("models.*.*.comfy", "The address of ComfyUI.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.workflow", "The file with the workflow, saved from ComfyUI for its API. It lies beside models.yaml, or has a whole path.", Kind::Words, "\"\"", Place::Mine, "Models"),
+    one("models.*.*.fill", "What goes where in the workflow, such as { prompt: 6.text }.", Kind::Free, "{}", Place::Mine, "Models"),
+    one("models.*.*.run", "The program to run.", Kind::Command, "\"\"", Place::Mine, "Models"),
+    one("keys.*", "A key for a service. It is never shown. In the environment, STROBE_KEY_ and the name in capital letters wins.", Kind::Key, "\"\"", Place::Mine, "Keys"),
     one(NAME, "What the project is called. Left out, it is the name of its folder.", Kind::Words, "\"\"", Place::Project, "General"),
 ];
 
@@ -98,6 +130,7 @@ static OURS: LazyLock<Vec<(Vec<String>, Value)>> = LazyLock::new(|| {
     named.chain(ACTIONS.iter().map(|a| (vec![File::Shortcuts.word().into(), a.id.clone()], a.keys.clone()))).collect()
 });
 
+const NOT_SET: &str = "not set";
 /// The project's name. Its default is the folder's name, so the list cannot hold it.
 const NAME: &str = "name";
 /// What stands in a project's file without being a setting: that it is one.
@@ -107,10 +140,10 @@ const MARK: &str = "strobe";
 const APART: Duration = Duration::from_millis(100);
 
 impl File {
-    pub const ALL: [File; 8] = [File::Preferences, File::Grids, File::Layouts, File::Shortcuts, File::Agents, File::Models, File::Keys, File::Project];
+    pub const ALL: [File; 7] = [File::Preferences, File::Grids, File::Layouts, File::Shortcuts, File::Models, File::Keys, File::Project];
 
     pub fn name(self) -> &'static str {
-        match self { File::Preferences => "preferences.yaml", File::Grids => "grids.yaml", File::Layouts => "layouts.yaml", File::Shortcuts => "shortcuts.yaml", File::Agents => "agents.yaml", File::Models => "models.yaml", File::Keys => "keys.yaml", File::Project => FILE }
+        match self { File::Preferences => "preferences.yaml", File::Grids => "grids.yaml", File::Layouts => "layouts.yaml", File::Shortcuts => "shortcuts.yaml", File::Models => "models.yaml", File::Keys => "keys.yaml", File::Project => FILE }
     }
 
     /// The word for it in names of settings and in the command: preferences, grids, project.
@@ -118,7 +151,7 @@ impl File {
 
     /// Yours that a setting lies in, by the first part of its name, and the path in there.
     fn of(name: &[String]) -> (File, &[String]) {
-        match File::ALL[1..7].iter().find(|f| name.first().is_some_and(|n| n == f.word())) { Some(f) => (*f, &name[1..]), None => (File::Preferences, name) }
+        match File::ALL[1..6].iter().find(|f| name.first().is_some_and(|n| n == f.word())) { Some(f) => (*f, &name[1..]), None => (File::Preferences, name) }
     }
 }
 
@@ -134,6 +167,9 @@ impl Kind {
             Kind::Part { min, max } => format!("a number from {min} to {max}, or none"),
             Kind::Size { min, max } => format!("two whole numbers from {min} to {max}, such as [1280, 720]"),
             Kind::Keys => "keys such as ctrl+shift+d, a list of at most 3 of them, or none".into(),
+            Kind::Command => "the path of a program, or a list such as [python3, /home/me/cutout.py]".into(),
+            Kind::Free => "any value".into(),
+            Kind::Key => "a key in one line, in quotes when it is only a number".into(),
         }
     }
 
@@ -148,11 +184,17 @@ impl Kind {
             Kind::Part { min, max } => json!({ "is": "part", "min": min, "max": max }),
             Kind::Size { min, max } => json!({ "is": "size", "min": min, "max": max }),
             Kind::Keys => json!({ "is": "keys" }),
+            Kind::Command => json!({ "is": "command" }),
+            Kind::Free => json!({ "is": "free" }),
+            Kind::Key => json!({ "is": "key" }),
         }
     }
 
     /// The value as it counts, or nothing when this cannot be one.
     pub fn value(self, v: &Value) -> Option<Value> { self.read(v).map(|r| r.0) }
+
+    /// The value in a message. A key is in none.
+    fn quoted(self, v: &Value) -> String { if self == Kind::Key { "not one that can be used".into() } else { v.to_string() } }
 
     /// Why a value cannot be one, as a sentence. For a stroke there may be more to say than what it takes.
     fn refuses(self, v: &Value) -> String {
@@ -177,6 +219,10 @@ impl Kind {
             (Kind::Part { min, max }, v) => within(v, min, max, false)?,
             (Kind::Size { min, max }, Value::Array(a)) if a.len() == 2 => a.iter().map(|v| within(v, min, max, true)).collect::<Option<_>>()?,
             (Kind::Keys, v) => strokes(v).ok()?,
+            (Kind::Command, Value::String(_)) => v.clone(),
+            (Kind::Command, Value::Array(a)) if !a.is_empty() => a.iter().map(|w| match w { Value::String(s) => Some(s.clone().into()), Value::Number(n) => Some(n.to_string().into()), _ => None }).collect::<Option<Vec<Value>>>()?.into(),
+            (Kind::Free, v) if !v.is_null() => v.clone(),
+            (Kind::Key, Value::String(s)) => keys::whole(s)?.into(),
             _ => return None,
         };
         Some((v, true))
@@ -221,6 +267,8 @@ impl Setting {
     /// The default as a value, for a name without one of its own in NAMED.
     pub fn usual(&self) -> Value { yaml::read(self.default).unwrap_or(Value::Null) }
     fn parts(&self) -> Vec<String> { self.name.split('.').map(str::to_owned).collect() }
+    /// The same with what people chose in the place of each *, as far as this name goes.
+    fn parts_for(&self, name: &[String]) -> Vec<String> { self.parts().into_iter().enumerate().map(|(i, p)| if p == "*" { name.get(i).cloned().unwrap_or(p) } else { p }).collect() }
     /// Whether this is the setting for a name, or, when the name is shorter, whether it is a section around it.
     fn fits(&self, name: &[String]) -> bool { self.name.split('.').zip(name).all(|(a, b)| a == "*" || a == b) }
     fn is(&self, name: &[String]) -> bool { self.name.split('.').count() == name.len() && self.fits(name) }
@@ -239,8 +287,15 @@ fn action(id: &str) -> Option<&'static Action> { ACTIONS.iter().find(|a| a.id ==
 /// What to say about a command that is not there.
 fn no_action(id: &str) -> String { format!("There is no command {id} in the window.{}", hint(id, ACTIONS.iter().map(|a| a.id.as_str()))) }
 
-/// The parts of a name: grids."Pixel 16".size has three.
+/// The parts of a name of a setting. models.image, as it stands in a project, is models.image.use.
 fn split(name: &str) -> Result<Vec<String>, String> {
+    let mut parts = pieces(name)?;
+    if parts.len() == 2 && models::is_slot(&parts) { parts.push(models::USE.into()); }
+    Ok(parts)
+}
+
+/// The parts of a name: grids."Pixel 16".size has three.
+fn pieces(name: &str) -> Result<Vec<String>, String> {
     let (mut out, mut part, mut quotes) = (vec![], String::new(), false);
     for c in name.chars() { match c { '"' => quotes = !quotes, '.' if !quotes => out.push(std::mem::take(&mut part)), c => part.push(c) } }
     out.push(part);
@@ -248,7 +303,7 @@ fn split(name: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn joined(parts: &[String]) -> String { parts.iter().map(|p| if p.contains(['.', ' ']) { format!("\"{p}\"") } else { p.clone() }).collect::<Vec<_>>().join(".") }
+pub(crate) fn joined(parts: &[String]) -> String { parts.iter().map(|p| if p.contains(['.', ' ']) { format!("\"{p}\"") } else { p.clone() }).collect::<Vec<_>>().join(".") }
 
 /// What comes with Strobe under a name of this setting, and those names.
 fn named(s: &Setting) -> impl Iterator<Item = &'static (Vec<String>, Value)> { OURS.iter().filter(|(n, _)| s.is(n)) }
@@ -269,7 +324,7 @@ impl Home {
 
     /// One of your own files, by its name. The one with the keys is not read or written as text.
     fn own(&self, name: &str) -> Result<(File, PathBuf), String> {
-        match File::ALL[..7].iter().find(|f| f.name() == name) {
+        match File::ALL[..6].iter().find(|f| f.name() == name) {
             Some(File::Keys) => Err(format!("{name} holds your keys, so its text is not shown.")),
             Some(f) => Ok((*f, self.config.join(name))),
             None => Err(format!("There is no settings file {name}.")),
@@ -326,8 +381,13 @@ pub struct Got { pub name: String, pub value: Value, pub from: From, pub file: O
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mistake { pub file: File, pub name: Option<String>, pub found: Finding }
 
+impl Mistake {
+    /// Whether it is about this name, or something in it.
+    pub(crate) fn within(&self, name: &str) -> bool { self.name.as_ref().and_then(|n| n.strip_prefix(name)).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')) }
+}
+
 /// A file as it was last taken.
-struct Held { file: File, path: PathBuf, stamp: String,
+pub(crate) struct Held { file: File, path: PathBuf, stamp: String,
     /// Another stamp, and since when.
     seen: Option<(String, Instant)>,
     /// The last that could be read, and what it says.
@@ -402,12 +462,22 @@ impl Held {
     fn called(&self) -> String { if self.json() { self.path.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { self.file.name().into() } }
 
     /// The path of a setting in this file.
-    fn within<'a>(&self, name: &'a [String]) -> &'a [String] { if matches!(self.file, File::Project | File::Preferences) { name } else { File::of(name).1 } }
-    fn find(&self, name: &[String]) -> Option<&Value> { self.within(name).iter().try_fold(&self.value, |v, n| v.as_object()?.get(n)) }
-    fn line(&self, name: &[String]) -> Option<usize> { yaml::line(&self.text, &self.within(name).iter().map(String::as_str).collect::<Vec<_>>()) }
+    fn within<'a>(&self, name: &'a [String]) -> &'a [String] {
+        match self.file {
+            // A project says only the name: models: { image: drawings }.
+            File::Project if name.len() == 3 && models::is_slot(name) => &name[..2],
+            File::Project | File::Preferences => name,
+            _ => File::of(name).1,
+        }
+    }
+    pub(crate) fn find(&self, name: &[String]) -> Option<&Value> { self.within(name).iter().try_fold(&self.value, |v, n| v.as_object()?.get(n)) }
+    pub(crate) fn line(&self, name: &[String]) -> Option<usize> { yaml::line(&self.text, &self.within(name).iter().map(String::as_str).collect::<Vec<_>>()) }
+
+    /// Something to say about a name in it.
+    pub(crate) fn says(&self, name: &[String], says: String) -> Mistake { Mistake { file: self.file, name: Some(joined(name)), found: Finding { path: self.called(), line: self.line(name).map(|n| n as u32), says } } }
 
     /// Everything that is wrong in it.
-    fn wrong(&self, list: &[Setting]) -> Vec<Mistake> {
+    pub(crate) fn wrong(&self, list: &[Setting]) -> Vec<Mistake> {
         if let Some((line, says)) = &self.broken { return vec![Mistake { file: self.file, name: None, found: Finding { path: self.called(), line: line.map(|n| n as u32), says: format!("{says} Until this is mended, what was read before counts.") } }] }
         let mut out = vec![];
         let at = if matches!(self.file, File::Project | File::Preferences) { vec![] } else { vec![self.file.word().to_owned()] };
@@ -422,6 +492,8 @@ impl Held {
             let (shown, home) = (joined(&name), File::of(&name).0);
             let of: Vec<&Setting> = list.iter().filter(|s| s.name.split('.').count() >= name.len() && s.fits(&name)).collect();
             if self.file == File::Project && around.is_empty() && n == MARK { continue }
+            if self.file == File::Project && around.is_empty() && matches!(home, File::Models | File::Keys) { self.out_of_place(&name, v, out); continue }
+            if let Err(says) = models::known(&name) { say(says); continue }
             if self.file == File::Preferences && home != File::Preferences { say(format!("{shown} does nothing here. It belongs in {}.", home.name())); continue }
             if let Some(s) = of.iter().find(|s| s.is(&name)) {
                 match (s.place, self.file) {
@@ -434,13 +506,13 @@ impl Held {
                     Some((_, true)) => {}
                     Some((v, false)) => say(format!("{shown} takes true or false. Write {v}.")),
                     None if v.is_null() => say(format!("{shown} is empty. It takes {}.{}", s.kind.takes(), if matches!(s.kind, Kind::Color { .. }) { " Without quotes, # begins a comment." } else { "" })),
-                    None => say(format!("{shown} is {v}. {}", s.kind.refuses(v))),
+                    None => say(format!("{shown} is {}. {}", s.kind.quoted(v), s.kind.refuses(v))),
                 }
             } else if !of.is_empty() {
                 match v {
                     Value::Object(o) => self.walk(list, o, &name, out),
                     Value::Null => {}
-                    v => say(format!("{shown} is {v}, but it is a section. {} stands in it.", of[0].name)),
+                    v => say(format!("{shown} is {v}, but it is a section. {} stands in it.", joined(&of[0].parts_for(&name)))),
                 }
             } else {
                 say(format!("{shown} is not a setting.{}", nearest(list, &name)));
@@ -449,9 +521,38 @@ impl Held {
     }
 }
 
+impl Held {
+    /// What a project says about models and keys. It may only name one of yours. No value is repeated here.
+    fn out_of_place(&self, name: &[String], v: &Value, out: &mut Vec<Mistake>) {
+        let mut no = |name: &[String], what: &str, file: File| out.push(self.says(name, format!("{what} does not belong in a project. Put it into your own {}{}", file.name(), if file == File::Models { ", and only its name here." } else { "." })));
+        if name[0] == File::Keys.word() { return match v { Value::Object(o) if !o.is_empty() => for n in o.keys() { no(&[name, &[n.clone()]].concat(), "a key", File::Keys) }, _ => no(name, "a key", File::Keys) } }
+        match (name.len(), v) {
+            (_, Value::Null) => {}
+            (1, Value::Object(o)) => for (n, v) in o { self.out_of_place(&[name, &[n.clone()]].concat(), v, out) },
+            (1, _) => out.push(self.says(name, "models is a section. In it stands the name of one of your models, such as image: drawings.".into())),
+            (2, v) => {
+                if let Err(says) = models::known(name) { out.push(self.says(name, says)); return }
+                if v.is_string() { return }
+                let before = out.len();
+                self.not_here(name, v, out);
+                if out.len() == before { out.push(self.says(name, format!("{} takes the name of one of your models, such as drawings.", joined(name)))); }
+            }
+            _ => {}
+        }
+    }
+    fn not_here(&self, name: &[String], v: &Value, out: &mut Vec<Mistake>) {
+        let Value::Object(o) = v else { return };
+        for (n, v) in o {
+            let name = [name, &[n.clone()]].concat();
+            let what = match n.as_str() { "url" | "comfy" | "ask" => "an address", "run" => "a program", "key" | "headers" => "a key", _ => { self.not_here(&name, v, out); continue } };
+            out.push(self.says(&name, format!("{what} does not belong in a project. Put it into your own {}, and only its name here.", File::Models.name())));
+        }
+    }
+}
+
 /// The nearest name there is, as a question.
 fn nearest(list: &[Setting], name: &[String]) -> String {
-    let known: Vec<String> = list.iter().map(|s| { let p = s.parts(); joined(&p[..name.len().min(p.len())]) }).collect();
+    let known: Vec<String> = list.iter().map(|s| { let p = s.parts_for(name); joined(&p[..name.len().min(p.len())]) }).collect();
     hint(&joined(name), known.iter().map(String::as_str))
 }
 
@@ -499,6 +600,7 @@ impl Settings {
     /// The setting for a name.
     pub fn setting(&self, name: &str) -> Result<&'static Setting, String> {
         let parts = split(name)?;
+        models::known(&parts)?;
         if let Some(s) = self.list.iter().find(|s| s.is(&parts)) {
             let id = &parts[parts.len() - 1];
             return if s.of_actions() && action(id).is_none() { Err(no_action(id)) } else { Ok(s) }
@@ -514,7 +616,7 @@ impl Settings {
     /// Every setting. Those with a free name are there once for each name that is written or comes with Strobe.
     pub fn all(&self) -> Vec<Got> { self.names().into_iter().map(|(s, n)| self.find(s, &n)).collect() }
 
-    fn held(&self, file: File) -> Option<&Held> { self.files.iter().find(|h| h.file == file) }
+    pub(crate) fn held(&self, file: File) -> Option<&Held> { self.files.iter().find(|h| h.file == file) }
 
     /// The files a setting may stand in. The first that has it wins.
     fn sources(&self, s: &Setting, name: &[String]) -> impl Iterator<Item = (From, &Held)> {
@@ -528,17 +630,29 @@ impl Settings {
     fn unwritten(&self, s: &Setting, name: &[String]) -> Value {
         match &self.project {
             Some(root) if s.name == NAME => folder_name(root).into(),
+            _ if name.len() == 3 && models::is_slot(name) && s.name.ends_with(models::USE) => models::first(self, &name[1]).unwrap_or_default().into(),
+            _ if s.kind == Kind::Key => NOT_SET.into(),
             _ => named(s).find(|(n, _)| n == name).map_or_else(|| s.usual(), |(_, v)| v.clone()),
         }
     }
 
     fn find(&self, s: &Setting, name: &[String]) -> Got {
         let usual = self.unwritten(s, name);
+        // The environment wins, and it has no line.
+        if s.kind == Kind::Key && keys::from_environment(&name[name.len() - 1]).is_some() { return Got { name: joined(name), value: format!("set, in {}", keys::variable(&name[name.len() - 1])).into(), from: From::Mine, file: None, line: None, changed: true } }
         for (from, h) in self.sources(s, name) {
-            let Some((value, _)) = h.find(name).and_then(|v| s.kind.read(v)).filter(|(v, _)| !v.as_str().is_some_and(blank)) else { continue };
+            let Some(value) = self.read(s, h, name) else { continue };
+            // One that is not on this computer does not count.
+            if name.len() == 3 && models::is_slot(name) && !models::there(self, &name[1], &value) { continue }
             return Got { name: joined(name), changed: !same(&value, &usual), value, from, file: Some(h.path.clone()), line: h.line(name) }
         }
         Got { name: joined(name), value: usual, from: From::Default, file: None, line: None, changed: false }
+    }
+
+    /// What a file says for a setting, if it counts. Of a key, only that it is there.
+    fn read(&self, s: &Setting, h: &Held, name: &[String]) -> Option<Value> {
+        let (value, _) = h.find(name).and_then(|v| s.kind.read(v)).filter(|(v, _)| !v.as_str().is_some_and(blank))?;
+        Some(if s.kind == Kind::Key { format!("set, in {}", h.file.name()).into() } else { value })
     }
 
     /// What is written in your file, or the project's, and in which line, whether it wins or not.
@@ -546,8 +660,7 @@ impl Settings {
         let name = split(name).ok()?;
         let from = if place == Place::Project { From::Project } else { From::Mine };
         let (_, h) = self.sources(s, &name).find(|(f, _)| *f == from)?;
-        let (value, _) = h.find(&name).and_then(|v| s.kind.read(v)).filter(|(v, _)| !v.as_str().is_some_and(blank))?;
-        Some((value, h.line(&name)))
+        Some((self.read(s, h, &name)?, h.line(&name)))
     }
 
     /// The file one of yours stands in.
@@ -573,24 +686,36 @@ impl Settings {
                     next.into_iter().map(move |k| [n.as_slice(), &[k]].concat()).collect::<Vec<_>>()
                 }).collect();
             }
+            // Of a model, only what is written. A key may also be only in the environment.
+            if parts[0] == File::Models.word() && s.name.contains('*') { names.retain(|n| models::known(n).is_ok() && self.sources(s, n).any(|(_, h)| h.find(n).is_some())); }
+            if s.kind == Kind::Key { for n in keys::in_environment() { if !names.iter().any(|k| keys::variable(&k[1]) == keys::variable(&n)) { names.push(vec![parts[0].clone(), n]); } } }
             out.extend(names.into_iter().map(|n| (s, n)));
         }
         out
     }
 
     /// Whether this is a name that somebody chose, with settings in it: layouts.Night.
-    fn chosen(&self, name: &[String]) -> bool { self.list.iter().any(|s| s.fits(name) && s.name.split('.').count() > name.len() && s.name.split('.').nth(name.len() - 1) == Some("*")) }
+    fn chosen(&self, name: &[String]) -> bool { !self.list.iter().any(|s| s.is(name)) && self.list.iter().any(|s| s.fits(name) && s.name.split('.').count() > name.len() && s.name.split('.').nth(name.len() - 1) == Some("*")) }
 
     /// Writes a value into your file, or the project's. None takes it out, so that what is below counts again; then the
     /// name may also be one that somebody chose, such as layouts.Night, and all that is in it goes.
     pub fn set(&mut self, name: &str, value: Option<Value>, place: Place) -> Result<(), String> {
         let parts = split(name)?;
         let here = place == Place::Project;
-        if value.is_none() && !here && self.chosen(&parts) { return self.edit(&parts, false, true, |text, path| yaml::set(text, path, None)) }
+        if value.is_none() && !here && self.chosen(&parts) {
+            // The usual model of a slot goes with its entry.
+            if self.uses(&parts) { self.edit(&[&parts[..2], &[models::USE.into()]].concat(), false, true, |text, path| yaml::set(text, path, None))?; }
+            return self.edit(&parts, false, true, |text, path| yaml::set(text, path, None))
+        }
         let s = self.setting(name)?;
         if here && s.place == Place::Mine { return Err(format!("{name} is each person's own, so a project cannot set it.")) }
         if !here && s.place == Place::Project { return Err(format!("{name} is the project's, so it can only be set there.")) }
-        let value = match value { None => None, Some(v) => Some(s.kind.read(&v).ok_or_else(|| match s.kind { Kind::Keys => s.kind.refuses(&v), k => format!("{name} takes {}, not {v}.", k.takes()) })?.0) };
+        let value = match value { None => None, Some(v) => Some(s.kind.read(&v).ok_or_else(|| match s.kind { Kind::Keys => s.kind.refuses(&v), Kind::Key => "This is no key. A key is one word in one line.".into(), k => format!("{name} takes {}, not {v}.", k.takes()) })?.0) };
+        if let Some(Value::String(k)) = value.as_ref().filter(|_| s.kind == Kind::Key) {
+            if blank(k) { return Err("There is no key in this. Nothing was changed.".into()) }
+            keys::know(k);
+        }
+        if !here && parts.len() == 3 && models::is_slot(&parts) && let Some(v) = &value && !models::there(self, &parts[1], v) { return Err(models::no_entry(self, &parts[1], v)) }
         self.edit(&parts, here, value.is_none(), |text, path| yaml::set(text, path, value.as_ref()))
     }
 
@@ -601,12 +726,19 @@ impl Settings {
         let (last, around) = parts.split_last().unwrap();
         if last == to { return Ok(()) }
         if to.is_empty() || to.contains('"') { return Err("Give it a name with letters or numbers, and without quotes.".into()) }
+        if parts[0] == File::Models.word() && to == models::USE { return Err(format!("{to} says which one is the usual one, so it cannot be a name. Pick another.")) }
         let there = |n: &str| self.names().iter().any(|(_, name)| name.len() > parts.len() && name.starts_with(around) && name[around.len()] == n);
         if !there(last) { return Err(format!("There is no {name}.")) }
         if OURS.iter().any(|(n, _)| n.starts_with(&parts)) { return Err(format!("{last} comes with Strobe, so it keeps its name.")) }
         if there(to) { return Err(format!("There is already one called {to}. Pick another name.")) }
-        self.edit(&parts, false, false, |text, path| yaml::rename(text, path, to))
+        let usual = self.uses(&parts);
+        self.edit(&parts, false, false, |text, path| yaml::rename(text, path, to))?;
+        if usual { self.edit(&[&parts[..2], &[models::USE.into()]].concat(), false, false, |text, path| yaml::set(text, path, Some(&to.into())))?; }
+        Ok(())
     }
+
+    /// Whether this is an entry of models.yaml that is named as the usual one of its slot.
+    fn uses(&self, name: &[String]) -> bool { name.len() == 3 && models::is_slot(&name[..2]) && self.held(File::Models).and_then(|h| h.find(&[&name[..2], &[models::USE.into()]].concat())).is_some_and(|v| *v == name[2]) }
 
     /// Changes the file that a name stands in.
     fn edit(&mut self, name: &[String], here: bool, takes_out: bool, new: impl Fn(&str, &[&str]) -> Result<String, yaml::Wrong>) -> Result<(), String> {
@@ -630,19 +762,28 @@ impl Settings {
         Ok(())
     }
 
+    /// What is worth knowing though it is no mistake: a key that is not there yet, or a model of the project that is not here.
+    pub fn remarks(&self) -> Vec<Mistake> { models::remarks(self) }
+
     /// Every mistake in the files, with its line.
     pub fn wrong(&self) -> Vec<Finding> { self.mistakes().into_iter().map(|m| m.found).collect() }
     /// The same, with what each is about.
-    pub fn mistakes(&self) -> Vec<Mistake> { self.files.iter().flat_map(|h| h.wrong(self.list)).collect() }
+    pub fn mistakes(&self) -> Vec<Mistake> { let mut all: Vec<Mistake> = self.files.iter().flat_map(|h| h.wrong(self.list)).collect(); all.extend(models::mistakes(self)); all }
+
+    /// Where your files lie.
+    pub fn home(&self) -> &Home { &self.home }
 
     /// A whole file with every default, each with what it is and what it takes.
     pub fn explained(&self, file: File) -> String {
+        if file == File::Models { return models::explained(self.list) }
         let of: Vec<Explained> = self.list.iter().flat_map(|s| {
             // The names of commands are known. Any other free name is an example.
             let names = if s.of_actions() { named(s).map(|(n, _)| n.clone()).collect() } else { vec![s.parts().into_iter().map(|p| if p == "*" { "my-own".into() } else { p }).collect::<Vec<_>>()] };
             names.into_iter().filter_map(move |parts| {
                 let (home, path) = if file == File::Project { (if s.place == Place::Mine { File::Preferences } else { file }, &parts[..]) } else { File::of(&parts) };
                 let default = if s.of_actions() { yaml::text(&self.unwritten(s, &parts)).trim_end().to_owned() } else { s.default.to_owned() };
+                // A project only says a name.
+                if file == File::Project && models::is_slot(&parts) { return Some(Explained { says: format!("{}. It takes the name of one of your own entries in models.yaml.", s.about.split(':').next().unwrap_or(s.about)), default: s.default.into(), path: parts[..2].to_vec() }).filter(|_| s.place == Place::Both) }
                 (home == file && (file == File::Project || s.place != Place::Project)).then(|| Explained { says: format!("{} It takes {}.", s.about(&joined(&parts)), s.kind.takes()), default, path: path.to_vec() })
             })
         }).collect();

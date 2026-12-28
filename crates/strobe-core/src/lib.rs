@@ -3,14 +3,17 @@
 pub mod check;
 pub mod editor;
 pub mod guides;
+pub mod keys;
 pub mod live;
 pub mod maps;
+pub mod models;
 pub mod project;
 pub mod scene_text;
 pub mod scenes;
 pub mod script;
 pub mod settings;
 pub mod summary;
+pub mod web;
 pub mod yaml;
 
 pub use check::{Checker, Finding, check};

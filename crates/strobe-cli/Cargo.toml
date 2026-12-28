@@ -24,6 +24,8 @@ swf = "0.5"
 cfb = "0.17"
 png = "0.18"
 base64 = "0.22"
+# Asks for a key without showing it.
+rpassword = "7"
 # The official crate for MCP. It speaks the protocol; what it offers comes from tools.rs.
 rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt", "io-std", "macros", "sync"] }

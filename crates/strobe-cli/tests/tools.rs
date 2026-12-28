@@ -315,6 +315,65 @@ fn a_key_is_in_no_answer() {
 }
 
 #[test]
+fn keys_are_set_and_never_shown() {
+    let r = Room::new("setkey");
+    const KEY: &str = "my-very-secret-key";
+    // From the pipe, so that it stands in no history.
+    assert_eq!(r.from("film", &["settings", "set", "keys.example", "-"], format!("{KEY}\n").as_bytes()), (0, "keys.example is set, in keys.yaml.\n".into(), String::new()));
+    assert_eq!(fs::read_to_string(r.0.join("config/keys.yaml")).unwrap(), format!("example: {KEY}\n"));
+    let (code, out, err) = r.run(&["settings", "set", "keys.other", KEY]);
+    assert!(code == 0 && out == "keys.other is set, in keys.yaml.\n" && err.starts_with("The key stands in the history of your shell now."), "{out}{err}");
+    assert_eq!(r.from("film", &["settings", "set", "keys.example", "-"], b" \n").0, 1);
+    fs::write(r.0.join("config/models.yaml"), "image:\n  a: { url: \"http://127.0.0.1:9/{key}\", key: example }\n  b: { run: [\"/no/thing\"] }\n").unwrap();
+    fs::write(r.at("strobe.yaml"), r.read("strobe.yaml") + &format!("keys: {{ example: {KEY} }}\n")).unwrap();
+    let commands: &[&[&str]] = &[&[], &["list"], &["list", "keys"], &["get", "keys.example"], &["get", "models.image.a.key"], &["check"], &["files"], &["changed"], &["example", "keys"], &["example", "models"], &["set", "keys.example", "a", KEY], &["set", "keys.example", KEY], &["set", "keys.example", KEY, "--here"], &["rename", "keys.example", "x"], &["try", "models.image.a"], &["try", "models.image.b"], &["try", "keys.example"], &["unset", "keys.other"], &["unset", "keys.example"]];
+    for args in commands {
+        for json in [&["--json"][..], &[]] {
+            let (_, out, err) = r.run(&[&["settings"], *args, json].concat());
+            assert!(!(out.clone() + &err).contains(KEY), "{args:?} {out}{err}");
+        }
+    }
+    let (_, out, err) = r.run(&["check"]);
+    assert!(out.contains("a key does not belong in a project") && !(out + &err).contains(KEY));
+    // It is in no file but its own.
+    fs::write(r.at("strobe.yaml"), "strobe: 1\n").unwrap();
+    r.run(&["settings", "set", "keys.example", KEY]);
+    fn look(dir: &Path, key: &str) { for e in fs::read_dir(dir).unwrap().flatten() { let p = e.path(); if p.is_dir() { look(&p, key) } else if !p.ends_with("config/keys.yaml") { assert!(!fs::read(&p).unwrap().windows(key.len()).any(|w| w == key.as_bytes()), "{}", p.display()) } } }
+    look(&r.0, KEY);
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(r.0.join("config/keys.yaml")).unwrap().permissions()) & 0o777, 0o600);
+}
+
+#[test]
+fn a_model_is_tried_once() {
+    let r = Room::new("try");
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap();
+    let asked = std::thread::spawn(move || {
+        let mut all = vec![];
+        for body in [&b"\x89PNG\r\n\x1a\n..."[..], b"{\"data\":[{\"url\":\"https://example.com/a.png\"}]}"] {
+            let mut s = l.accept().unwrap().0;
+            let mut b = [0; 8192];
+            let mut text = String::new();
+            while !text.contains("ground\"}") { let n = s.read(&mut b).unwrap(); text += &String::from_utf8_lossy(&b[..n]); }
+            all.push(text);
+            write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+            s.write_all(body).unwrap();
+        }
+        all
+    });
+    r.says(&["settings", "set", "models.image.a.url", &format!("http://{at}/make")]);
+    r.says(&["settings", "set", "models.image.a.send", r#"{ about: "{prompt}" }"#]);
+    let made = r.says(&["settings", "try", "models.image.a"]);
+    assert!(Path::new(made.trim()).starts_with(r.0.join("state/tries")) && made.trim().ends_with(".png") && Path::new(made.trim()).is_file(), "{made}");
+    let (code, says) = r.refused(&["settings", "try", "models.image"]);
+    assert!(code == 1 && says.starts_with("The answer has data, a list of 1, with url (text). Add result: data.*.url The answer was:"), "{says}");
+    assert!(asked.join().unwrap()[0].contains(r#"{"about":"a red ball on a white ground"}"#));
+    r.says(&["settings", "set", "models.cutout.b.run", "sh"]);
+    assert!(r.refused(&["settings", "try", "models.cutout.b"]).1.contains("Only a model behind a web address can be tried yet."));
+}
+
+#[test]
 fn manners() {
     let r = Room::new("manners");
     assert_eq!(r.refused(&["chek"]), (2, "There is no command \"chek\". Did you mean check? \"strobe help\" lists all.".into()));

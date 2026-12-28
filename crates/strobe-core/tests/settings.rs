@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use strobe_core::settings::{File, From, Home, Kind, Place, ACTIONS, NAMED, SETTINGS, Setting, keep, recall};
-use strobe_core::{Drawing, Editor, Project, Settings, check, project::new_scene, yaml};
+use strobe_core::{Drawing, Editor, Project, Settings, check, keys, models, project::new_scene, yaml};
 use strobe_player::Scene;
 
 struct Room { dir: PathBuf, home: Home }
@@ -30,15 +30,20 @@ fn told(s: &Settings) -> Vec<String> { s.wrong().iter().map(|f| f.to_string()).c
 /// Looks until the change has been taken.
 fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(Duration::from_millis(110)); s.look() | first }
 
+/// In a project: its name and the eight models. Empty, they are not written.
+const NAMELESS: usize = 9;
+
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 23);
+    assert_eq!(SETTINGS.len(), 49);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {
         assert!(yaml::read(d.default).is_ok(), "{}", d.name);
         // Its free names are the window's commands: the_keys_of_commands.
         if d.name == "shortcuts.*" { continue }
+        // They need an entry to be about, and a key is never shown: what_makes_pictures, no_key_comes_out.
+        if d.name.starts_with("models.") || d.name == "keys.*" { assert!(d.about.ends_with('.') && ["Models", "Keys"].contains(&d.part), "{}", d.name); continue }
         let mut again = r.open();
         again.set(d.name, Some(d.usual()), if d.place == Place::Project { Place::Project } else { Place::Mine }).unwrap();
         let g = again.get(d.name).unwrap();
@@ -61,8 +66,8 @@ fn every_default_is_right() {
         fs::write(if file == File::Project { r.dir.join("film/strobe.yaml") } else { r.home.config.join(file.name()) }, &text).unwrap();
         let s = r.open();
         assert_eq!(told(&s), Vec::<String>::new(), "{text}");
-        let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && !["Layouts", "Shortcuts"].contains(&d.part) }).count();
-        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - usize::from(file == File::Project), there), "{text}");
+        let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && !["Layouts", "Shortcuts", "Models", "Keys"].contains(&d.part) }).count();
+        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - if file == File::Project { NAMELESS } else { 0 }, there), "{text}");
     }
 }
 
@@ -165,7 +170,7 @@ fn names_that_people_choose() {
     fs::write(r.home.config.join("layouts.yaml"), "Night: { width: 300, show: all }\nBy day:\n  widht: 1\n").unwrap();
     fs::write(r.dir.join("film/strobe.yaml"), "strobe: 1\n").unwrap();
     let mut s = Settings::with(OWN, &r.home, Some(&r.project()));
-    assert_eq!(told(&s), ["layouts.yaml:1: layouts.Night.show is \"all\". It takes one of files, both.", "layouts.yaml:3: layouts.\"By day\".widht is not a setting."]);
+    assert_eq!(told(&s), ["layouts.yaml:1: layouts.Night.show is \"all\". It takes one of files, both.", "layouts.yaml:3: layouts.\"By day\".widht is not a setting. Did you mean layouts.\"By day\".width?"]);
     s.set("layouts.\"By day\".width", Some(json!(320)), Place::Mine).unwrap();
     s.set("layouts.New one.show", Some(json!("files")), Place::Mine).unwrap();
     assert_eq!(fs::read_to_string(r.home.config.join("layouts.yaml")).unwrap(), "Night: { width: 300, show: all }\nBy day:\n  widht: 1\n  width: 320\nNew one:\n  show: files\n");
@@ -392,4 +397,223 @@ fn your_own_files_as_text() {
     assert_eq!(r.home.write("preferences.yaml", "x", Some(&stamp)).unwrap_err(), "changed-on-disk");
     assert!(r.text().contains("by hand"));
     for bad in ["keys.yaml", "strobe.yaml", "../film/strobe.yaml", "other.yaml", ""] { assert!(r.home.read(bad).is_err() && r.home.write(bad, "x", None).is_err() && r.home.stamp(bad).is_err(), "{bad}"); }
+}
+
+const MODELS: &str = "# mine
+image:
+  drawings:
+    url: https://api.example.com/v1/images
+    model: some-image-model
+    key: example
+    send: { model: \"{model}\", n: \"{count}\" }
+  other: { url: \"https://example.com/b\" }
+";
+
+/// Runs this test alone in a process that has more in its environment. True in that process.
+fn with_environment(test: &str, vars: &[(&str, &str)]) -> bool {
+    if std::env::var_os("STROBE_TEST_INSIDE").is_some() { return true }
+    let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", test]).env("STROBE_TEST_INSIDE", "1").envs(vars.iter().copied()).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && text.contains("1 passed"), "{text}");
+    false
+}
+
+#[test]
+fn what_makes_pictures() {
+    let r = Room::new("models");
+    let file = r.home.config.join("models.yaml");
+    fs::write(&file, MODELS).unwrap();
+    let mut s = r.open();
+    let used = |s: &Settings| s.get("models.image.use").unwrap().value;
+    let notes = |s: &Settings| s.remarks().iter().map(|m| m.found.to_string()).collect::<Vec<_>>();
+    assert_eq!((told(&s), used(&s)), (vec![], json!("drawings")));
+    assert_eq!(notes(&s), ["models.yaml:6: There is no key example yet. Put it in with: strobe settings set keys.example -"]);
+    let Ok(models::Model::Web(w)) = models::entry(&s, "image", "drawings") else { panic!() };
+    assert_eq!((w.url.as_str(), w.model.as_deref(), w.key, w.form, w.result), ("https://api.example.com/v1/images", Some("some-image-model"), Some(("example".into(), None)), false, None));
+    // Only what is written is in the list.
+    assert_eq!(s.all().iter().filter(|g| g.name.starts_with("models.image.other")).map(|g| g.name.as_str()).collect::<Vec<_>>(), ["models.image.other.url"]);
+    s.set("models.image", Some(json!("other")), Place::Mine).unwrap();
+    s.set("models.video.\"my clips\".run", Some(json!(["sh", 5])), Place::Mine).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), format!("{}  use: other\nvideo:\n  my clips:\n    run: [sh, \"5\"]\n", MODELS));
+    assert!(matches!(models::usual(&s, "video"), Ok((n, models::Model::Program(words))) if n == "my clips" && words[0].ends_with("/sh") && words[1] == "5"));
+    assert_eq!(used(&s), json!("other"));
+    for (name, value, says) in [("models.image.use", json!("othr"), "There is no othr in models.image. In it are drawings, other."), ("models.imag.a.url", json!("x"), "Did you mean image?"), ("models.image.other.as", json!("xml"), "one of json, form"), ("models.image.other.ur", json!("x"), "There is no setting"), ("models.image.other", json!("x"), "is a section")] {
+        let e = s.set(name, Some(value), Place::Mine).unwrap_err();
+        assert!(e.contains(says), "{e}");
+    }
+    // One entry gets another name, or goes whole. A slot does not go by accident.
+    assert!(s.rename("models.image.other", "use").unwrap_err().contains("cannot be a name"));
+    s.rename("models.image.other", "new one").unwrap();
+    assert_eq!((used(&s), told(&s)), (json!("new one"), vec![]));
+    s.set("models.image.use", None, Place::Mine).unwrap();
+    s.set("models.video.\"my clips\"", None, Place::Mine).unwrap();
+    let now = fs::read_to_string(&file).unwrap();
+    s.set("models.image.use", Some(json!("new one")), Place::Mine).unwrap();
+    s.set("models.image.\"new one\"", None, Place::Mine).unwrap();
+    assert_eq!((used(&s), told(&s)), (json!("drawings"), vec![]));
+    assert!(now.starts_with("# mine\nimage:\n  drawings:\n") && now.contains("new one: {") && !now.contains("use:") && !now.contains("clips"), "{now}");
+}
+
+#[test]
+fn a_model_with_a_mistake_is_not_used() {
+    let r = Room::new("badmodels");
+    let file = r.home.config.join("models.yaml");
+    fs::write(r.home.config.join("there.json"), "{}").unwrap();
+    fs::write(&file, "image:
+  use: gone
+  two: { url: \"https://example.com\", run: sh }
+  none:
+    model: x
+  words:
+    url: https://example.com/{sede}
+    send:
+      a: [\"{promt}\", \"{image:2}\", \"{ no }\"]
+  good:
+    url: https://example.com
+  odd: { url: example.com, sent: 1 }
+video:
+  flow: { comfy: \"http://127.0.0.1:8188\", workflow: gone.json }
+  flat: { comfy: \"http://127.0.0.1:8188\" }
+  right: { comfy: \"http://127.0.0.1:8188\", workflow: there.json }
+  wait:
+    url: https://example.com
+    later:
+      id: id
+      ask: https://example.com/{id}/{nr}
+      done: finished
+cutout:
+  mine:
+    run: [/nowhere/cutout.py]
+  word: 5
+picture: { a: { run: sh } }
+").unwrap();
+    let s = r.open();
+    let mut all = told(&s);
+    all.sort_by_key(|t| t.split(':').nth(1).unwrap().parse::<usize>().unwrap());
+    let gone = r.home.config.join("gone.json");
+    assert_eq!(all, [
+        "models.yaml:2: There is no gone in models.image. In it are two, none, words, good, odd.",
+        "models.yaml:3: models.image.two has url and run. Keep one of them.",
+        "models.yaml:4: models.image.none has no url, comfy or run. Give it one of them.",
+        "models.yaml:7: Strobe does not fill in {sede}. Did you mean seed?",
+        "models.yaml:9: Strobe does not fill in {promt}. Did you mean prompt?",
+        "models.yaml:12: models.image.odd.sent is not a setting. Did you mean models.image.odd.send?",
+        "models.yaml:12: models.image.odd.url is no web address. One begins with https:// or http://.",
+        &format!("models.yaml:14: There is no file {}.", gone.display()),
+        "models.yaml:15: models.video.flat has no workflow. Save one from ComfyUI for its API and write its name here.",
+        "models.yaml:21: Strobe does not fill in {nr}.",
+        "models.yaml:22: models.video.wait.later.done is \"finished\". It takes one place in the answer and its value, such as status = finished.",
+        "models.yaml:25: There is no program /nowhere/cutout.py.",
+        "models.yaml:26: models.cutout.word is 5, but it is a section. models.cutout.word.url stands in it.",
+        "models.yaml:27: There is no picture among the models. There are image, video, sound, music, voice, cutout, between, lipsync.",
+    ]);
+    // The others are.
+    assert_eq!(["image", "video", "cutout"].map(|slot| s.get(&format!("models.{slot}.use")).unwrap().value), [json!("good"), json!("right"), json!("")]);
+    let Err(e) = models::entry(&s, "image", "two") else { panic!() };
+    assert_eq!(e, "models.yaml:3: models.image.two has url and run. Keep one of them.");
+    assert!(matches!(models::usual(&s, "video"), Ok((_, models::Model::Comfy { workflow, .. })) if workflow.ends_with("there.json")));
+    assert!(models::usual(&s, "cutout").unwrap_err().starts_with("There is nothing for cutout yet."));
+    assert_eq!(models::listed(&s, "image").iter().map(|e| (e.name.as_str(), e.how, e.good)).collect::<Vec<_>>(), [("two", Some("url"), false), ("none", None, false), ("words", Some("url"), false), ("good", Some("url"), true), ("odd", Some("url"), false)]);
+}
+
+#[test]
+fn a_project_only_names_a_model() {
+    let r = Room::new("projectmodels");
+    let own = r.dir.join("film/strobe.yaml");
+    let used = |s: &Settings| { let g = s.get("models.image.use").unwrap(); (g.value, g.from, g.line) };
+    let notes = |s: &Settings| s.remarks().iter().map(|m| m.found.to_string()).collect::<Vec<_>>();
+    fs::write(&own, "strobe: 1\nmodels: { image: drawings }\n").unwrap();
+    // This computer has nothing.
+    let s = r.open();
+    assert_eq!((told(&s), used(&s)), (vec![], (json!(""), From::Default, None)));
+    assert_eq!(notes(&s), ["strobe.yaml:2: This project wants drawings for image, and this computer has none of that name. You have none for it yet."]);
+    // It has another one.
+    let file = r.home.config.join("models.yaml");
+    fs::write(&file, "image:\n  use: b\n  a: { url: \"https://example.com\" }\n  b: { url: \"https://example.com\" }\n").unwrap();
+    let s = r.open();
+    assert_eq!(used(&s), (json!("b"), From::Mine, Some(2)));
+    assert_eq!(notes(&s), ["strobe.yaml:2: This project wants drawings for image, and this computer has none of that name. Yours is used: b."]);
+    // It has it.
+    let mut s = r.open();
+    s.set("models.image", Some(json!("a")), Place::Project).unwrap();
+    assert_eq!(fs::read_to_string(&own).unwrap(), "strobe: 1\nmodels: { image: a }\n");
+    assert_eq!((used(&s), notes(&s)), ((json!("a"), From::Project, Some(2)), vec![]));
+    assert!(s.set("models.image.a.url", Some(json!("https://example.com")), Place::Project).unwrap_err().contains("a project cannot set it"));
+    assert!(s.set("keys.example", Some(json!("my-secret-key")), Place::Project).is_err());
+    // Anything else is out of place, and no value is repeated.
+    fs::write(&own, "strobe: 1\nmodels:\n  video: 5\n  imag: a\n  image:\n    drawings:\n      url: https://example.com\n      key: example\n      later: { ask: my-secret-key }\n  cutout: { mine: { run: my-secret-key } }\nkeys:\n  example: my-secret-key\n").unwrap();
+    let all: Vec<String> = check(&r.project()).iter().map(|f| f.to_string()).filter(|f| f.contains(".yaml")).collect();
+    assert_eq!(all, [
+        "strobe.yaml:3: models.video.use takes the name of one of your models, such as drawings.".replace(".use", ""),
+        "strobe.yaml:4: There is no imag among the models. Did you mean image? There are image, video, sound, music, voice, cutout, between, lipsync.".into(),
+        "strobe.yaml:7: an address does not belong in a project. Put it into your own models.yaml, and only its name here.".into(),
+        "strobe.yaml:8: a key does not belong in a project. Put it into your own models.yaml, and only its name here.".into(),
+        "strobe.yaml:9: an address does not belong in a project. Put it into your own models.yaml, and only its name here.".into(),
+        "strobe.yaml:10: a program does not belong in a project. Put it into your own models.yaml, and only its name here.".into(),
+        "strobe.yaml:12: a key does not belong in a project. Put it into your own keys.yaml.".into(),
+    ]);
+}
+
+#[test]
+fn no_key_comes_out() {
+    const SECRET: &str = "my-very-secret-key";
+    let r = Room::new("secret");
+    let file = r.home.config.join("keys.yaml");
+    let mut s = r.open();
+    assert_eq!(s.get("keys.example").unwrap().value, json!("not set"));
+    s.set("keys.example", Some(json!(format!(" {SECRET}\n"))), Place::Mine).unwrap();
+    s.set("keys.\"two words\"", Some(json!("012345678")), Place::Mine).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), format!("example: {SECRET}\ntwo words: \"012345678\"\n"));
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600);
+    assert_eq!(s.get("keys.example").unwrap().value, json!("set, in keys.yaml"));
+    assert_eq!(keys::key_of(&r.home, "example").unwrap().for_sending(), SECRET);
+    let shown = format!("{:?} {:?} {:?} {:?}", s.all(), s.own(s.setting("keys.example").unwrap(), "keys.example", Place::Mine), s.mistakes(), keys::key_of(&r.home, "example"));
+    assert!(!shown.contains(SECRET), "{shown}");
+    assert_eq!(keys::hide(&format!("a {SECRET} b")), "a ••• b");
+    for bad in [json!(12345678), json!({ "a": SECRET }), json!("my-very-\nsecret-key"), json!(""), json!([SECRET])] {
+        let e = s.set("keys.example", Some(bad.clone()), Place::Mine).unwrap_err();
+        assert!(!e.contains("secret") && !e.contains("1234"), "{bad}: {e}");
+    }
+    // Written wrong by hand: told with its line, and not what stands there.
+    fs::write(&file, format!("a: 12345678\nb: {{ c: {SECRET} }}\nc: [{SECRET}]\nd: {SECRET}\n")).unwrap();
+    let s = r.open();
+    let all = told(&s);
+    assert_eq!(all.iter().map(|t| t.split(": ").next().unwrap()).collect::<Vec<_>>(), ["keys.yaml:1", "keys.yaml:2", "keys.yaml:3"]);
+    assert!(all.iter().all(|t| !t.contains(SECRET) && !t.contains("1234")), "{all:?}");
+    assert_eq!(s.get("keys.d").unwrap().value, json!("set, in keys.yaml"));
+}
+
+#[test]
+fn a_key_from_the_environment_wins() {
+    if !with_environment("a_key_from_the_environment_wins", &[("STROBE_KEY_MY_ONE", "from-outside"), ("STROBE_KEY_ALONE", "only-outside")]) { return }
+    let r = Room::new("environment");
+    fs::write(r.home.config.join("keys.yaml"), "my one: from-the-file\nother: from-the-file-too\n").unwrap();
+    fs::write(r.home.config.join("models.yaml"), "image: { a: { url: \"https://example.com\", key: alone } }\n").unwrap();
+    let s = r.open();
+    let of = |n: &str| s.get(n).unwrap().value;
+    assert_eq!((of("keys.\"my one\""), of("keys.other"), of("keys.alone")), (json!("set, in STROBE_KEY_MY_ONE"), json!("set, in keys.yaml"), json!("set, in STROBE_KEY_ALONE")));
+    assert_eq!((keys::key_of(&r.home, "my one").unwrap().for_sending(), keys::key_of(&r.home, "other").unwrap().for_sending()), ("from-outside", "from-the-file-too"));
+    assert_eq!(s.all().iter().filter(|g| g.name.starts_with("keys.")).map(|g| g.name.as_str()).collect::<Vec<_>>(), ["keys.\"my one\"", "keys.other", "keys.alone"]);
+    assert!(s.remarks().is_empty());
+    assert_eq!(keys::hide("from-outside only-outside"), "••• •••");
+}
+
+#[test]
+fn the_examples_of_models_are_right() {
+    let r = Room::new("examples");
+    let s = r.open();
+    let text = s.explained(File::Models);
+    assert!(text.lines().all(|l| l.starts_with('#')) && !text.to_lowercase().contains("openai"), "{text}");
+    for d in SETTINGS.iter().filter_map(|d| d.name.strip_prefix("models.*.*.")) { assert!(text.contains(&format!("#   {d} ")), "{d}"); }
+    let examples = text.split_once("# A web address:\n").unwrap().1;
+    // Taken out of the comments, all but the lines between them are a file. Its program and its workflow are not here.
+    let file: String = examples.lines().filter_map(|l| l.strip_prefix("# ")).filter(|l| !l.starts_with("A ")).map(|l| format!("{l}\n")).collect();
+    fs::write(r.home.config.join("cutout.json"), "{}").unwrap();
+    fs::write(r.home.config.join("models.yaml"), file.replace("[python3, ", "[sh, ")).unwrap();
+    let s = r.open();
+    assert_eq!(told(&s), Vec::<String>::new(), "{file}");
+    assert_eq!(["image", "video", "cutout"].map(|slot| models::listed(&s, slot).len()), [1, 1, 2]);
+    fs::write(r.home.config.join("keys.yaml"), s.explained(File::Keys)).unwrap();
+    assert_eq!(told(&r.open()), Vec::<String>::new());
 }

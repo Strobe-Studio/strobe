@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Use when reading or changing a setting of Strobe or of this project - the color and line of new drawings, the size and speed of new scenes, saving, playing, sound, export.
+description: Use when reading or changing a setting of Strobe or of this project - the color and line of new drawings, the size and speed of new scenes, saving, playing, sound, export, or what makes pictures, video and sound.
 ---
 
 # Settings
@@ -51,6 +51,9 @@ scene:
 
 Then run `strobe settings check`. It names the file, the line and what is allowed. Work is done when it prints nothing.
 
-## Keys
+## Models and keys
 
-Never ask for an API key, and never write one into a project. The person keeps keys in a file of their own.
+What makes pictures, video and sound for the person stands in their own `models.yaml`; `strobe settings example models` explains it. A project only names one of theirs: `strobe settings set models.image drawings --here`. Never put an address, a program or a key into a project.
+
+- `strobe settings try models.image.drawings` sends one real request. It may cost something, so only when the person asked for it.
+- Never ask for an API key. The person types `strobe settings set keys.example -` themselves, or uses the page Keys in Preferences.

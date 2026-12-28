@@ -110,6 +110,8 @@ Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column o
 - **A mistake** stands over its row in the engine's words, with Open the file, which goes to the line. While a file cannot be read, its rows cannot be changed.
 - **Layouts** can be used, renamed and removed; Strobe's own only used or put back.
 - **Shortcuts:** the commands by menu. A press on the keys takes the next stroke, and nothing else hears it. Escape leaves, Backspace takes the keys away. Keys that another command has are asked about first, and then that one loses them. The list under Help leads here with Change….
+- **Models:** each slot with what it is for, its entries, and a round mark at the usual one. Add offers a web address, ComfyUI and a program. A web address opens as a form; how to send, where the result is and later are folded. **Try it** sends one real request and says so before the first time. It shows the picture, plays the sound, or shows the error with Copy the answer. ComfyUI and a program are only checked. The page is `src/models.tsx`.
+- **Keys:** names with where each is set, Replace and Remove. The field for a key shows dots and is empty after Enter. The file with the keys is never opened as text.
 - **Connect an agent**, after Agents, is the only part without a setting: for each agent that `connect.rs` knows its command and its lines, each with Copy, and one for any other. When `strobe` is not on the PATH, it says so and the lines have the whole path.
 - `crates/strobe-core/src/window.json` is a copy of the window's commands, so that the engine knows them. `bin/test` compares the two and says how to copy it.
 

@@ -206,7 +206,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "settings", about: "Lists, reads, changes and checks the settings, yours and the project's.", group: Group::SetUp, changes: true, front: false,
         input: || schema(&[], json!({
             "do": { "type": "string", "enum": settings::WAYS, "description": "What to do. Left out: show what is not the default." },
-            "name": { "type": "string", "description": "The setting, such as drawing.width. For example: the file preferences, layouts, shortcuts or project." },
+            "name": { "type": "string", "description": "The setting, such as drawing.width. For example: the file preferences, layouts, shortcuts, models, keys or project." },
             "value": { "description": "The new value. For rename: the new name." },
             "here": { "type": "boolean", "description": "Sets or unsets it for this project, and not for you everywhere." },
             "about": { "type": "string", "description": "With list: only those with these words in the name or explanation." } })),

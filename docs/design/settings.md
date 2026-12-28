@@ -84,6 +84,9 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `layouts.*.share` | 0.45 | 0.2 to 0.8, the files' part of the height with both | yours |
 | `layouts.*.split` | none | 0.2 to 0.8, the left side's part of the width, or none | yours |
 | `layouts.*.footer` | true | true, false | yours |
+| `models.<slot>.use` | the first | the name of an entry; in a project `models.<slot>` itself | both |
+| `models.<slot>.<name>.*` | | see "models.yaml" | yours |
+| `keys.*` | none | a key in one line, never shown | yours |
 | `shortcuts.*` | what the command comes with | keys, a list of at most 3, or none | yours |
 | `name` | the folder's name | words | project |
 
@@ -198,6 +201,8 @@ video:
     result: output.url
 ```
 
+An entry with a mistake is not used, and the others are. A key that is not there yet is only a remark. `strobe settings try models.image.drawings`, or **Try it** on the page, sends one real request and shows the files, or the error with the answer.
+
 ## keys.yaml
 
 ```yaml
@@ -206,6 +211,7 @@ example: the-key-itself
 
 - A name and a key, nothing else. The environment wins: `STROBE_KEY_EXAMPLE` for `example` (capital letters, everything else becomes `_`).
 - The file is written with the rights 0600. **No door shows a key:** the page, `strobe settings` and MCP say "set, in keys.yaml", "set, in STROBE_KEY_EXAMPLE" or "not set". Setting and removing works everywhere.
+- `strobe settings set keys.example -` asks for the key without showing it, or takes it from the pipe, so that it stands in no shell's history.
 - Before a message, a log line or an answer from a service is shown, every known key in it is replaced by •••.
 
 ## How the files behave

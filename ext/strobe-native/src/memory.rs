@@ -4,8 +4,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use strobe_core::settings::{File, From, Home, Kind, NAMED, Place, SETTINGS, Setting, keep, recall};
-use strobe_core::{Project, Settings};
+use strobe_core::settings::{File, From, Home, Kind, Mistake, NAMED, Place, SETTINGS, Setting, keep, recall};
+use strobe_core::{Project, Settings, models};
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> { m.lock().unwrap_or_else(PoisonError::into_inner) }
 
@@ -124,11 +124,12 @@ fn all(s: &Settings) -> Value {
             "usual": if g.from == From::Default { g.value.clone() } else { s.setting(&g.name).map_or(Value::Null, |of| s.usual(of, &g.name)) }, "mine": own(Place::Mine), "project": own(Place::Project) })
     })).collect();
     let places = s.places();
-    let wrong: Vec<Value> = s.mistakes().into_iter().filter_map(|m| {
+    let told = |all: Vec<Mistake>| -> Vec<Value> { all.into_iter().filter_map(|m| {
         let (_, file) = places.iter().find(|(f, _)| *f == m.file)?;
         Some(json!({ "path": m.found.path, "file": file, "line": m.found.line, "says": m.found.says, "name": m.name, "project": m.file == File::Project }))
-    }).collect();
-    json!({ "settings": settings, "wrong": wrong })
+    }).collect() };
+    let slots: Vec<Value> = models::SLOTS.iter().map(|(slot, _)| json!({ "slot": slot, "entries": models::listed(s, slot) })).collect();
+    json!({ "settings": settings, "wrong": told(s.mistakes()), "notes": told(s.remarks()), "models": slots })
 }
 
 /// What is written for a setting in one place, as { value, line }, or null.

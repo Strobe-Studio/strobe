@@ -64,7 +64,7 @@ test("it opens as a tab, comes to the front again and is remembered", async () =
   expect(app.value("id:find-setting")).toBe("l");
   await app.clear("id:find-setting");
   // No part without a setting, and no word about what may come.
-  expect([app.count("role:button[Models]"), app.count("role:button[Agents]")]).toEqual([0, 0]);
+  expect([app.count("role:button[Models]"), app.count("role:button[Agents]")]).toEqual([1, 0]);
   await app.wait(300);
   await shot(app, "preferences-general");
   await app.press("role:tab[game-design.md]");
@@ -276,10 +276,105 @@ test("a setting of any kind has a row by itself", async () => {
   await until(app, () => file(app, MINE).includes("size: [3, 7]"));
 }, 60000);
 
+test("a model behind a web address is added with its key, and tried", async () => {
+  const MODELS = "config/models.yaml";
+  const KEY = "my-very-secret-key";
+  const app = await start();
+  await write(app, 9);
+  await until(app, () => !!app.storage().service);
+  const service = app.storage().service;
+  await page(app, "Models");
+  await app.waitFor("role:button[bad for image]");
+  // The key it names is not there yet.
+  await until(app, () => all(app).includes("There is no key example yet."));
+  await shot(app, "models");
+
+  await app.press("role:button[Add for image]");
+  await app.press("role:menuitem[Web address]");
+  await app.type("label:Name of the new one", "balls");
+  await app.type("label:The web address to send to.", `${service}/ball`);
+  await shot(app, "models-adding");
+  await app.press("role:button[Add it]");
+  await app.waitFor("role:button[Try balls]");
+  await until(app, () => file(app, MODELS).includes("  balls:\n") && file(app, MODELS).includes(`url: ${service}/ball`));
+
+  // A new key, from the form.
+  await app.press("role:button[Key of balls]");
+  await app.press("role:menuitem[New key…]");
+  await app.type("label:Name of the key of balls", "example");
+  await app.type("label:The key of balls", KEY);
+  await shot(app, "models-new-key");
+  await app.keyboard.press("enter");
+  await until(app, () => file(app, "config/keys.yaml").includes(KEY) && file(app, MODELS).includes("key: example"));
+  await until(app, () => value(app, "Key of balls") === "example");
+  expect(all(app)).not.toContain("There is no key example yet.");
+
+  // The first time it says that this is a real request. Without result, it says what line is missing.
+  await app.press("role:button[Try balls]");
+  await app.waitFor("text:This asks the service for one small thing, and may cost something.");
+  await shot(app, "models-asks-first");
+  await app.press("role:button[Ask balls]");
+  await app.waitFor("role:alert[The answer has data, a list of 1, with b64_json (text). Add result: data.*.b64_json]");
+  await app.press("role:button[Copy the answer]");
+  await app.press("role:button[How balls is asked]");
+  await app.type("label:Where the result is of balls", "data.*.b64_json");
+  await app.keyboard.press("enter");
+  await until(app, () => file(app, MODELS).includes("result: data.*.b64_json"));
+  await app.type("label:Later: seconds of balls", "2.5");
+  await app.keyboard.press("enter");
+  await until(app, () => file(app, MODELS).includes("every: 2.5"));
+  await app.clear("label:Later: seconds of balls");
+  await app.keyboard.press("enter");
+  await until(app, () => !file(app, MODELS).includes("every"));
+  await app.press("role:button[Try balls]");
+  await app.waitFor("id:tried");
+  await app.wait(400);
+  await shot(app, "models-tried");
+
+  // One that fails: its reason is shown, and the key in it is not.
+  await app.press("role:button[bad for image]");
+  await app.press("role:button[Try bad]");
+  await until(app, () => all(app).includes("The service answered 400: Nothing is made here for"));
+  expect(all(app)).toContain("•••");
+  await shot(app, "models-failed");
+  // The usual one was the first in the file.
+  await app.press("role:radio[Use balls for image]");
+  await until(app, () => file(app, MODELS).includes("use: balls"));
+  await app.press("role:button[Remove balls]");
+  await until(app, () => !file(app, MODELS).includes("balls"));
+  expect(file(app, MODELS).startsWith("# mine\n")).toBe(true);
+
+  await page(app, "Keys");
+  await app.waitFor("text:set, in keys.yaml");
+  await shot(app, "keys");
+  await app.type("label:Name of the new key", "second");
+  await app.type("label:The new key", "another-long-key");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:keys.second");
+  expect(app.value("label:The new key")).toBe("");
+  await app.press("role:button[Replace example]");
+  await app.wait(100);
+  await app.type("label:New key for example", "a-newer-long-key");
+  await app.keyboard.press("enter");
+  await until(app, () => file(app, "config/keys.yaml").includes("example: a-newer-long-key"));
+  await app.press("role:button[Remove second]");
+  await app.waitFor("id:keys.second", { state: "gone" });
+  // No key is in what the engine tells the window, nor on the page.
+  for (const key of [KEY, "another-long-key", "a-newer-long-key"]) for (const text of [file(app, "told"), all(app), file(app, "strobe.yaml")]) expect(text.includes(key)).toBe(false);
+}, 120000);
+
 test("it looks calm when there is less room", async () => {
   const app = await start(small);
-  for (const part of ["General", "Layouts", "Shortcuts"]) {
+  await write(app, 9);
+  await until(app, () => !!app.storage().service);
+  for (const part of ["General", "Layouts", "Shortcuts", "Models", "Keys"]) {
     await page(app, part);
+    if (part === "Models") {
+      await app.waitFor("role:button[bad for image]");
+      await app.press("role:button[bad for image]");
+      await app.press("role:button[How bad is asked]");
+      await app.wait(200);
+    }
     await shot(app, `preferences-small-${part.toLowerCase()}`);
   }
   await search(app, "loop");

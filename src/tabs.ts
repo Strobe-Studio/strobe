@@ -1,6 +1,6 @@
 // The tabs: what is open, where, and what is in front, and how the window is laid out around them. Both are remembered.
 import { batch, computed, effect, linkedSignal, signal, Storage } from "nsh";
-import { Application, FileDialog, type WindowMode, type WindowPlacement } from "nsh/desktop";
+import { Application, FileDialog, revealPath, type WindowMode, type WindowPlacement } from "nsh/desktop";
 import { layoutPath, type Layout, layouts, lookAtSettings, type Mistake, mistakes, nextMistake, setSetting, setting, wordsOf } from "./settings";
 import { endGame, game, inView, restartGame, startGame } from "./game";
 import {
@@ -136,7 +136,8 @@ export function openAt(path: string, line: number | null, column = 1) {
 }
 
 /** Opens the file with a mistake in the settings, at its line. */
-export const openMistake = (m: Mistake) => openAt(m.project ? m.path : mineOf(m.path), m.line ?? 0);
+/** The file with the keys is not shown as text. The file manager shows where it lies. */
+export const openMistake = (m: Mistake) => (m.path === "keys.yaml" ? void revealPath(m.file).catch(() => tell(`The file manager could not show ${m.file}.`)) : openAt(m.project ? m.path : mineOf(m.path), m.line ?? 0));
 
 /** The part of the Preferences that shows, and what is looked for in all of them. */
 export const part = signal("General");

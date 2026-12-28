@@ -25,8 +25,16 @@ presses.forEach((keys, i) => keymap.bind(`mod+alt+${i + 1}`, () => Studio.write(
 // A longer list, with one more setting of each kind.
 keymap.bind("mod+shift+8", () => (Studio.testList(), readSettings()), always);
 
+// A service on this computer, as a model for pictures under its two addresses: one that works, and one that fails and says the
+// key. No test sees a key in what the window was told.
+keymap.bind("mod+shift+9", () => {
+  const at = Studio.testService();
+  Studio.testWrite("config/models.yaml", `# mine\nimage:\n  bad: { url: "${at}/no", key: example }\n`);
+  void Storage.setItem("service", at);
+}, always);
+
 let last = "";
 setInterval(() => {
-  const now = JSON.stringify({ ...JSON.parse(Studio.testFiles()), "strobe.yaml": project() ? JSON.parse(Studio.read("strobe.yaml")).text : "" });
+  const now = JSON.stringify({ ...JSON.parse(Studio.testFiles()), told: Studio.settings(), "strobe.yaml": project() ? JSON.parse(Studio.read("strobe.yaml")).text : "" });
   if (now !== last) void Storage.setItem("files", (last = now));
 }, 100);

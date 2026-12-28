@@ -4,6 +4,7 @@ mod door;
 mod game;
 mod input;
 mod memory;
+mod models;
 mod stage;
 
 use nsh_core::prelude::*;
@@ -79,7 +80,9 @@ impl Studio {
     /// mine, project } }, wrong: [{ path, file, line, says, name, project }] }. from is "default", "mine" or "project", file a
     /// full path or null. usual is what counts when nobody wrote anything, in the name of your file it belongs in, and mine
     /// and project are { value, line } as written there, or null. A mistake is about the setting or section name; without one
-    /// the whole file cannot be read. With project it is in the project's file, and then it is in check too.
+    /// the whole file cannot be read. With project it is in the project's file, and then it is in check too. notes are such
+    /// remarks: what is no mistake. models has { slot, entries: [{ name, how, good, texts }] } for each slot, texts being the
+    /// values that are written over several lines. Of a key, a value is only whether it is there and where from.
     pub fn settings() -> String { memory::with(count); memory::told() }
 
     /// Looks whether a settings file was changed. The same as settings, but only when a value or a mistake is another. A
@@ -92,6 +95,31 @@ impl Studio {
         memory::with(|s| s.set(&name, value, if here { Place::Project } else { Place::Mine }))?;
         Ok(Self::settings())
     }
+
+    /// The same for a value of any kind, as YAML. An empty text takes it out.
+    pub fn set_setting_text(name: String, text: String) -> Result<String, String> {
+        let value = if text.trim().is_empty() { None } else { Some(strobe_core::yaml::read(&text).map_err(|w| format!("Line {}: {}", w.line, w.says))?) };
+        memory::with(|s| s.set(&name, value, Place::Mine))?;
+        Ok(Self::settings())
+    }
+
+    /// Asks a model behind a web address for one small thing, as { files, error, answer }: full paths, what went wrong or null,
+    /// and the last answer in words or null. This is a real request, which may cost something.
+    pub async fn try_model(slot: String, name: String) -> String { models::tried(slot, name).await }
+
+    /// Stops such a try. What was sent is sent.
+    pub fn try_stop() { models::stop(); }
+
+    /// Plays a sound file from its start, by its full path. silence stops it.
+    pub fn sound_file(path: String) -> Result<(), String> {
+        let mut scene = strobe_player::Scene::new("sound");
+        scene.length = 100_000;
+        scene.audio.push(strobe_player::format::Sound { src: path, at: 1, skip: 0.0 });
+        speaker().play(|p| Ok(File { path: p.into(), stamp: p.into(), tuning: Default::default() }), &scene, 1)
+    }
+
+    /// For tests: a service on this computer to try models with. Answers with its address. Fails outside a test.
+    pub fn test_service() -> Result<String, String> { models::serve() }
 
     /// Takes out all that you wrote under a name of your own, such as layouts.Night, or gives it another name.
     pub fn rename_setting(name: String, to: Option<String>) -> Result<String, String> {

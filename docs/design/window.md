@@ -4,14 +4,14 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 
 ## Layout
 
-- **Top row:** menu button, tabs using all the room, Play with a small arrow beside it, Export, panel button. No project name. The menu (File, Edit, View, Insert, Help) is hidden until the button or Alt is pressed, and takes the place of the tabs while it is open.
+- **Top row:** menu button, tabs using all the room, Play, Export, panel button. No project name. The menu (File, Edit, View, Insert, Help) is hidden until the button or Alt is pressed, and takes the place of the tabs while it is open. File is open at once, and moving the pointer along the names opens the others. A press anywhere else closes it.
 - **Tabs look like tabs:** they stand on the page below. The open one has the page's own background and rounded top corners; the others sit back on a darker strip with a thin line between them. Each has an icon for its kind, its name, and a close button that shows on hover and on the open tab. A dot replaces the close button while something is not saved. Middle click closes. Dragging reorders. Right click: Close, Close others, Open to the side, Copy path. Tabs that do not fit shrink to a readable width, then scroll, and a small button lists all open tabs. Where the system draws no title bar, the row can move the window and holds the window's own buttons.
 - **Middle:** one page, or two side by side, each with its own tabs. Dragging a tab to the left or right edge splits.
 - **Left:** the tools while a drawing is open, and the panel when a layout puts it there. Then the tools stand between the panel and the page.
 - **Right, or left:** one panel with two tabs that never move: Files and Properties. Opening a file does not switch them. Selecting or drawing on the stage brings Properties forward once, never while typing. Without a stage in view there is no Properties tab, and the panel shows Files. A small button shows both, Files above and Properties below, with a line between them to drag. Each part scrolls by itself. Its border can be dragged, from 200 to 480 wide. `Ctrl+B` hides the panel. The tabs in the top row stand over the pages, not over a panel at the left.
 - **Files:** the project's name is the heading; pressing it offers Open project, New project and Show in file manager. Folders have a chevron, right when closed and down when open, before their icon. The arrow keys move through the tree. Folders with more than 40 files start closed.
 - **Timeline header:** the frame, then first, one back, play, one on, last and the loop switch, then the frame buttons. A narrow side hides the frame buttons; they stay in the Insert menu.
-- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, and the number of problems, which opens a list; pressing a problem opens its file. Mistakes in your own settings files are in it too, and open in another app for now. Focus mode hides the footer, and so can a layout.
+- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in another app for now. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
 - Few lines and few boxes. Areas are told apart by background first.
 
 ## Layouts
@@ -41,7 +41,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | scene | scenes/*.scene.yaml | tools, stage, timeline |
 | clip | library/*.clip.yaml | tools, stage, timeline |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
-| table | .csv .tsv | code editor for now |
+| table | .csv .tsv | rows and columns to look at, or its text to change it, until 380 |
 | image | .png .jpg .webp .gif .svg | the picture, fitted, on a middle grey, for now |
 | the running game | not a file | the tab **Play**, see below |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
@@ -62,11 +62,11 @@ Saving happens by itself. An edit from outside appears at once; when both sides 
 
 ## Playing the game
 
-Two kinds of playing. **Space** and the Play button run the timeline on the stage, for looking at an animation. **Ctrl+Enter**, **Play the game** in the View menu and under the small arrow beside Play run the scene as a game: every clip by its own clock, with its code, the mouse and the keys.
+Two kinds of playing, each with its own button. **Play in the top row** (Ctrl+Enter) always does the same, whatever is in front: it runs the scene as the game or film it is, every clip by its own clock, with its code, the mouse and the keys. While the Play tab is in front the button says Stop. **The button over the timeline** (Space) plays only the scene or clip on the stage, for looking at an animation.
 
 - It starts from the scene that is open, else the one used last, else the first. Everything is saved first, since the game reads the project's files; when something cannot be saved, the usual question comes and the game does not start.
 - There is one tab for it, **Play**. With two sides it opens beside the scene, else in front. Playing again starts the game anew in the same tab.
-- The tab: a thin row (Start again, Pause or Go on, One step, the scene's name), the game fitted into the room with the scene's background around it, and one quiet row with the console, "Ctrl+Enter goes back." and Clear.
+- The tab: a thin row (Start again, Pause or Go on, One step, the scene's name), and the game fitted into the room with the scene's background around it. A scene with nothing in it says so.
 - Ctrl+Enter in the Play tab ends the game and goes back to the scene. Closing the tab or opening another project ends it too.
 - Out of view it pauses, and goes on when it is back, unless it was paused by hand.
 - **Keys.** The game has them from the start, and again after a press on it. Then every key is the game's, Escape, Tab and Space too, except those with Ctrl or Cmd. A press anywhere else gives the keys back to the window, and lets go of every key that is down. Keys are places on the keyboard, the same on every layout.
@@ -75,7 +75,7 @@ Two kinds of playing. **Space** and the Play button run the timeline on the stag
 - **A mistake while it runs** stops the game. Over its lower edge stand the file and line, what is wrong, the line of code itself, and **Open**, **Go on** and **Start again**. Go on leaves out the call with the mistake, and the same place says nothing from then on. A loop without end is stopped after 2 seconds and told the same way. The other clips still finish the step in which it happened.
 - Open puts the cursor at the line and column.
 - What else goes wrong, such as a clip that cannot be read, stands over the lower edge too, but the game goes on without it.
-- **The console** is folded until the code writes something. Equal lines from the same place are one, with how often; the last 1,000 are kept. A press on the place at the right opens it. It is empty again with every start. Links show up there for now, and sounds are not played yet.
+- **The console** opens over the footer when the code writes its first line, unless it was closed by hand. Equal lines from the same place are one, with how often; the last 1,000 are kept. A press on the place at the right opens it. It can be read with any page in front. It is empty again with every start. Links show up there for now, and sounds are not played yet.
 - The tab is not remembered with the others: a game does not start by itself.
 
 ## Exporting
@@ -102,8 +102,8 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+S | save now |
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
-| Ctrl+Enter | play the game, and back to the scene |
-| Space | play and stop the timeline |
+| Ctrl+Enter | play, and stop |
+| Space | play and stop the timeline on the stage |
 | K, Shift+K | keyframe, empty keyframe |
 | . and , | more and fewer frames for the drawing |
 | Left, Right | one frame back or on |

@@ -386,6 +386,10 @@ export const cancelExport = () => void attempt(() => Studio.exportCancel());
 
 /** Where a file is on this computer, and its size. */
 export const infoOf = (path: string) => attempt(() => JSON.parse(Studio.info(path)) as { full: string; bytes: number });
+/** Whether a scene has nothing in it to see or run. */
+export const isBlank = (path: string) => { try { return Studio.sceneBlank(path); } catch { return false; } };
+/** The cells of a CSV's text. Row 0 has the names of the columns. */
+export const cellsOf = (text: string) => JSON.parse(Studio.table(text)) as string[][];
 export const startupProject = () => Studio.startup();
 /** What was kept for this start, about the window or the open project. */
 export function remembered<T>(what: "window" | "project") {

@@ -1,9 +1,9 @@
 // Everything the menu, the finder and the keyboard can do. Only what works today is listed.
 import { cleanup, computed, effect, type KeyBindingOptions, keymap } from "nsh";
 import { exporting } from "./export";
-import { gameKeys } from "./game";
+import { below, gameKeys, showBelow } from "./game";
 import { layouts } from "./settings";
-import { captionsOn, looping, project, run, saveAll, scene } from "./studio";
+import { captionsOn, looping, playing, project, run, saveAll, scene } from "./studio";
 import {
   canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickLayout, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
 } from "./tabs";
@@ -43,8 +43,9 @@ export const COMMANDS: Command[] = [
   { id: "split", label: () => (split() ? "Close the split" : "Split"), menu: "View", keys: "mod+\\", run: toggleSplit },
   { id: "next", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
   { id: "previous", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
-  { id: "play", label: "Play or stop", menu: "View", keys: "space", line: true, off: () => !playable(), run: togglePlay },
-  { id: "game", label: () => (inFront() === PLAY ? "Back to the scene" : "Play the game"), menu: "View", keys: "mod+enter", off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
+  { id: "game", label: () => (inFront() === PLAY ? "Stop" : "Play"), menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
+  { id: "play", label: () => (playing() ? "Stop the timeline" : "Play the timeline"), menu: "View", keys: "space", off: noScene, run: togglePlay },
+  { id: "console", label: () => (below() === "console" ? "Hide the console" : "Show the console"), menu: "View", run: () => showBelow("console") },
   { id: "captions", label: () => (captionsOn() ? "Hide captions" : "Show captions"), menu: "View", off: () => noScene() || !scene()?.captions.length, run: () => captionsOn.update((on) => !on) },
   { id: "left", label: "One frame back", menu: "View", keys: "left", repeat: true, off: noScene, run: () => go(-1) },
   { id: "right", label: "One frame on", menu: "View", keys: "right", repeat: true, off: noScene, run: () => go(1) },
@@ -95,5 +96,6 @@ function bind(c: Command) {
 export function bindKeys() {
   COMMANDS.forEach(bind);
   effect(() => LAYOUTS().forEach(bind));
-  bindBesideGame("escape", () => (menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] })), { when: "notEditing" });
+  // This hears the key before a dialog does, so it closes the two that have no field with the cursor in it.
+  bindBesideGame("escape", () => (keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] })), { when: "notEditing" });
 }

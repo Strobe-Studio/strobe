@@ -1,13 +1,13 @@
 // The thin row at the bottom: about the file in front, and what can be done with it.
-import { computed, Scroll, Text, View } from "nsh";
-import { Popover } from "nsh/base";
+import { computed, Text, View } from "nsh";
 import { openPath } from "nsh/desktop";
+import { allProblems } from "./below";
 import { copyPath, openOutside, reveal } from "./files";
+import { below, game, lines, showBelow } from "./game";
 import { Icon } from "./icons";
 import { caret, pictureSize, sized } from "./pages";
-import { mistakes } from "./settings";
-import { cancelExport, captionsOn, infoOf, isDrawing, job, type Problem, problems, project, scene, sizeOf, tell, textOf } from "./studio";
-import { inFront as front, isFile, isUnsaved, kindOf, nameOf, open } from "./tabs";
+import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
+import { inFront as front, isFile, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
 import { IconButton, RING } from "./ui";
 
 /** The file in front. The game is none. */
@@ -54,6 +54,7 @@ const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${
 function Facts() {
   const words = computed(() => textOf(inFront() ?? "")?.text().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0);
   const facts = computed((): string[] => {
+    if (front() === PLAY) return [];
     const path = inFront();
     if (!path) return [];
     const kind = kindOf(path);
@@ -68,48 +69,29 @@ function Facts() {
     const bytes = infoOf(path)?.bytes;
     return [kind === "image" ? (pictureSize()[path] ?? "") : "", bytes === undefined ? "" : sized(bytes)].filter(Boolean);
   });
+  const running = computed(() => front() === PLAY && game().on);
   return (
     <View class="shrink-0 flex-row items-center gap-3">
+      {/* These change all the time, so their texts change and not the views. */}
+      {running() ? (
+        <View class="flex-row items-center gap-3">
+          <Quiet>{game().paused ? "Paused" : "Running"}</Quiet>
+          <Quiet>{`Step ${game().step}`}</Quiet>
+          <Quiet>{`${Math.min(100, Math.round(game().used * 100))}% of the time used`}</Quiet>
+        </View>
+      ) : null}
       {facts().map((f) => <Quiet>{f}</Quiet>)}
     </View>
   );
 }
 
 function Problems() {
-  /** Your own settings files are no files of the project, so they come beside its problems. */
-  const all = computed((): Problem[] => [...mistakes(), ...problems()]);
-  const n = () => all().length;
-  const show = (p: Problem) => {
-    if (p.file) void openPath(p.file).catch(() => tell(`No app on this computer opens ${p.path}.`));
-    else if (project()?.files.some((f) => f.path === p.path)) open(p.path);
-    else tell(`${p.path} cannot be opened here.`);
-  };
+  const n = () => allProblems().length;
   return (
-    <Popover
-      placement="top"
-      align="end"
-      offset={6}
-      popupClass="w-[460px] py-1.5 rounded-lg border border-border bg-popover shadow-xl"
-      trigger={
-        <View testID="problems" role="button" accessibilityLabel={n() ? count(n(), "problem") : "No problems"} class={`h-5 px-1.5 flex-row items-center gap-1 rounded hover:bg-muted aria-expanded:bg-muted ${RING}`}>
-          <Icon name="warn" size={13} class={n() ? "tint-primary" : "tint-muted-foreground"} />
-          <Text class="text-xs" classList={{ "text-foreground": !!n(), "text-muted-foreground": !n() }}>{String(n())}</Text>
-        </View>
-      }
-    >
-      {n() ? (
-        <Scroll class="max-h-[320px]">
-          {all().map((p) => (
-            <View role="button" accessibilityLabel={`${p.path}: ${p.says}`} onPress={() => show(p)} class={`mx-1.5 px-2.5 py-1.5 gap-0.5 rounded-md hover:bg-accent ${RING}`}>
-              <Text class="text-sm text-foreground">{p.says}</Text>
-              <Text class="text-xs text-muted-foreground truncate">{p.line ? `${p.path}, line ${p.line}` : p.path}</Text>
-            </View>
-          ))}
-        </Scroll>
-      ) : (
-        <Text class="px-4 py-2 text-sm text-muted-foreground">Nothing is wrong: every link and file a scene uses is there.</Text>
-      )}
-    </Popover>
+    <View testID="problems" role="button" accessibilityLabel={n() ? count(n(), "problem") : "No problems"} accessibilityState={{ expanded: below() === "problems" }} onPress={() => showBelow("problems")} class={`h-5 px-1.5 flex-row items-center gap-1 rounded hover:bg-muted ${RING}`} classList={{ "bg-muted": below() === "problems" }}>
+      <Icon name="warn" size={13} class={n() ? "tint-primary" : "tint-muted-foreground"} />
+      <Text class="text-xs" classList={{ "text-foreground": !!n(), "text-muted-foreground": !n() }}>{String(n())}</Text>
+    </View>
   );
 }
 
@@ -146,6 +128,7 @@ export function Footer() {
   const captions = computed(() => scene()?.path === inFront() && !!scene()?.captions.length);
   const going = computed(() => !!job());
   const file = computed(() => !!inFront());
+  const errors = computed(() => lines().filter((l) => l.kind === "error").length);
   const button = (label: string, icon: "outside" | "copy", act: (path: string) => void) => <IconButton small icon={icon} label={label} side="top" onPress={() => inFront() && act(inFront()!)} />;
   return (
     <View accessibilityLabel="Footer" class="h-7 pl-3 pr-1.5 flex-row items-center gap-4 bg-sidebar">
@@ -158,6 +141,7 @@ export function Footer() {
         {captions() ? <Small label="Captions" on={captionsOn()} onPress={() => captionsOn.update((on) => !on)} /> : null}
         {file() ? button("Copy path", "copy", copyPath) : null}
         {file() ? button("Open in another app", "outside", openOutside) : null}
+        <Small label={errors() ? `Console: ${count(errors(), "error")}` : lines().length ? `Console (${lines().length})` : "Console"} name="Console" on={below() === "console"} onPress={() => showBelow("console")} />
         <Problems />
       </View>
     </View>

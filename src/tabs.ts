@@ -217,12 +217,10 @@ export function followLink(name: string) {
   else tell(`There is no document called "${name}" yet.`);
 }
 
+/** Plays the timeline of the scene or clip on the stage. */
 export function togglePlay() {
-  if (playing()) return stop();
-  const path = playable();
-  if (!path) return;
-  if (!stageOn()) open(path);
-  if (stageOn()) play();
+  if (playing()) stop();
+  else if (stageOn()) play();
 }
 
 // ---- the game ----
@@ -246,7 +244,7 @@ export function playGame() {
 export function playAgain() {
   if (savedToPlay()) restartGame();
 }
-/** Ctrl+Enter: plays the game, or ends it and goes back to the scene. */
+/** Play and Ctrl+Enter: starts the game or film from wherever one is, or ends it and goes back to the scene. */
 export function toggleGame() {
   if (inFront() !== PLAY) return playGame();
   const from = game().scene;

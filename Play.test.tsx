@@ -115,7 +115,8 @@ test("the game runs in a tab: clips move by their own clocks", async () => {
   expect(moved).toBeGreaterThan(8);
   // It stands on its first frame.
   expect(Math.abs(one.held[0] - 440)).toBeLessThan(6);
-  expect(app.count("text:Ctrl+Enter goes back.")).toBe(1);
+  // The same button ends it.
+  expect(app.count("role:button[Stop (Ctrl+Enter)]")).toBe(1);
   expect(app.count("role:button[Dismiss]")).toBe(0);
 
   // Pause, one step, go on, start again.
@@ -156,11 +157,11 @@ test("the game runs in a tab: clips move by their own clocks", async () => {
   // Space is still the timeline on the stage.
   await app.waitFor("text:Frame 1 of 48");
   await app.keyboard.press("space");
-  await app.waitFor("role:button[Stop (Space)]");
+  await app.waitFor("role:button[Stop the scene (Space)]");
   await app.wait(300);
   expect(app.count("text:Frame 1 of 48")).toBe(0);
   await app.keyboard.press("space");
-  await app.waitFor("role:button[Play (Space)]");
+  await app.waitFor("role:button[Play the scene (Space)]");
   expect(app.count("role:tab[Play]")).toBe(0);
   expect((await state(app)).on).toBe(false);
 }, 90000);
@@ -169,8 +170,7 @@ test("it starts beside the scene, from the menu, with what is not saved yet", as
   const app = await start();
   await app.keyboard.press("mod+\\");
   await app.waitFor("role:tablist[Tabs at the right]");
-  await app.press("role:button[More ways to play]");
-  await app.press("text:Play the game");
+  await app.press("role:button[Play (Ctrl+Enter)]");
   await app.waitFor("role:tab[Play]");
   // Both can be seen.
   expect(app.count("id:stage")).toBe(1);
@@ -419,6 +419,30 @@ test("an older project is changed over, says so and shows its name", async () =>
   await app.wait(500);
   await app.screenshot(".nsh/shots/changed-over.png");
   await app.press("role:button[Dismiss]");
+}, 60000);
+
+test("a CSV is shown as a table, and as text when asked", async () => {
+  const app = await start(large, "guns.csv");
+  await app.waitFor("id:table");
+  await app.waitFor("text:Loud, and far");
+  await app.screenshot(".nsh/shots/table.png");
+  await app.press("role:button[Text]");
+  await app.waitFor("label:File text");
+  await app.type("label:File text", "a");
+  await app.press("role:button[Table]");
+  await app.waitFor("text:aname");
+}, 60000);
+
+test("an empty scene says that it is empty", async () => {
+  const app = await start(small);
+  await app.press("role:button[New file]");
+  await app.press("role:menuitem[New scene]");
+  await app.type("id:new-name", "Nothing");
+  await app.keyboard.press("enter");
+  await app.waitFor("role:tab[nothing]");
+  await app.press("role:button[Play (Ctrl+Enter)]");
+  await app.waitFor("text:nothing is still empty.");
+  await app.screenshot(".nsh/shots/play-empty.png");
 }, 60000);
 
 // The last one: every start writes the files afresh, and bin/test looks at what this one saved.

@@ -9,6 +9,8 @@ A CSV opens as a spreadsheet: cells, formulas, columns and rows, with undo, and 
 
 Files: new `crates/strobe-core/src/tables.rs`, new `tests/tables.rs`; `ext/strobe-native/src/lib.rs`; `src/studio.ts`, new `src/table.tsx`, `src/panes.tsx`, `src/commands.ts`, `docs/design/window.md`, new `Table.test.tsx`.
 
+Since this was written `src/pages.tsx` shows a CSV as a table to look at (`Table`, with the buttons Table and Text, and `Studio.table`). This page takes its place. Keep the button Text.
+
 ## The engine: tables.rs
 
 `TableEditor` holds one file: its `Table`, the stamp, undo and redo. All open ones share one `Book` (370), which reads other tables from the project when a formula names them, and again when their stamp changes.

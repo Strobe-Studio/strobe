@@ -86,8 +86,8 @@ test("a mistake is told with its line, and nothing else changes", async () => {
   const listed = async () => {
     await app.press("id:problems");
     await app.wait(300);
-    const found = all().includes("preferences.yaml, line 2");
-    await app.keyboard.press("escape");
+    const found = all().includes("preferences.yaml:2");
+    await app.press("id:problems");
     await app.wait(200);
     return found;
   };

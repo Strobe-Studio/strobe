@@ -1,11 +1,11 @@
 // What a file looks like in a pane: a document, code, a picture, or a card for the rest.
-import { effect, Image, openUrl, signal, Text, untracked, View } from "nsh";
-import { Editor, type EditorRef } from "nsh/base";
+import { computed, effect, Image, openUrl, signal, Text, untracked, View } from "nsh";
+import { DataTable, Editor, type EditorRef } from "nsh/base";
 import { openOutside } from "./files";
 import { Icon } from "./icons";
 import { MarkdownEditor } from "./markdown";
 import { setting } from "./settings";
-import { infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
+import { cellsOf, infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
 import { closeGone, followLink, goal, kindOf, nameOf, openAsText } from "./tabs";
 import { Button, Conflict } from "./ui";
 
@@ -54,20 +54,73 @@ function Code(props: { file: OpenText }) {
   );
 }
 
+/** A CSV as rows and columns, to look at. Changing it is done in its text for now. */
+function Table(props: { file: OpenText }) {
+  const cells = computed(() => cellsOf(props.file.text()));
+  const columns = computed(() =>
+    (cells()[0] ?? []).map((title, i) => {
+      const some = cells().slice(1, 101).map((row) => row[i]).filter(Boolean);
+      return {
+        key: String(i),
+        title,
+        width: Math.min(320, Math.max(64, 40 + 8 * Math.max(title.length, ...some.map((c) => c.length)))),
+        align: some.length && some.every((c) => Number.isFinite(Number(c))) ? ("end" as const) : ("start" as const),
+      };
+    }),
+  );
+  return (
+    <DataTable
+      class="flex-1 min-h-0"
+      testID="table"
+      accessibilityLabel="Table"
+      columns={columns()}
+      data={cells().slice(1)}
+      rowHeight={28}
+      cellSelectable
+      movableColumns={false}
+      classes={{ headerCell: "px-3 font-semibold text-foreground", cell: "px-3 text-foreground", row: "border-b border-border", rowHeader: "text-muted-foreground" }}
+      empty={<Text class="p-4 text-sm text-muted-foreground">No rows yet.</Text>}
+    />
+  );
+}
+
 /** A file made of text. It keeps its undo steps while its tab is open. */
 export function TextPage(props: { path: string }) {
   const t = textOf(props.path)!;
   // Asked once: a new list of files must not build the editor again, which would bring back older text.
   const doc = untracked(() => kindOf(t.path) === "doc");
+  const table = untracked(() => kindOf(t.path) === "table");
+  /** A table is shown as one until its text is asked for, or a place in it. */
+  const cells = signal(table);
+  effect(() => {
+    // Later, because it changes a signal itself.
+    if (table && goal()?.path === t.path) setTimeout(() => cells.set(false));
+  });
   // A tab that moved to the other side starts from what was typed, not from the file.
   t.given.set(untracked(() => t.text()));
   const link = (name: string) => (/^https?:/.test(name) ? void openUrl(name) : followLink(name));
   return (
     <View class="flex-1 min-h-0">
       {t.conflict() ? <Conflict what="document" onTheirs={() => closeGone(t.path) || reloadText(t)} onMine={() => saveText(t, true)} /> : null}
+      {table ? (
+        <View class="h-10 px-3 flex-row items-center justify-end gap-2">
+          <Button label="Table" on={cells()} onPress={() => cells.set(true)} />
+          <Button
+            label="Text"
+            on={!cells()}
+            onPress={() => {
+              // The editor is built anew, from what is there now.
+              t.given.set(t.text());
+              cells.set(false);
+            }}
+          />
+        </View>
+      ) : null}
       {t.round() >= 0 ? (
         doc ? (
           <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} />
+        ) : cells() ? (
+          <Table file={t} />
         ) : (
           <Code file={t} />
         )

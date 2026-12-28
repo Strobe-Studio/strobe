@@ -35,6 +35,7 @@ const put = (name: string, x: number, y: number, more: object = {}) => ({ ...box
 const clipCode = (name: string, body: string, first = "") => `import { Clip } from "strobe";\n${first}\nexport default class ${name} extends Clip {\n${body}\n}\n`;
 const WORDS = "logic/words.ts";
 const files: Record<string, string> = {
+  "data/guns.csv": 'name,damage,says\nRifle,32,"Loud, and far"\nPistol,18,\n',
   "library/Go.clip.json": JSON.stringify(square("Go", "#22c55e", { labels: [{ at: 1, name: "up" }] })),
   "library/Ball.clip.json": JSON.stringify(square("Ball", "#ef4444")),
   "library/Oops.clip.json": JSON.stringify(square("Oops", "#3b82f6")),

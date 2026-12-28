@@ -2,8 +2,9 @@
 import { computed, effect, mount, signal, Text, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
 import { bindKeys } from "./src/commands";
+import { Below } from "./src/below";
 import { ExportDialog } from "./src/export";
-import { gameKeys } from "./src/game";
+import { below, gameKeys } from "./src/game";
 import { Finder, KeysDialog, NameDialog } from "./src/finder";
 import { Footer } from "./src/footer";
 import { Panel, PanelEdge } from "./src/panel";
@@ -55,6 +56,7 @@ function FocusHint() {
 const hasProject = computed(() => !!project());
 const hasPanel = computed(() => hasProject() && panelOn() && !focusMode());
 const hasMessage = computed(() => !!message());
+const belowOn = computed(() => !!below());
 
 function App() {
   bindKeys();
@@ -85,6 +87,7 @@ function App() {
         {hasPanel() ? <Panel /> : null}
         {hasPanel() ? <PanelEdge /> : null}
       </View>
+      {hasProject() && !focusMode() && belowOn() ? <Below /> : null}
       {hasProject() && footerOn() && !focusMode() ? <Footer /> : null}
       {focusMode() ? <FocusHint /> : null}
       {hasMessage() ? <Message /> : null}

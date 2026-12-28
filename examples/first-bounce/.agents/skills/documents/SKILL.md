@@ -10,7 +10,7 @@ Documents are the person's direction, in Markdown. They are what everything else
 - `docs/game-design.md` is the overview: what it is, the story, how it plays, the missions, and a link to every other page.
 - `docs/art-style.md` holds the look: colors, outlines, what to avoid.
 - **One page for each character, place, mission and mechanic**, such as `docs/hero.md` and `docs/double-jump.md`. When a part of the overview grows past a few lines, move it to a page and link to it.
-- Numbers that are compared or balanced go in a table in `data/`, not in the text.
+- **A fact lives in one place.** Numbers and lists that the game uses, or that are compared, sorted or balanced, go in a `.csv` in `data/`. The document names the file and does not repeat it. What explains or describes stays in the document, in a small table when that reads best.
 
 ## A character's page
 

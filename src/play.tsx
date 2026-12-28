@@ -1,14 +1,15 @@
-// The Play tab: the running game, a thin row to pause it, step it and start it again, its mistakes and its console.
-import { computed, effect, gpuView, keymap, type KeyEvent, lifecycle, List, type ListRef, cleanup, platform, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
-import { badLine, clearConsole, consoleOn, foldConsole, game, gameKeys, input, type Line, lines, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
+// The Play tab: the running game, a thin row to pause it, step it and start it again, and its mistakes.
+import { computed, effect, gpuView, type KeyEvent, lifecycle, List, cleanup, platform, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
+import { badLine, game, gameKeys, input, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
 import { Icon } from "./icons";
+import { isBlank } from "./studio";
 import { focusMode, nameOf, openAt, playAgain } from "./tabs";
-import { Button, IconButton, RING } from "./ui";
+import { Button, IconButton } from "./ui";
 
 const Surface = gpuView("strobe/game", { props: [] });
 
-const placeOf = (at: Place) => (at.line ? `${at.path}:${at.line}` : at.path);
-const openPlace = (at: Place) => openAt(at.path, at.line, at.column);
+export const placeOf = (at: Place) => (at.line ? `${at.path}:${at.line}` : at.path);
+export const openPlace = (at: Place) => openAt(at.path, at.line, at.column);
 const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- the mouse, fingers and keys ----
@@ -145,73 +146,22 @@ function Trouble() {
   );
 }
 
-// ---- the console ----
-
-function ConsoleRow(props: { line: Line }) {
+/** Nothing is drawn in the scene, so nothing can be seen. That is no mistake, but one wonders. */
+function Blank() {
   return (
-    <View class="px-4 py-0.5 flex-row items-start gap-3">
-      <Text class="flex-1 min-w-0 font-mono text-xs" classList={{ "text-foreground": props.line.kind === "log", "text-primary": props.line.kind === "warn", "text-destructive": props.line.kind === "error" }}>{props.line.says}</Text>
-      {props.line.count > 1 ? <Text class="shrink-0 text-xs text-muted-foreground">{`${props.line.count.toLocaleString("en-US")} times`}</Text> : null}
-      {props.line.path ? (
-        <View role="button" accessibilityLabel={`Open ${placeOf(props.line)}`} onPress={() => openPlace(props.line)} class={`shrink-0 rounded ${RING}`}>
-          <Text class="text-xs text-muted-foreground hover:text-foreground">{placeOf(props.line)}</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function ConsoleLines() {
-  let list: ListRef | undefined;
-  /** The newest line stays in view, unless someone reads further up. */
-  let atEnd = true;
-  effect(() => {
-    lines();
-    if (atEnd) setTimeout(() => list?.scrollToEnd({ animated: false }));
-  });
-  return (
-    <List
-      ref={(r: ListRef) => (list = r)}
-      testID="console"
-      accessibilityLabel="Console lines"
-      class="h-36 pb-1.5"
-      each={lines()}
-      keyExtractor={(l) => `${l.kind} ${placeOf(l)}:${l.column} ${l.says}`}
-      initialScrollAtEnd
-      onScroll={(e) => (atEnd = e.offset.y + e.size.height > e.contentSize.height - 24)}
-    >
-      {(l) => <ConsoleRow line={l()} />}
-    </List>
-  );
-}
-
-/** The row below the game, and the console under it. */
-function Below() {
-  const some = computed(() => lines().length > 0);
-  return (
-    <View>
-      <View class="h-8 px-2 flex-row items-center">
-        <View class="flex-1 flex-row">
-          <View role="button" accessibilityLabel="Console" accessibilityState={{ expanded: consoleOn() }} onPress={foldConsole} class={`h-6 pl-1 pr-2 flex-row items-center gap-1 rounded-md hover:bg-muted ${RING}`}>
-            <Icon name={consoleOn() ? "down" : "right"} size={14} />
-            <Text class="text-xs text-muted-foreground">Console</Text>
-          </View>
-        </View>
-        <Text class="text-xs text-muted-foreground">{`${keymap.label("mod+enter")} goes back.`}</Text>
-        <View class="flex-1 flex-row justify-end">
-          {some() ? (
-            <View role="button" accessibilityLabel="Clear the console" onPress={clearConsole} class={`h-6 px-2 justify-center rounded-md hover:bg-muted ${RING}`}>
-              <Text class="text-xs text-muted-foreground">Clear</Text>
-            </View>
-          ) : null}
-        </View>
+    <View class="absolute left-0 right-0 top-0 bottom-0 items-center justify-center" style={{ pointerEvents: "none" }}>
+      <View class="max-w-[460px] px-5 py-4 gap-1 rounded-lg border border-border bg-popover">
+        <Text class="text-sm font-semibold text-foreground">{`${nameOf(game().scene)} is still empty.`}</Text>
+        <Text class="text-sm text-muted-foreground">Nothing is drawn in it and it has no code, so there is nothing to play yet.</Text>
       </View>
-      {consoleOn() ? <ConsoleLines /> : null}
     </View>
   );
 }
 
 export function PlayPage() {
+  // The game's state comes ten times a second, and this reads the scene's file: asked only for another scene or a new start.
+  const name = computed(() => game().scene);
+  const blank = computed(() => (wantsKeys(), !!name() && isBlank(name())));
   const stuck = computed(() => game().wrong.length > 0);
   const wrong = computed(() => !!game().trouble || !!game().error);
   const still = computed(() => game().paused);
@@ -232,10 +182,10 @@ export function PlayPage() {
       ) : (
         <View class="flex-1 min-h-0">
           <Screen />
+          {blank() && !wrong() ? <Blank /> : null}
           {wrong() ? <Trouble /> : null}
         </View>
       )}
-      {focusMode() ? null : <Below />}
     </View>
   );
 }

@@ -1,12 +1,12 @@
 // The top row: the menu, the tabs, Play, Export and the panel button.
-import { computed, effect, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
+import { computed, effect, keymap, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { ContextMenu, Menu, MenuItem, MenuSeparator, Toolbar } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import { command, everyCommand, labelOf, MENUS } from "./commands";
 import { copyPath } from "./files";
 import { Icon } from "./icons";
-import { playing, project } from "./studio";
-import { close, closeOthers, gameScene, isFile, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panelSide, panelWidth, panes, playable, ratio, togglePlay } from "./tabs";
+import { project } from "./studio";
+import { close, closeOthers, inFront, isFile, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panelSide, panelWidth, panes, PLAY, playable, ratio } from "./tabs";
 import { IconButton, Item, POPUP, RING } from "./ui";
 
 export const TOP = 40;
@@ -180,16 +180,36 @@ function Tabs(props: { pane: number }) {
   );
 }
 
-/** The menu, in the place of the tabs while it is open. */
+/** When a press closed the menu. The same press on the menu's button must not open it again. */
+let closed = 0;
+const toggleMenu = () => (menuOn() || Date.now() - closed > 300) && menuOn.update((on) => !on);
+
+/** The menu, in the place of the tabs while it is open. The first one is open at once, and the pointer opens the others. */
 function MenuRow() {
+  const at = signal<string | null>(null);
+  // Later, when the names have their places.
+  setTimeout(() => at.set(MENUS[0]));
+  /** When the pointer opened a menu. Whoever presses the name too, out of habit, wants it open. */
+  let slid = 0;
+  const slide = (m: string) => {
+    if (!at() || at() === m) return;
+    slid = Date.now();
+    at.set(m);
+  };
+  const leave = () => {
+    at.set(null);
+    closed = Date.now();
+    menuOn.set(false);
+  };
   return (
     <Toolbar accessibilityLabel="Menu bar" class="flex-1 flex-row items-center gap-0.5">
       {MENUS.map((m) => (
         <Menu
           popupClass={POPUP}
           offset={4}
-          onOpenChange={({ reason }) => reason === "select" && menuOn.set(false)}
-          trigger={<View role="button" accessibilityLabel={m} class={`h-8 px-2.5 justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`}><Text class="text-sm text-foreground">{m}</Text></View>}
+          open={at() === m}
+          onOpenChange={({ open, reason }) => (open ? at.set(m) : at() === m && !(reason === "triggerPress" && Date.now() - slid < 600) && leave())}
+          trigger={<View role="button" accessibilityLabel={m} onMouseEnter={() => slide(m)} class={`h-8 px-2.5 justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`}><Text class="text-sm text-foreground">{m}</Text></View>}
         >
           {everyCommand().filter((c) => c.menu === m).map((c) => (
             <View>
@@ -221,7 +241,7 @@ export function TopRow() {
     <View desktop={{ windowDrag: true }} class="flex-row bg-sidebar" style={{ height: TOP, paddingRight: right() }} onLayout={({ bounds }) => row.set(bounds.size.width)}>
       <View class="min-w-0 flex-row" style={{ flexGrow: two() ? 0 : 1, flexShrink: 1, flexBasis: two() ? middle() : 0 }}>
         <View class="shrink-0 pr-1.5 flex-row items-center" style={{ paddingLeft: titleBar().left + 6, minWidth: menuOn() ? 0 : panel("left") }}>
-          <IconButton icon="menu" label="Menu" on={menuOn()} onPress={() => menuOn.update((on) => !on)} />
+          <IconButton icon="menu" label="Menu" on={menuOn()} onPress={toggleMenu} />
         </View>
         {menuOn() ? <MenuRow /> : <Tabs pane={0} />}
       </View>
@@ -229,23 +249,15 @@ export function TopRow() {
       <View class="absolute top-0 bottom-0 right-0 pl-1.5 flex-row items-center gap-1" style={{ paddingRight: titleBar().right + 6 }} onLayout={({ bounds }) => buttons.set(bounds.size.width)}>
         <View
           role="button"
-          accessibilityLabel={playing() ? "Stop (Space)" : "Play (Space)"}
-          accessibilityState={{ disabled: !playable() }}
-          onPress={togglePlay}
+          accessibilityLabel={`${labelOf(command("game"))} (${keymap.label("mod+enter")})`}
+          accessibilityState={{ disabled: !!command("game").off?.() }}
+          onPress={() => !command("game").off?.() && command("game").run()}
           class={WORD}
-          classList={{ "opacity-40": !playable() }}
+          classList={{ "opacity-40": !!command("game").off?.() }}
         >
-          <Icon name={playing() ? "stop" : "play"} size={14} class="tint-foreground" />
-          <Text class="w-8 text-sm text-foreground">{playing() ? "Stop" : "Play"}</Text>
+          <Icon name={inFront() === PLAY ? "stop" : "play"} size={14} class="tint-foreground" />
+          <Text class="w-8 text-sm text-foreground">{labelOf(command("game"))}</Text>
         </View>
-        <Menu
-          popupClass={POPUP}
-          align="end"
-          offset={4}
-          trigger={<View role="button" accessibilityLabel="More ways to play" class={`h-8 w-5 -ml-1 items-center justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`} classList={{ "opacity-40": !gameScene() }}><Icon name="down" size={12} /></View>}
-        >
-          <Item label={labelOf(command("game"))} keys={command("game").keys} off={command("game").off?.()} onSelect={command("game").run} />
-        </Menu>
         <Menu
           popupClass={POPUP}
           align="end"

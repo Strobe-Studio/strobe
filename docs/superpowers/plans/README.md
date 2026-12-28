@@ -26,6 +26,7 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 | 073 | Copy for AI, Open my agent | Select a shape, copy, paste into your own agent | 069 |
 | 074 | Notes | Pin a wish to a frame; any agent answers it there | 072, 073 |
 | 076 | `strobe doctor`, `strobe prime`, completions | See at once why something does not work; an agent starts with the state of the project | 071, 074 |
+| 078 | Tables in documents | A Markdown table looks like one, and a cell is changed by pressing it | 074 |
 
 Then the game. It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
 
@@ -111,6 +112,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 720, 755 to 790 | The rest of working with agents: before and after, takes, jobs from a board or a script, references, models |
 | not-planned/730, 740, 750 | Agents inside Strobe, put aside (`docs/design/agents-inside.md`) |
 | 220 to 392 | Text, boards, sound and tables in the window; formulas |
+| of these, 387 | A CSV shown inside a document |
 | of these, 292, 294, 296, 392 | From a script to boards, screens and tables, with any agent; 782 adds the buttons once 780 is there (`docs/design/script-to-boards.md`) |
 | 400 to 490 | Games for browsers and programs |
 | 507 to 569 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page, kept pictures and tests in the window |

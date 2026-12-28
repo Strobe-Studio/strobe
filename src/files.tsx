@@ -66,7 +66,6 @@ function Row(props: { id: string; label: string; folder: boolean; depth: number 
   const kind = () => (props.folder ? "folder" : kindOf(props.id));
   return (
     <ContextMenu
-      closeOnPressOutside={false}
       popupClass={POPUP}
       class="flex-1"
       disabled={props.folder && props.id !== "docs/" && props.id !== "scenes/"}

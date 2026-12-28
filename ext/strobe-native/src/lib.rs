@@ -39,6 +39,8 @@ pub struct Studio;
 const CLOSED: &str = "No project is open.";
 fn project() -> Result<Project, String> { open().as_ref().map(|s| s.project().clone()).ok_or(CLOSED.into()) }
 fn shown(p: &Project) -> Value { json!({ "root": p.root(), "name": p.name(), "files": p.files() }) }
+/// Where a scene's code is, when it has any.
+fn code_beside(path: &str) -> String { path.rsplit_once(".scene.").map_or(String::new(), |(stem, _)| format!("{stem}.ts")) }
 fn enter(p: Project) -> String {
     game::stop();
     let mut text = shown(&p);
@@ -131,6 +133,20 @@ impl Studio {
 
     /// How wide and high a scene or clip is in its file, as [w, h].
     pub fn scene_size(path: String) -> Result<String, String> { Ok(json!(project()?.scene(&path)?.0.size).to_string()) }
+
+    /// Whether nothing is in a scene: no shape, no sound, and no code beside it.
+    pub fn scene_blank(path: String) -> Result<bool, String> {
+        let p = project()?;
+        let s = p.scene(&path)?.0;
+        let code = code_beside(&path);
+        Ok(s.audio.is_empty() && s.layers.iter().all(|l| l.keys.iter().all(|k| k.shapes.is_empty())) && !p.files().iter().any(|f| f.path == code))
+    }
+
+    /// The cells of a table's text, as a list of rows that are equally long. The first has the columns' names.
+    pub fn table(text: String) -> String {
+        let t = strobe_table::Table::read(&text);
+        json!((0..t.rows()).map(|r| (0..t.columns()).map(|c| t.raw(r, c)).collect::<Vec<_>>()).collect::<Vec<_>>()).to_string()
+    }
 
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {

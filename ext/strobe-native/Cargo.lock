@@ -2694,6 +2694,7 @@ dependencies = [
  "strobe-gpu",
  "strobe-player",
  "strobe-sound",
+ "strobe-table",
 ]
 
 [[package]]

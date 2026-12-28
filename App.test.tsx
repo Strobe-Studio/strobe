@@ -21,10 +21,11 @@ test("draws a start and an end, and plays the middle", async () => {
   await shot(app, "write");
 
   // It has a sound. When that cannot play, a message says so.
-  await app.press("role:button[Play (Space)]");
+  await app.press("role:tab[first-bounce]");
+  await app.press("role:button[Play the scene (Space)]");
   await app.wait(700);
   await shot(app, "scene");
-  await app.press("role:button[Stop (Space)]");
+  await app.press("role:button[Stop the scene (Space)]");
   expect(chosen(app, "first-bounce")).toBe(true);
   expect(app.count("role:button[Dismiss]")).toBe(0);
 
@@ -53,9 +54,9 @@ test("draws a start and an end, and plays the middle", async () => {
   for (let i = 0; i < 10; i++) await app.keyboard.press("left");
   await app.waitFor("text:Frame 11 of 48");
   await shot(app, "between");
-  await app.press("role:button[Play (Space)]");
+  await app.press("role:button[Play the scene (Space)]");
   await app.wait(900);
-  await app.press("role:button[Stop (Space)]");
+  await app.press("role:button[Stop the scene (Space)]");
   expect(app.count("text:Frame 11 of 48")).toBe(0);
 
   // Writing in two documents, which save themselves.
@@ -101,10 +102,10 @@ test("keeps tabs, sides and what was typed", async () => {
   await app.wait(400);
   await shot(app, "split");
   expect(chosen(app, "art-style.md") && chosen(app, "first-bounce")).toBe(true);
-  await app.press("role:button[Play (Space)]");
+  await app.press("role:button[Play the scene (Space)]");
   await app.wait(300);
   expect(app.count("text:Frame 1 of 48")).toBe(0);
-  await app.press("role:button[Stop (Space)]");
+  await app.press("role:button[Stop the scene (Space)]");
   await app.keyboard.press("mod+\\");
   await app.waitFor("role:tablist[Tabs at the right]", { state: "gone" });
   // Three files, and Files and Properties.
@@ -222,15 +223,15 @@ test("the panel, the footer and exporting", async () => {
   await app.press("role:button[First frame (Home)]");
   await app.waitFor("text:Frame 1 of 48");
   await app.press("role:button[Play once]");
-  await app.press("role:button[Play (Space)]");
+  await app.press("role:button[Play the scene (Space)]");
   await app.waitFor("text:Frame 48 of 48", { timeout: 8000 });
-  await app.waitFor("role:button[Play (Space)]");
+  await app.waitFor("role:button[Play the scene (Space)]");
   await app.press("role:button[Play in a loop]");
   // In a loop it goes past the end, and the sound starts again without a complaint.
-  await app.press("role:button[Play (Space)]");
+  await app.press("role:button[Play the scene (Space)]");
   await app.wait(4500);
-  expect(app.count("role:button[Stop (Space)]")).toBe(1);
-  await app.press("role:button[Stop (Space)]");
+  expect(app.count("role:button[Stop the scene (Space)]")).toBe(1);
+  await app.press("role:button[Stop the scene (Space)]");
   expect(app.count("role:button[Dismiss]")).toBe(0);
   await app.press("role:button[First frame (Home)]");
   await app.waitFor("text:Frame 1 of 48");
@@ -273,3 +274,39 @@ test("the panel, the footer and exporting", async () => {
   expect(again.count("text:audio")).toBe(1);
   expect(again.count("text:bounce.wav")).toBe(0);
 }, 180000);
+
+test("the menu opens at once, and menus close again", async () => {
+  const app = await open("./App.tsx", large);
+  await app.waitFor("role:tab[game-design.md]");
+  const items = () => app.count("role:menuitem");
+  await app.press("role:button[Menu]");
+  await app.waitFor("text:Open project");
+  await shot(app, "menu");
+  // Moving along the names changes the menu, without a press.
+  await app.hover("role:button[View]");
+  await app.waitFor("text:Previous tab");
+  expect(app.count("text:Open project")).toBe(0);
+  await shot(app, "menu-view");
+  await app.press("role:button[Menu]");
+  await app.waitFor("role:tab[game-design.md]");
+  await app.wait(400);
+  expect(items()).toBe(0);
+  // Choosing puts the tabs back too.
+  await app.press("role:button[Menu]");
+  await app.hover("role:button[Help]");
+  await app.press("role:menuitem[Keyboard shortcuts]");
+  await app.waitFor("text:Keyframe");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Keyframe", { state: "gone" });
+
+  // In the files: a press beside the menu closes it.
+  await app.rightClick("text:ball.md");
+  await app.waitFor("role:menuitem[Open to the side]");
+  await app.press("role:tab[first-bounce]");
+  await app.waitFor("role:menuitem[Open to the side]", { state: "gone" });
+  await app.rightClick("text:ball.md");
+  await app.waitFor("role:menuitem[Open to the side]");
+  await app.press("role:menuitem[Open]");
+  await app.waitFor("role:tab[ball.md]");
+  expect(items()).toBe(0);
+}, 60000);

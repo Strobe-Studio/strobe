@@ -25,8 +25,8 @@ export const badLine = signal("");
 /** The console, the oldest first. Lines that are equal are one. */
 export const lines = signal<Line[]>([]);
 const MOST_LINES = 1000;
-/** Whether the console is unfolded. It unfolds itself for the first line, unless it was folded by hand. */
-export const consoleOn = signal(false);
+/** What stands open over the footer. The console opens itself for the first line, unless it was closed by hand. */
+export const below = signal<"console" | "problems" | null>(null);
 let folded = false;
 /** Whether the keys go to the game. */
 export const gameKeys = signal(false);
@@ -66,18 +66,15 @@ const same = (l: Line) => JSON.stringify([l.kind, l.path, l.line, l.column, l.sa
 function write(fresh: Line[]) {
   const all = new Map(lines().map((l) => [same(l), l]));
   for (const l of fresh) all.set(same(l), { ...l, count: l.count + (all.get(same(l))?.count ?? 0) });
-  if (!lines().length && !folded) consoleOn.set(true);
+  if (!lines().length && !folded && !below()) below.set("console");
   lines.set([...all.values()].slice(-MOST_LINES));
 }
-export function foldConsole() {
-  folded = consoleOn();
-  consoleOn.set(!folded);
+/** Opens it, or closes it when it is open. */
+export function showBelow(what: "console" | "problems") {
+  folded = below() === "console";
+  below.set(below() === what ? null : what);
 }
-export function clearConsole() {
-  lines.set([]);
-  consoleOn.set(false);
-  folded = false;
-}
+export const clearConsole = () => lines.set([]);
 
 /** What the mouse, its wheel, a finger or a key did, for the game's next step. src/lib.rs of strobe-native says how it is written. */
 export const input = (what: { do: "pointer" | "wheel" | "key" | "leave"; [key: string]: unknown }) => Studio.gameInput(JSON.stringify(what));
@@ -99,6 +96,7 @@ function follow() {
 function begin() {
   held = false;
   clearConsole();
+  folded = false;
   wantsKeys.update((n) => n + 1);
 }
 

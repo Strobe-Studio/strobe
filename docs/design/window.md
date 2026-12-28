@@ -42,7 +42,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | clip | library/*.clip.yaml | tools, stage, timeline |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table | .csv .tsv | rows and columns to look at, or its text to change it, until 380 |
-| image | .png .jpg .webp .gif .svg | the picture, fitted, on a middle grey, for now |
+| image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
 | the running game | not a file | the tab **Play**, see below |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
 
@@ -78,6 +78,15 @@ Two kinds of playing, each with its own button. **Play in the top row** (Ctrl+En
 - **The console** opens over the footer when the code writes its first line, unless it was closed by hand. Equal lines from the same place are one, with how often; the last 1,000 are kept. A press on the place at the right opens it. It can be read with any page in front. It is empty again with every start. Links show up there for now, and sounds are not played yet.
 - The tab is not remembered with the others: a game does not start by itself.
 
+## Pictures
+
+A picture opens as large as fits. A small one grows in whole steps (200 %, 300 % and so on), so that the pixels of a 16 by 16 drawing stay equal, sharp squares; an SVG grows freely. A large one shrinks until it fits, and follows the size of the window.
+
+- **Closer and further:** Ctrl+wheel or a pinch, around the pointer. Ctrl+Plus and Ctrl+Minus, or the buttons at the lower right, go to the next of a list from 5 % to 6400 %.
+- **Fit again:** Ctrl+0, or a press on the number between the two buttons. Ctrl+1 is the actual size.
+- **Moving about** when it is larger than the room: drag it, or turn the wheel; with Shift sideways.
+- Each picture keeps its place and size until the window is closed.
+
 ## Exporting
 
 Export in the top row, the File menu and the finder offer the same: this frame as a picture (PNG), or a video (MP4). Web and programs are added when they work. It exports the scene used last, also with a document in front.
@@ -102,6 +111,8 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+S | save now |
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
+| Ctrl+Plus, Ctrl+Minus | closer to a picture, and further |
+| Ctrl+0, Ctrl+1 | fit the picture, its actual size |
 | Ctrl+Enter | play, and stop |
 | Space | play and stop the timeline on the stage |
 | K, Shift+K | keyframe, empty keyframe |

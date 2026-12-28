@@ -1,6 +1,7 @@
 // The middle of the window: one page, or two side by side.
 import { computed, signal, Text, View } from "nsh";
-import { OtherPage, PicturePage, TextPage } from "./pages";
+import { OtherPage, TextPage } from "./pages";
+import { PicturePage } from "./picture";
 import { PlayPage } from "./play";
 import { ScenePage } from "./stage";
 import { isDrawing, type Kind, textOf } from "./studio";

@@ -5,7 +5,8 @@ import { allProblems } from "./below";
 import { copyPath, openOutside, reveal } from "./files";
 import { below, game, lines, showBelow } from "./game";
 import { Icon } from "./icons";
-import { caret, pictureSize, sized } from "./pages";
+import { caret, sized } from "./pages";
+import { pictureSize } from "./picture";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
 import { inFront as front, isFile, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
 import { IconButton, RING } from "./ui";
@@ -67,7 +68,7 @@ function Facts() {
       return [chosen, sizeOf(path).join(" × "), count(s.length, "frame"), `${s.fps} fps`, `${(s.length / s.fps).toFixed(1)} seconds`].filter(Boolean);
     }
     const bytes = infoOf(path)?.bytes;
-    return [kind === "image" ? (pictureSize()[path] ?? "") : "", bytes === undefined ? "" : sized(bytes)].filter(Boolean);
+    return [kind === "image" ? pictureSize(path) : "", bytes === undefined ? "" : sized(bytes)].filter(Boolean);
   });
   const running = computed(() => front() === PLAY && game().on);
   return (

@@ -11,6 +11,7 @@ const PATHS = {
   again: "M19 12a7 7 0 11-2.5-5.4M17 2.5v4.3h-4.3",
   close: "M7 7l10 10M17 7L7 17",
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   down: "M7 10l5 5 5-5",
   right: "M10 7l5 5-5 5",
   folder: "M3 6h6l2 2h10v11H3z",

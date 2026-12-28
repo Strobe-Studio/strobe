@@ -2,6 +2,7 @@
 import { cleanup, computed, effect, type KeyBindingOptions, keymap } from "nsh";
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
+import { actual, closer, fit, further, noPicture } from "./picture";
 import { layouts } from "./settings";
 import { captionsOn, looping, playing, project, run, saveAll, scene } from "./studio";
 import {
@@ -41,6 +42,10 @@ export const COMMANDS: Command[] = [
   { id: "panel", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), menu: "View", keys: "mod+b", line: true, run: () => (panelOn.update((on) => !on), remember()) },
   { id: "focus", label: () => (focusMode() ? "Show everything" : "Only the page"), menu: "View", keys: "mod+.", run: () => focusMode.update((on) => !on) },
   { id: "split", label: () => (split() ? "Close the split" : "Split"), menu: "View", keys: "mod+\\", run: toggleSplit },
+  { id: "closer", label: "Closer", menu: "View", keys: "mod+plus", also: "mod+=", repeat: true, line: true, off: noPicture, run: closer },
+  { id: "further", label: "Further", menu: "View", keys: "mod+minus", also: "mod+-", repeat: true, off: noPicture, run: further },
+  { id: "fit", label: "Fit the picture", menu: "View", keys: "mod+0", off: noPicture, run: fit },
+  { id: "actual", label: "Actual size", menu: "View", keys: "mod+1", off: noPicture, run: actual },
   { id: "next", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
   { id: "previous", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
   { id: "game", label: () => (inFront() === PLAY ? "Stop" : "Play"), menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },

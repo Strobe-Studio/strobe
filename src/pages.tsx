@@ -1,5 +1,5 @@
 // What a file looks like in a pane: a document, code, a picture, or a card for the rest.
-import { computed, effect, Image, openUrl, signal, Text, untracked, View } from "nsh";
+import { computed, effect, openUrl, signal, Text, untracked, View } from "nsh";
 import { DataTable, Editor, type EditorRef } from "nsh/base";
 import { openOutside } from "./files";
 import { Icon } from "./icons";
@@ -11,8 +11,6 @@ import { Button, Conflict } from "./ui";
 
 /** Where the cursor is in a code file. */
 export const caret = signal<{ path: string; line: number; column: number } | null>(null);
-/** How large the pictures shown so far are. */
-export const pictureSize = signal<Record<string, string>>({});
 
 /** The size of the text that everything here was made for. */
 const USUAL = 14;
@@ -125,25 +123,6 @@ export function TextPage(props: { path: string }) {
           <Code file={t} />
         )
       ) : null}
-    </View>
-  );
-}
-
-/** On a middle grey, so black and white drawings without a background both show. */
-export function PicturePage(props: { path: string }) {
-  const note = signal("");
-  const full = infoOf(props.path)?.full;
-  return (
-    <View class="flex-1 min-h-0 p-6 gap-3" style={{ backgroundColor: "#5f616a" }}>
-      <Image
-        class="flex-1 min-h-0 w-full"
-        style={{ objectFit: "scale-down" }}
-        accessibilityLabel={nameOf(props.path)}
-        src={full ? `file://${full.split("/").map(encodeURIComponent).join("/")}` : undefined}
-        onLoad={({ size }) => pictureSize.update((all) => ({ ...all, [props.path]: `${size.width} × ${size.height}` }))}
-        onError={() => note.set("This picture could not be shown.")}
-      />
-      {note() ? <Text class="text-sm text-center text-muted-foreground">{note()}</Text> : null}
     </View>
   );
 }

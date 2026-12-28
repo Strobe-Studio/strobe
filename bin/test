@@ -29,6 +29,10 @@ fi
 [ -n "$window" ] || exit 0
 mkdir -p .nsh/shots
 cp -r examples/first-bounce "$work/project"
+# Two pictures, for Picture.test.tsx: one with 16 by 16 pixels and one with 1200 by 900.
+mkdir -p "$work/project/library/pictures"
+base64 -d >"$work/project/library/pictures/ball.png" <<<'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAyUlEQVR42u2SMQ6CQBRE3xoOYIENmlCglTa2JBb2Jp7CM1B4As7gBWxN6C1IbG2gk4IEaKTwBmvFZhMW3AM43e7Pm8zkf/hLDA08N5D6u2kLYW3guYGsz1cAytsTgDCLjSYTGxggnh56qQAcG9i/n/ABVhCRSD2JYwMDzGdLlUQ36VXQYRtNfsHl/gJA/X7x2ETmLXhuIE3DTmmVs1usSatc/UWfhKYthErgH7fWsLHCUPcxWBk0bSHCLB5NoKuL37tE06GYpN/BF+rVYlJ/BZjyAAAAAElFTkSuQmCC'
+base64 -d >"$work/project/library/pictures/area.png" <<<'iVBORw0KGgoAAAANSUhEUgAABLAAAAOEAQMAAACLo1q5AAAABlBMVEX///87gvYgl3TvAAACK0lEQVR42u3OMQEAAAgDoGn/zlrB0wMSUJOPOlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpHC7TkCAeYMFbMAAAAAElFTkSuQmCC'
 # An older project beside it, for Play.test.tsx.
 cp -r examples/first-bounce "$work/project-old"
 rm "$work/project-old/strobe.yaml"

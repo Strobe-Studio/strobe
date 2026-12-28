@@ -1,7 +1,7 @@
 //! The commands that are only in the shell: they are for hands, or have a way of their own to take their options. Their
 //! names, sentences, options and examples stand here once, for the help and for everything else that lists them.
 use crate::tools::{Answer, Group, Wrong, listed};
-use crate::{flash, play, render, test, to_yaml};
+use crate::{connect, flash, mcp, play, render, test, to_yaml};
 
 pub struct Word {
     pub name: &'static str,
@@ -59,6 +59,10 @@ pub const WORDS: &[Word] = &[
         options: &[Opt("--try", "", "Only says what would change.")],
         shell: &["strobe to-yaml --try", "strobe to-yaml"],
         more: "Everything that names those files is changed too.", run: Run::Answers(changed_over) },
+    Word { name: "mcp", about: "Offers the same commands to agents over MCP, on stdin and stdout.", group: Group::Agents, usage: "[--setup [agent]]", folder: true,
+        options: &[Opt("--setup", "", "Only shows the lines that connect an agent: claude, codex, opencode or hermes. Left out: all of them.")],
+        shell: &["strobe mcp --setup", "strobe mcp --setup hermes", "strobe mcp --project ."],
+        more: "Agents start it by themselves. Without --project it works in the project around the folder it is started in, and each call may name another.\n--setup writes into no file: you paste the lines.", run: Run::Itself(served) },
     Word { name: "help", about: "Shows all commands, or all about one.", group: Group::SetUp, usage: "[command]", folder: false, options: &[],
         shell: &["strobe help", "strobe help change"],
         more: "strobe change --help and strobe change -h are the same page.", run: Run::Shell },
@@ -115,6 +119,23 @@ fn again(g: &Given) -> Option<Result<Answer, Wrong>> {
     // The files were read the first time. What is in the project now is what counts.
     if g.plain.len() > 1 || g.options.iter().any(|o| !matches!(o.0, "--again" | "--as")) { return Some(Err(g.wrong("--again needs only the project: strobe import-swf --again <project>"))) }
     Some(flash::again(project, &g.all("--as")).map(said).map_err(Wrong::from))
+}
+
+/// strobe mcp: serves until stdin ends, or shows how to connect an agent.
+fn served(list: &[String]) -> i32 {
+    let json = list.iter().any(|a| a == "--json");
+    let list: Vec<String> = list.iter().filter(|a| *a != "--json").cloned().collect();
+    let shown = |w: Wrong| { if json { say!("{}", w.data()); } else { complain!("{w}"); } w.exit() };
+    let g = match Given::read("mcp", &list) { Ok(g) => g, Err(w) => return shown(w) };
+    match (g.has("--setup"), &g.plain[..]) {
+        (false, []) => mcp::serve(None),
+        (false, [project]) => mcp::serve(Some(project.clone())),
+        (true, names @ ([] | [_])) => match names.first().map_or_else(|| Ok(connect::agents()), |n| connect::agent(n).map(|a| vec![a])) {
+            Ok(all) => { if json { say!("{}", serde_json::json!(all)); } else { say!("{}", connect::text(&all)); } 0 }
+            Err(w) => shown(w),
+        },
+        _ => shown(g.usage()),
+    }
 }
 
 fn said(text: String) -> Answer { Answer { text, ..Answer::default() } }

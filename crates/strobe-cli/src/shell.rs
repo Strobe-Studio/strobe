@@ -10,11 +10,11 @@ use strobe_core::Project;
 use strobe_game::hint;
 
 /// Fields that hold a path in the project. In the shell it may also count from where one stands.
-const PATHS: [&str; 2] = ["path", "in"];
+pub(crate) const PATHS: [&str; 2] = ["path", "in"];
 
 /// What goes with every command.
 #[derive(Default)]
-struct Common { json: bool, project: Option<String> }
+pub(crate) struct Common { json: bool, project: Option<String> }
 
 /// Does what was typed and gives the exit code: 0 done, 1 it did not work or something was found, 2 it was written wrong.
 pub fn main(args: Vec<String>) -> i32 {
@@ -134,7 +134,7 @@ fn options(tool: &Tool, schema: &Value) -> Vec<String> {
 }
 
 /// What was typed as the input of a tool. None: its help is wanted.
-fn typed(tool: &Tool, list: &[String], common: &mut Common) -> Result<Option<Value>, Wrong> {
+pub(crate) fn typed(tool: &Tool, list: &[String], common: &mut Common) -> Result<Option<Value>, Wrong> {
     let schema = (tool.input)();
     let empty = Map::new();
     let fields = schema["properties"].as_object().unwrap_or(&empty);

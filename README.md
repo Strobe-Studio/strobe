@@ -66,6 +66,12 @@ target/release/strobe play my-game --all                              # every sc
 
 `strobe help` lists all commands and `strobe help change` tells all about one. The commands are one list for people and agents, in `crates/strobe-cli/src/tools.rs`: `strobe commands tween` finds one, `--json` gives its answer as data, and `strobe do look '{"path": …}'` takes its input as JSON. The exit code is 0 when it was done, 1 when it did not work or something was found, and 2 when it was written wrong.
 
+### Your own agent
+
+`strobe mcp` offers the same commands over [MCP](https://modelcontextprotocol.io), so Claude Code, Codex, opencode, Hermes and others can use them and see pictures of frames. `strobe mcp --setup` prints the lines that connect each of them, and `strobe mcp --setup hermes` those for one. It writes into nobody's files. New projects have `.mcp.json` and `opencode.json`, so Claude Code and opencode find Strobe there by themselves; both need `strobe` on the `PATH`. An agent gets seven tools: `strobe_commands` finds everything else and `strobe_do` runs it. The server works in the project around the folder it is started in, in the one that `--project` names, or in the one that a call names.
+
+### Tests and games
+
 `strobe test` answers in one line when all is well, and else says what failed, in which file and line, what was expected and what came. Rule tests are files called `name.test.ts` in `tests/` or `logic/`, written as for Node with `node:test` and `node:assert/strict`, but they need no Node. `strobe test my-game shooting` runs only those with that word in their path or name, `--only rules` leaves out the rest, and `--json` gives everything as data.
 
 A play script holds keys, presses things by name and checks what happened, as fast as the computer can. It gives the same result every time. `strobe play` says which line failed and what the value was, shows the console and errors in the code, and can take pictures. The guide in each project, `.agents/skills/game-code/SKILL.md`, has all of it.

@@ -49,6 +49,7 @@ impl Place {
     fn project(&self) -> Result<&Project, Wrong> { self.project.as_ref().ok_or_else(|| Wrong::new("no-project", "Which project?", Some("Say it with --project <folder>.".into()))) }
 }
 
+/// What matters in the text has to be in the data too: some agents are shown only one of them.
 #[derive(Debug, Default)]
 pub struct Answer { pub text: String, pub data: Option<Value>, pub pictures: Vec<PathBuf>,
     /// It was done, and found something that is not as it should be. The exit code is 1.
@@ -189,7 +190,7 @@ pub const TOOLS: &[Tool] = &[
         example: r#"{"file":"../film.swf","folder":"../from-flash"}"#, args: &["file", "folder"],
         shell: &["strobe import ../film.swf ../film-1", "strobe import ../film.swf ../film-2 --from 2 --to 4"],
         more: "For a game, with every symbol as a clip, use strobe import-swf --game.",
-        run: |_, input| { let folder = text(&input, "folder"); Ok(Answer::new(flash::import(text(&input, "file"), folder, number(&input, "from"), number(&input, "to"))?, json!({ "folder": folder }))) } },
+        run: |_, input| { let folder = text(&input, "folder"); let says = flash::import(text(&input, "file"), folder, number(&input, "from"), number(&input, "to"))?; Ok(Answer::new(says.clone(), json!({ "folder": folder, "text": says }))) } },
     Tool { name: "export", about: "Makes a video of a scene, or a picture of one frame, to keep or publish.", group: Group::Make, changes: true, front: false,
         input: || schema(&["path", "out"], json!({
             "path": { "type": "string", "description": SCENE },
@@ -246,7 +247,7 @@ pub fn takes(field: &Value) -> String {
 }
 
 /// The input as the tool wants it. A number written as text, or one thing where a list belongs, is understood.
-fn fit(tool: &Tool, input: Value) -> Result<Value, Wrong> {
+pub(crate) fn fit(tool: &Tool, input: Value) -> Result<Value, Wrong> {
     let schema = (tool.input)();
     let empty = Map::new();
     let fields = schema["properties"].as_object().unwrap_or(&empty);
@@ -342,7 +343,7 @@ fn project(p: &Project) -> Result<Answer, Wrong> {
 fn left_out(shown: usize, total: usize, all: &str) -> String { if shown < total { format!("{} of {}. All: {all}", thousands(shown), thousands(total)) } else { String::new() } }
 
 /// A word for the shell, in quotes when it needs them.
-fn quoted(word: &str) -> String { if !word.is_empty() && word.chars().all(|c| c.is_alphanumeric() || "/._-".contains(c)) { word.into() } else { format!("'{}'", word.replace('\'', r"'\''")) } }
+pub(crate) fn quoted(word: &str) -> String { if !word.is_empty() && word.chars().all(|c| c.is_alphanumeric() || "/._-".contains(c)) { word.into() } else { format!("'{}'", word.replace('\'', r"'\''")) } }
 
 fn files(place: &Place, input: Value) -> Result<Answer, Wrong> {
     const MOST: usize = 200;
@@ -542,7 +543,8 @@ fn write(p: &Project, input: &Value) -> Result<Answer, Wrong> {
         Some(old) => { let (from, to) = lines_changed(old, new); if to > from { format!("{path} is different in lines {from} to {to}.") } else { format!("{path} is different in line {from}.") } }
     };
     // It is written all the same, for whoever wants to go on later.
-    if matches!(kind(path), "scene" | "clip") && let Err(e) = scene_text::read(path, new) { says += &format!("\nBut it does not load: {e}"); }
+    let problem = if matches!(kind(path), "scene" | "clip") { scene_text::read(path, new).err() } else { None };
+    if let Some(e) = &problem { says += &format!("\nBut it does not load: {e}"); }
     let mut stamp = stamp.map(str::to_owned);
     if !tries {
         let done = if old.is_none() { p.add(path, new).and_then(|()| p.stamp(path)) } else { p.write(path, new, stamp.as_deref()) };
@@ -550,7 +552,7 @@ fn write(p: &Project, input: &Value) -> Result<Answer, Wrong> {
         says += &format!("\nIts stamp is {new}");
         stamp = Some(new);
     }
-    Ok(Answer::new(says, json!({ "path": path, "written": !tries, "stamp": stamp })))
+    Ok(Answer::new(says, json!({ "path": path, "written": !tries, "stamp": stamp, "problem": problem })))
 }
 
 /// The first and the last line of the new text that are not as they were.

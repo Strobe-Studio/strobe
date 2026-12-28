@@ -75,7 +75,7 @@ pub fn run(project: Option<&Project>, input: &Value) -> Result<Answer, Wrong> {
         }
         "rename" => {
             let name = name()?;
-            let to = input["value"].as_str().ok_or_else(|| Wrong::new("missing-field", format!("What is {name} to be called?"), Some("strobe settings rename layouts.Night Evening".into())))?;
+            let to = input["value"].as_str().ok_or_else(|| Wrong::new("missing-field", format!("What is {name} to be called?"), Some("An example: strobe settings rename layouts.Night Evening".into())))?;
             all.rename(name, to)?;
             Answer::new(format!("{name} is called {to} now."), json!({ "renamed": name, "to": to }))
         }

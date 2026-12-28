@@ -1,7 +1,9 @@
 //! The strobe command as a library. `tools` is the list of what it can do; `shell` is how one types it.
 #[macro_use]
 mod out;
+pub mod connect;
 pub mod flash;
+pub mod mcp;
 mod play;
 pub mod render;
 pub mod settings;

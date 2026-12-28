@@ -526,7 +526,7 @@ pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String
 
 macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
 /// The guides for agents that every project gets. They are ordinary files in template/.
-pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md"];
+pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
 /// Documents to start from and fill in.
 pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md"];
 

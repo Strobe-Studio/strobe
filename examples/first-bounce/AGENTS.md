@@ -43,6 +43,8 @@ strobe play --all                                           # every play script 
 
 `strobe check` finds scenes that do not load, missing files, links that lead nowhere and misplaced files. Work is done when it prints nothing, the play scripts go well and you have looked at a picture of what you changed. If there is no `strobe` command, say that you could not check. `strobe` alone lists all it can do, `strobe help look` tells all about one command, and `strobe commands <words>` finds one.
 
+The same commands are there over MCP: Claude Code and opencode find them by themselves in this folder, and `strobe mcp --setup` shows how other agents connect.
+
 ## Skills
 
 **Read only what your task needs, just before you need it.** Most tasks need one or two of these, not all.

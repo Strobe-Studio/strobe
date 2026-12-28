@@ -90,6 +90,22 @@ pub fn set_all(text: &str, changes: &[Change]) -> Result<String, Wrong> {
     Ok(now)
 }
 
+/// Gives a name in a section another one. What stands under it stays, letter for letter.
+pub fn rename(text: &str, path: &[&str], to: &str) -> Result<String, Wrong> {
+    let now = ended(text);
+    let tree = tree(&now)?;
+    let Some((last, around)) = path.split_last() else { return wrong(1, "There is no name here.") };
+    let mut node = &tree;
+    for n in around { match node.find(n) { Some(i) => node = &node.entries()[i].node, None => return wrong(1, format!("There is no {n} here.")) } }
+    let Some(e) = node.find(last).filter(|_| !node.list()).map(|i| &node.entries()[i]) else { return wrong(1, format!("There is no {last} here.")) };
+    if node.find(to).is_some() { return wrong(line_at(&now, e.start), format!("There is already a {to} here.")) }
+    let new = format!("{}{}{}", &now[..e.start], name(to, !node.is(Shape::Block)), &now[e.named..]);
+    let place = [around, &[to]].concat();
+    let get = |v: &Value, path: &[&str]| path.iter().try_fold(v, |v, n| v.get(*n)).cloned();
+    if read(&new).ok().and_then(|v| get(&v, &place)) != get(&value(&tree, false), path) { return wrong(line_at(&now, e.start), "This name cannot be changed here. Nothing was written. Change it by hand.") }
+    Ok(new)
+}
+
 /// A whole new file, with a line for each name.
 pub fn text(value: &Value) -> String {
     let form = Form { nl: "\n", step: STEP };

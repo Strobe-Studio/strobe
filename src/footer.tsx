@@ -8,11 +8,11 @@ import { Icon } from "./icons";
 import { caret, sized } from "./pages";
 import { pictureSize } from "./picture";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
-import { inFront as front, isFile, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
+import { inFront as front, isFile, isMine, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
 import { IconButton, RING } from "./ui";
 
-/** The file in front. The game is none. */
-const inFront = () => (front() && isFile(front()!) ? front() : null);
+/** The file in front, of the project or one of your own settings files. The game is none. */
+const inFront = () => (front() && (isFile(front()!) || isMine(front()!)) ? front() : null);
 
 const Quiet = (props: { children: string }) => <Text class="shrink-0 text-xs text-muted-foreground">{props.children}</Text>;
 
@@ -128,7 +128,7 @@ function Export() {
 export function Footer() {
   const captions = computed(() => scene()?.path === inFront() && !!scene()?.captions.length);
   const going = computed(() => !!job());
-  const file = computed(() => !!inFront());
+  const file = computed(() => !!front() && isFile(front()!));
   const errors = computed(() => lines().filter((l) => l.kind === "error").length);
   const button = (label: string, icon: "outside" | "copy", act: (path: string) => void) => <IconButton small icon={icon} label={label} side="top" onPress={() => inFront() && act(inFront()!)} />;
   return (

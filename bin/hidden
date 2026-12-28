@@ -2,6 +2,7 @@
 # Runs a command on a screen nobody sees, so its windows do not get in the way:
 #   bin/hidden nsh test --target linux App.test.tsx
 # For Play.test.tsx it holds the key 1 for a while when there is a file hold-a-key.txt in STROBE_PROJECT. That needs wtype.
+# For Preferences.test.tsx it presses the keys that a file press-keys.txt there names, such as ctrl+shift+d.
 # Uses sway without a monitor. Without sway, or outside Linux, it runs the command as it is.
 set -euo pipefail
 if [ "$(uname)" != Linux ] || [ -n "${STROBE_SHOW:-}" ] || [ -n "${STROBE_HIDDEN:-}" ]; then exec "$@"; fi
@@ -30,8 +31,16 @@ if [ ! -s "$dir/screen" ]; then
   exit 1
 fi
 # wtype numbers its keys in the order it names them: Escape, which is only let go, takes the place of Escape, and 1 its own.
+press() {
+  local parts=() args=() i
+  rm -f "$STROBE_PROJECT/press-keys.txt"
+  IFS=+ read -ra parts <<<"$1"
+  for ((i = 0; i < ${#parts[@]} - 1; i++)); do args+=(-M "${parts[i]}"); done
+  WAYLAND_DISPLAY="$(cat "$dir/screen")" wtype -s 200 "${args[@]}" -k "${parts[-1]}" -s 100 || true
+}
 hold() {
   while sleep 0.2; do
+    if [ -s "$STROBE_PROJECT/press-keys.txt" ]; then press "$(cat "$STROBE_PROJECT/press-keys.txt")"; fi
     [ -f "$STROBE_PROJECT/hold-a-key.txt" ] || continue
     rm -f "$STROBE_PROJECT/hold-a-key.txt"
     WAYLAND_DISPLAY="$(cat "$dir/screen")" wtype -s 500 -p Escape -P 1 -s 800 -p 1 -s 200 || true

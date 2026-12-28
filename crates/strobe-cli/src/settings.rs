@@ -8,9 +8,10 @@ const WAYS: &str = "strobe settings                          what is not the def
 strobe settings list [word]              all of them, or those with a word in the name or explanation
 strobe settings get <name>
 strobe settings set <name> <value>       --here: for this project
-strobe settings unset <name>             back to the default, or to yours with --here
+strobe settings unset <name>             back to the default, or to yours with --here; also a whole layouts.<name>
+strobe settings rename <name> <new>      another name for something you named: layouts.Night Evening
 strobe settings check                    every mistake, with its line
-strobe settings example <file>           a whole file with explanations: preferences, layouts or project
+strobe settings example <file>           a whole file with explanations: preferences, layouts, shortcuts or project
 strobe settings files                    where each file lies, and whether it is there
 --json goes with each";
 
@@ -44,10 +45,10 @@ fn done(list: &[String], json: bool) -> Result<i32, String> {
         }
         ["list", word @ ..] => {
             let word = word.join(" ").to_lowercase();
-            let found: Vec<(&Setting, Got)> = all.all().into_iter().filter_map(|g| Some((all.setting(&g.name).ok()?, g))).filter(|(s, g)| g.name.to_lowercase().contains(&word) || s.about.to_lowercase().contains(&word)).collect();
+            let found: Vec<(&Setting, Got)> = all.all().into_iter().filter_map(|g| Some((all.setting(&g.name).ok()?, g))).filter(|(s, g)| g.name.to_lowercase().contains(&word) || s.about(&g.name).to_lowercase().contains(&word)).collect();
             if json { println!("{}", Value::from(found.iter().map(|(s, g)| whole(&all, s, g)).collect::<Vec<_>>())); return Ok(0) }
             if found.is_empty() { return Err(format!("No setting has \"{word}\" in its name or explanation. strobe settings list shows them all.")) }
-            for (s, g) in found { println!("{}: {}{}\n    {} It takes {}.", g.name, shown(&g.value), if g.from == From::Default { String::new() } else { format!("   {}", written(&g)) }, s.about, s.kind.takes()); }
+            for (s, g) in found { println!("{}: {}{}\n    {} It takes {}.", g.name, shown(&g.value), if g.from == From::Default { String::new() } else { format!("   {}", written(&g)) }, s.about(&g.name), s.kind.takes()); }
         }
         ["get", name] => { let g = all.get(name)?; if json { println!("{}", whole(&all, all.setting(name)?, &g)); } else { println!("{}", shown(&g.value)); } }
         ["set", name, value] => {
@@ -55,7 +56,16 @@ fn done(list: &[String], json: bool) -> Result<i32, String> {
             all.set(name, Some(value), place)?;
             tell(&all, name, here, json)?;
         }
-        ["unset", name] => { all.set(name, None, place)?; tell(&all, name, here, json)?; }
+        ["unset", name] => {
+            all.set(name, None, place)?;
+            if all.setting(name).is_ok() { tell(&all, name, here, json)?; }
+            else if json { println!("{}", json!({ "unset": name })); }
+            else { println!("{name} is out of your file."); }
+        }
+        ["rename", name, to] => {
+            all.rename(name, to)?;
+            if json { println!("{}", json!({ "renamed": name, "to": to })); } else { println!("{name} is called {to} now."); }
+        }
         ["check"] => {
             let wrong = all.wrong();
             if json { println!("{}", json!(wrong)); } else { for f in &wrong { println!("{f}"); } }
@@ -79,7 +89,9 @@ fn done(list: &[String], json: bool) -> Result<i32, String> {
 /// A value from the shell, as YAML. There, #fff would be a comment.
 fn read(kind: Kind, text: &str) -> Value {
     let quoted = text.len() > 1 && ['"', '\''].iter().any(|q| text.starts_with(*q) && text.ends_with(*q));
-    if text.trim().is_empty() || text.starts_with('#') || (kind == Kind::Words && !quoted) { return text.into() }
+    // Keys are words too, but for a list of them: [ctrl+z, ctrl+y].
+    let keys = kind == Kind::Keys && !text.contains(' ') && !text.ends_with(']');
+    if text.trim().is_empty() || text.starts_with('#') || ((kind == Kind::Words || keys) && !quoted) { return text.into() }
     yaml::read(text).unwrap_or_else(|_| text.into())
 }
 
@@ -91,7 +103,7 @@ fn written(g: &Got) -> String { match (&g.file, g.line) { (Some(f), Some(n)) => 
 /// All there is to know about a setting.
 fn whole(all: &Settings, s: &Setting, g: &Got) -> Value {
     let mut v = json!(g);
-    (v["default"], v["about"], v["takes"], v["part"]) = (all.usual(s, &g.name), s.about.into(), s.kind.takes().into(), s.part.into());
+    (v["default"], v["about"], v["takes"], v["part"]) = (all.usual(s, &g.name), s.about(&g.name).into(), s.kind.takes().into(), s.part.into());
     v["place"] = match s.place { Place::Mine => "mine", Place::Project => "project", Place::Both => "both" }.into();
     v
 }

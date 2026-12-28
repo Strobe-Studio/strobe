@@ -1,7 +1,7 @@
 // Strobe's window. Its parts are in src/; docs/design/window.md says how it should behave.
-import { computed, effect, mount, signal, Text, View } from "nsh";
+import { computed, effect, keymap, mount, signal, Text, View } from "nsh";
 import { Application, currentWindow, Window } from "nsh/desktop";
-import { bindKeys } from "./src/commands";
+import { bindKeys, keyOf, recording, tellCommands } from "./src/commands";
 import { Below } from "./src/below";
 import { ExportDialog } from "./src/export";
 import { below, gameKeys } from "./src/game";
@@ -11,7 +11,7 @@ import { Panel, PanelEdge } from "./src/panel";
 import { Panes } from "./src/panes";
 import { pressedAnywhere } from "./src/play";
 import { keepNow, message, project, saveAll } from "./src/studio";
-import { focusMode, footerOn, menuOn, panelOn, panelSide, pickProject, placed, quit, start, startPlace } from "./src/tabs";
+import { focusMode, footerOn, menuOn, panelOn, panelSide, panes, pickProject, placed, quit, start, startPlace } from "./src/tabs";
 import { useTheme } from "./src/theme";
 import { TOP, TopRow } from "./src/top";
 import { Button } from "./src/ui";
@@ -47,13 +47,15 @@ function FocusHint() {
   setTimeout(() => on.set(false), 2500);
   return on() ? (
     <View class="absolute left-0 right-0 top-4 items-center" style={{ pointerEvents: "none" }}>
-      <Text class="px-3 py-1.5 rounded-lg border border-border bg-popover text-sm text-foreground">Ctrl+. shows everything again</Text>
+      <Text class="px-3 py-1.5 rounded-lg border border-border bg-popover text-sm text-foreground">{`${keyOf("focus") ? keymap.label(keyOf("focus")!) : "Escape"} shows everything again`}</Text>
     </View>
   ) : null;
 }
 
 // Whether something is open, apart from what is in it: these views stay while it changes.
 const hasProject = computed(() => !!project());
+/** Without a project only the Preferences and your own settings files can be open. */
+const hasPage = computed(() => hasProject() || panes().some((p) => p.tabs.length));
 const hasPanel = computed(() => hasProject() && panelOn() && !focusMode());
 const hasMessage = computed(() => !!message());
 const belowOn = computed(() => !!below());
@@ -73,7 +75,7 @@ function App() {
   return (
     <View
       class="flex-1 bg-background"
-      onKeyDown={(e) => (alone = e.key === "Alt" && !e.repeat && !gameKeys())}
+      onKeyDown={(e) => (alone = e.key === "Alt" && !e.repeat && !gameKeys() && !recording())}
       onKeyUp={(e) => {
         if (e.key === "Alt" && alone) menuOn.update((on) => !on);
         alone = false;
@@ -83,7 +85,7 @@ function App() {
     >
       {focusMode() ? null : <TopRow />}
       <View class="flex-1 min-h-0" classList={{ "flex-row": panelSide() === "right", "flex-row-reverse": panelSide() === "left" }}>
-        {hasProject() ? <Panes /> : <Welcome />}
+        {hasPage() ? <Panes /> : <Welcome />}
         {hasPanel() ? <Panel /> : null}
         {hasPanel() ? <PanelEdge /> : null}
       </View>
@@ -100,6 +102,7 @@ function App() {
 }
 
 useTheme();
+tellCommands();
 Application.on("quitRequest", quit);
 Application.on("quit", () => (saveAll(), void keepNow()));
 mount(() => <Window id="main" title="Strobe" titleBar={{ style: "hidden", height: TOP }} closeOnPress={false}>{App}</Window>);

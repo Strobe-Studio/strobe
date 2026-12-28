@@ -11,7 +11,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 - **Right, or left:** one panel with two tabs that never move: Files and Properties. Opening a file does not switch them. Selecting or drawing on the stage brings Properties forward once, never while typing. Without a stage in view there is no Properties tab, and the panel shows Files. A small button shows both, Files above and Properties below, with a line between them to drag. Each part scrolls by itself. Its border can be dragged, from 200 to 480 wide. `Ctrl+B` hides the panel. The tabs in the top row stand over the pages, not over a panel at the left.
 - **Files:** the project's name is the heading; pressing it offers Open project, New project and Show in file manager. Folders have a chevron, right when closed and down when open, before their icon. The arrow keys move through the tree. Folders with more than 40 files start closed.
 - **Timeline header:** the frame, then first, one back, play, one on, last and the loop switch, then the frame buttons. A narrow side hides the frame buttons; they stay in the Insert menu.
-- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in another app for now. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
+- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in a tab at their line. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
 - Few lines and few boxes. Areas are told apart by background first.
 
 ## Layouts
@@ -44,6 +44,8 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | table | .csv .tsv | rows and columns to look at, or its text to change it, until 380 |
 | image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
 | the running game | not a file | the tab **Play**, see below |
+| the settings | not a file | the tab **Preferences**, see below |
+| your own settings files | `mine:preferences.yaml` and the others, not `keys.yaml` | code editor |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
 
 Folders and files starting with a dot are not listed, nor are the settings beside a sound or a song (`audio/jump.wav.yaml`). Names show their extension, except scenes and library items.
@@ -96,13 +98,29 @@ A small dialog asks for the size (as drawn, HD, Full HD, 4K, or a width; Full HD
 
 The footer shows how far it is, with Cancel, and says Finishing while the file is closed. Work can go on meanwhile. Then it offers Show in file manager and Open. Quitting asks first, and waits until the half file is removed.
 
+## Preferences
+
+Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column of at most 760. It is made from the list in `settings.rs`: a new entry is on the page by itself, and `src/preferences.tsx` names no single setting.
+
+- **A tab that is not a file** has a key with a colon before its first `/`: `strobe:preferences`, or `mine:layouts.yaml` for one of your own settings files. `isFile` in `src/tabs.ts` tells them apart. They are remembered like other tabs, and can be open without a project.
+- On top the search field, which has the cursor. It looks in names, sentences and commands, over all parts. At the left the parts, over the rows when there is little room. A part without a setting is not shown.
+- **A row:** the sentence, what changes it, and where the value comes from when it is not the default. A change counts and is written at once, a drag when it is let go. A yellow dot says that it is changed; a press on it puts it back. A right press offers Put back, Copy its name and Open the file.
+- **Mine | This project** stands on a row that both can have, while a project is open. It says which one is being changed. This project is dim until the project has a value of its own.
+- **A mistake** stands over its row in the engine's words, with Open the file, which goes to the line. While a file cannot be read, its rows cannot be changed.
+- **Layouts** can be used, renamed and removed; Strobe's own only used or put back.
+- **Shortcuts:** the commands by menu. A press on the keys takes the next stroke, and nothing else hears it. Escape leaves, Backspace takes the keys away. Keys that another command has are asked about first, and then that one loses them. The list under Help leads here with Change….
+- `crates/strobe-core/src/window.json` is a copy of the window's commands, so that the engine knows them. `bin/test` compares the two and says how to copy it.
+
 ## Shortcuts
+
+These are the keys that Strobe comes with. They can be changed under Preferences, or in `shortcuts.yaml`.
 
 No function keys. `Ctrl` is `Cmd` on a Mac.
 
 | Keys | Does |
 |---|---|
 | Ctrl+K | find a file or a command |
+| Ctrl+, | preferences |
 | Ctrl+B | the right panel |
 | Ctrl+. | only the page or stage, and back |
 | Ctrl+\ | split, or close the split |
@@ -138,6 +156,6 @@ Letters, Space, the arrow keys, Home, End, Delete and undo belong to the text wh
 - **Remembered** for each project: tabs, sides, open folders, the loop switch, and the export folder. The panel and how wide the sides are belong to the window. See Remembered above.
 - **Settings** count within about a second of an edit from outside. A mistake in one of your own files is told once, with its line and **Open**, and goes when it is mended. `playback.*` is only how a project begins that nothing is remembered of.
 - **Playing** in a loop starts the sound again each time round. With the loop off it plays once and stays on the last frame; Play then starts from the first.
-- **Problems** are looked for after something was saved, every four seconds at most, and only while the footer can be seen. Pressing one opens the file but does not go to the line yet.
+- **Problems** are looked for after something was saved, every four seconds at most, and only while the footer can be seen. Pressing one opens the file, at its line when it is text.
 - **Documents** show no line and column, because the Markdown page does not report its cursor.
 - The first time a project opens it shows `docs/game-design.md` and the first scene. After that it remembers its tabs, sides and what was in front.

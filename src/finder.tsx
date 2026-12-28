@@ -1,11 +1,11 @@
 // What opens over the window: the finder, a name to give, and the list of shortcuts.
 import { computed, keymap, signal, Text, View } from "nsh";
 import { Command, type CommandItem, Dialog, Input } from "nsh/base";
-import { COMMANDS, everyCommand, labelOf } from "./commands";
+import { everyCommand, FIXED, keyOf, keysOf, labelOf } from "./commands";
 import { Icon, type IconName } from "./icons";
 import { layouts } from "./settings";
 import { project } from "./studio";
-import { add, finderOn, keysOn, kindOf, nameOf, naming, open, saveLayout } from "./tabs";
+import { add, finderOn, keysOn, kindOf, nameOf, naming, open, openPreferences, saveLayout } from "./tabs";
 import { Button } from "./ui";
 
 const BOX = "mx-auto rounded-xl border border-border bg-popover shadow-2xl";
@@ -13,7 +13,7 @@ const BOX = "mx-auto rounded-xl border border-border bg-popover shadow-2xl";
 export function Finder() {
   const items = computed<CommandItem[]>(() => [
     ...(project()?.files ?? []).map((f) => ({ id: `file:${f.path}`, label: nameOf(f.path), keywords: [f.path], group: "Files" })),
-    ...everyCommand().filter((c) => c.id !== "find" && !c.off?.()).map((c) => ({ id: c.id, label: labelOf(c), keywords: [c.menu], group: "Commands", shortcut: c.keys })),
+    ...everyCommand().filter((c) => c.id !== "find" && !c.off?.()).map((c) => ({ id: c.id, label: labelOf(c), keywords: [c.menu], group: "Commands", shortcut: keyOf(c.id) })),
   ]);
   const iconOf = (id: string): IconName => (id.startsWith("file:") ? kindOf(id.slice(5)) : "right");
   const folderOf = (id: string) => (id.startsWith("file:") ? id.slice(5).split("/").slice(0, -1).join("/") : "");
@@ -90,21 +90,22 @@ export function NameDialog() {
 }
 
 export function KeysDialog() {
-  const rows = COMMANDS.filter((c) => c.keys);
-  const half = Math.ceil(rows.length / 2);
+  const rows = computed(() => FIXED.filter((c) => keyOf(c.id)));
+  const half = () => Math.ceil(rows().length / 2);
   return (
     <Dialog open={keysOn()} onOpenChange={({ open: on }) => keysOn.set(on)} animation="none" accessibilityLabel="Keyboard shortcuts" class={`my-auto w-[680px] p-5 gap-4 ${BOX}`}>
       <View class="flex-row items-center">
         <Text class="flex-1 text-base font-semibold text-foreground">Keyboard shortcuts</Text>
+        <View class="mr-2"><Button label="Change…" hint="Change the shortcuts" onPress={() => (keysOn.set(false), openPreferences("Shortcuts"))} /></View>
         <Button label="Close" hint="Close the shortcuts" onPress={() => keysOn.set(false)} />
       </View>
       <View class="flex-row gap-8">
-        {[rows.slice(0, half), rows.slice(half)].map((list) => (
+        {[rows().slice(0, half()), rows().slice(half())].map((list) => (
           <View class="flex-1">
             {list.map((c) => (
               <View class="h-7 flex-row items-center">
                 <Text class="flex-1 text-sm text-foreground">{labelOf(c)}</Text>
-                <Text class="text-sm text-muted-foreground">{keymap.label(c.keys!)}</Text>
+                <Text class="text-sm text-muted-foreground">{keysOf(c.id).map((k) => keymap.label(k)).join(", ")}</Text>
               </View>
             ))}
           </View>

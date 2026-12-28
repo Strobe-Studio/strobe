@@ -1,10 +1,10 @@
 // The tabs: what is open, where, and what is in front, and how the window is laid out around them. Both are remembered.
 import { batch, computed, effect, linkedSignal, signal, Storage } from "nsh";
-import { Application, FileDialog, openPath, type WindowMode, type WindowPlacement } from "nsh/desktop";
-import { type Layout, layouts, lookAtSettings, mistakes, nextMistake, setSetting, setting, wordsOf } from "./settings";
+import { Application, FileDialog, type WindowMode, type WindowPlacement } from "nsh/desktop";
+import { layoutPath, type Layout, layouts, lookAtSettings, type Mistake, mistakes, nextMistake, setSetting, setting, wordsOf } from "./settings";
 import { endGame, game, inView, restartGame, startGame } from "./game";
 import {
-  attempt, cancelExport, captionsOn, DRAWING, drawingOf, dropScene, dropText, enter, isDrawing, isGone, isTest, job, keep, keepNow, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, remembered, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene, useState,
+  attempt, cancelExport, captionsOn, DRAWING, drawingOf, dropScene, dropText, enter, isDrawing, isGone, isTest, job, keep, keepNow, type Kind, lastScene, looping, lookAtTexts, lookForProblems, lookOutside, make, message, openText, play, playing, project, remembered, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene, useState,
 } from "./studio";
 
 /** One side of the window: its tabs, and the one in front. */
@@ -39,15 +39,24 @@ export const naming = signal<"doc" | "scene" | "layout" | null>(null);
 
 /** The tab of the running game. No file has such a path. */
 export const PLAY = "//Play";
-export const isFile = (path: string) => path !== PLAY;
+/** The tab with the settings. What is no file has a word and a colon before its first /. */
+export const PREFERENCES = "strobe:preferences";
+/** One of your own settings files, by its name: mine:preferences.yaml. The engine reads and writes them by this name. */
+const MINE = "mine:";
+export const mineOf = (file: string) => MINE + file;
+export const isMine = (key: string) => key.startsWith(MINE);
+/** Whether a tab shows a file of the project. */
+export const isFile = (key: string) => kinds().has(key) || (key !== PLAY && !/^[^/]*:/.test(key));
+/** Whether a tab can come back: it is no file, or its file is still there. The game does not start by itself. */
+const isThere = (key: string) => kinds().has(key) || key === PREFERENCES || isMine(key);
 
 const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind])));
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
-export const kindOf = (path: string): Kind => (path === PLAY ? "play" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
+export const kindOf = (path: string): Kind => (path === PLAY ? "play" : path === PREFERENCES ? "preferences" : isMine(path) ? "text" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
 export const isText = (path: string) => ["doc", "text", "code", "table"].includes(kindOf(path));
 /** A file's name as it is shown: with its extension, except for scenes and clips. */
-export const nameOf = (path: string) => path.split("/").pop()!.replace(DRAWING, "");
+export const nameOf = (path: string) => (path === PREFERENCES ? "Preferences" : isMine(path) ? path.slice(MINE.length) : path.split("/").pop()!.replace(DRAWING, ""));
 export const isUnsaved = (path: string) => !!unsavedScenes()[path] || textOf(path)?.saved() === false;
 
 export const inFront = computed(() => panes()[focused()]?.on ?? null);
@@ -114,11 +123,30 @@ export function open(path: string, pane = focused()) {
 
 /** Where the cursor should go in a text, until its editor has put it there. */
 export const goal = signal<{ path: string; line: number; column: number } | null>(null);
-/** Opens a file with the cursor at a place. Lines and columns count from 1, and line 0 is only the file. */
-export function openAt(path: string, line: number, column = 1) {
+/** Opens a file with the cursor at a place. Lines and columns count from 1, and line 0 is only the file. Without a line the
+ * cursor goes to its end. */
+export function openAt(path: string, line: number | null, column = 1) {
   open(path);
+  if (line === null) {
+    const rows = textOf(path)?.text().split("\n") ?? [];
+    [line, column] = [rows.length, (rows.at(-1)?.length ?? 0) + 1];
+  }
   // The Markdown page has no lines.
   if (line && isText(path) && kindOf(path) !== "doc") goal.set({ path, line, column });
+}
+
+/** Opens the file with a mistake in the settings, at its line. */
+export const openMistake = (m: Mistake) => openAt(m.project ? m.path : mineOf(m.path), m.line ?? 0);
+
+/** The part of the Preferences that shows, and what is looked for in all of them. */
+export const part = signal("General");
+export const wanted = signal("");
+/** Goes up when the search field should have the cursor. */
+export const wantsSearch = signal(0);
+export function openPreferences(at?: string) {
+  if (at) batch(() => (part.set(at), wanted.set("")));
+  open(PREFERENCES);
+  wantsSearch.update((n) => n + 1);
 }
 
 /** Opens a file of an unknown kind as text. The message says when it is none. */
@@ -200,7 +228,7 @@ export function reopen() {
   const last = closed.pop();
   canReopen.set(closed.length > 0);
   if (!last) return;
-  if (!kinds().has(last.path)) return reopen();
+  if (!isThere(last.path)) return reopen();
   if (panes().some((p) => p.tabs.includes(last.path))) open(last.path);
   else move(last.path, Math.min(last.pane, panes().length - 1), last.at);
 }
@@ -330,7 +358,7 @@ async function takeOver<T>(name: string, use: (was: string) => T): Promise<T | u
 
 /** A side as it was, without files that are gone. */
 function sideOf(x: Partial<Pane>): Pane {
-  const tabs = (Array.isArray(x?.tabs) ? x.tabs : []).filter((t) => kinds().has(t));
+  const tabs = (Array.isArray(x?.tabs) ? x.tabs : []).filter(isThere);
   return { tabs, on: x?.on && tabs.includes(x.on) ? x.on : (tabs[0] ?? null) };
 }
 
@@ -423,7 +451,7 @@ export function saveLayout(name: string): boolean {
   const called = name.replace(/"/g, "").trim();
   if (!called) return (tell("Give it a name with letters or numbers."), false);
   return !!attempt(() => {
-    for (const [part, value] of Object.entries(layoutNow())) setSetting(`layouts."${called}".${part}`, value);
+    for (const [name, value] of Object.entries(layoutNow())) setSetting(`${layoutPath(called)}.${name}`, value);
     return true;
   });
 }
@@ -487,14 +515,14 @@ function lookAtOwn() {
   if (message()) return;
   const m = nextMistake();
   if (!m) return;
-  const shown = { text: wordsOf(m), label: "Open", run: () => void openPath(m.file).catch(() => tell(`No app on this computer opens ${m.path}.`)) };
+  const shown = { text: wordsOf(m), label: "Open", run: () => (message.set(null), openMistake(m)) };
   message.set(shown);
   told = { words: wordsOf(m), shown };
 }
 
 function look() {
   lookAtOwn();
-  if (!project()) return;
+  if (!project()) return lookAtTexts();
   lookOutside();
   // The count is in the footer, which focus mode hides.
   if (!focusMode() && footerOn()) lookForProblems();

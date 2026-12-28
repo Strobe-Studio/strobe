@@ -72,9 +72,11 @@ impl Studio {
     /// Opens a folder and adds what a new project starts with: documents, a scene and guides for agents.
     pub fn create(path: String) -> Result<String, String> { Project::create(&path).map(enter) }
 
-    /// Every setting and what is wrong in your own files, as { settings: { name: { value, from, file, line, changed } },
-    /// wrong: [{ path, file, line, says }] }. from is "default", "mine" or "project", file a full path or null. A project's
-    /// own mistakes are in check.
+    /// Every setting and what is wrong in the files, as { settings: { name: { value, from, file, line, changed, usual, in,
+    /// mine, project } }, wrong: [{ path, file, line, says, name, project }] }. from is "default", "mine" or "project", file a
+    /// full path or null. usual is what counts when nobody wrote anything, in the name of your file it belongs in, and mine
+    /// and project are { value, line } as written there, or null. A mistake is about the setting or section name; without one
+    /// the whole file cannot be read. With project it is in the project's file, and then it is in check too.
     pub fn settings() -> String { memory::with(count); memory::told() }
 
     /// Looks whether a settings file was changed. The same as settings, but only when a value or a mistake is another. A
@@ -86,6 +88,27 @@ impl Studio {
         let value = value.map(|v| serde_json::from_str(&v)).transpose().map_err(|e| e.to_string())?;
         memory::with(|s| s.set(&name, value, if here { Place::Project } else { Place::Mine }))?;
         Ok(Self::settings())
+    }
+
+    /// Takes out all that you wrote under a name of your own, such as layouts.Night, or gives it another name.
+    pub fn rename_setting(name: String, to: Option<String>) -> Result<String, String> {
+        memory::with(|s| match to { Some(to) => s.rename(&name, &to), None => s.set(&name, None, Place::Mine) })?;
+        Ok(Self::settings())
+    }
+
+    /// The list of settings, as { settings: [{ name, about, kind, part, in, scenes, place }], ours, folder }. kind is { is, ... }
+    /// with its limits, and in the name of the file. scenes says that each scene has its own. place is "mine", "project" or
+    /// "both". ours has the names that come with Strobe, such as layouts.Drawing. folder is where your files lie.
+    pub fn settings_list() -> String { memory::list().to_string() }
+
+    /// The folder with your settings files. It is made when it is not there.
+    pub fn settings_folder() -> Result<String, String> { memory::folder() }
+
+    /// The window says which commands it has. With STROBE_COMMANDS_OUT they are written into that file: bin/test compares it
+    /// with crates/strobe-core/src/window.json.
+    pub fn commands_out(list: String) -> Result<(), String> {
+        let Some(out) = std::env::var_os("STROBE_COMMANDS_OUT").filter(|o| !o.is_empty()) else { return Ok(()) };
+        std::fs::write(out, list).map_err(|e| e.to_string())
     }
 
     /// Keeps something for the next start, as JSON: about the "window", or about the open "project". It is written half a
@@ -110,20 +133,26 @@ impl Studio {
     /// For such a test: writes a file in there, as another program would. Fails outside a test.
     pub fn test_write(path: String, text: String) -> Result<(), String> { memory::test_write(&path, &text) }
 
+    /// For such a test: a list of settings with one more of each kind. Fails outside a test.
+    pub fn test_list() -> Result<(), String> { memory::test_list() }
+
     /// The project's files now.
     pub fn files() -> Result<String, String> { project().map(|p| shown(&p).to_string()) }
 
-    /// A file's text and stamp.
+    /// A file's text and stamp. Here, in write and in stamp, mine:preferences.yaml is one of your own settings files, which
+    /// may also be one that is not there yet. The one with the keys cannot be had.
     pub fn read(path: String) -> Result<String, String> {
-        let (text, stamp) = project()?.read(&path)?;
+        let (text, stamp) = match memory::mine(&path) { Some(name) => memory::files().read(name)?, None => project()?.read(&path)? };
         Ok(json!({ "text": text, "stamp": stamp }).to_string())
     }
 
     /// Saves a file that still has this stamp, and answers with the new one. Fails with "changed-on-disk" otherwise.
-    pub fn write(path: String, text: String, stamp: Option<String>) -> Result<String, String> { project()?.write(&path, &text, stamp.as_deref()) }
+    pub fn write(path: String, text: String, stamp: Option<String>) -> Result<String, String> {
+        match memory::mine(&path) { Some(name) => memory::files().write(name, &text, stamp.as_deref()), None => project()?.write(&path, &text, stamp.as_deref()) }
+    }
 
     /// Changes whenever the file does.
-    pub fn stamp(path: String) -> Result<String, String> { project()?.stamp(&path) }
+    pub fn stamp(path: String) -> Result<String, String> { match memory::mine(&path) { Some(name) => memory::files().stamp(name), None => project()?.stamp(&path) } }
 
     /// Where a file is on this computer and its size, as { full, bytes }.
     pub fn info(path: String) -> Result<String, String> {

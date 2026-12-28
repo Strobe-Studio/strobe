@@ -1,8 +1,10 @@
 // The middle of the window: one page, or two side by side.
-import { computed, signal, Text, View } from "nsh";
+import { computed, keymap, signal, Text, View } from "nsh";
+import { keyOf } from "./commands";
 import { OtherPage, TextPage } from "./pages";
 import { PicturePage } from "./picture";
 import { PlayPage } from "./play";
+import { Preferences } from "./preferences";
 import { ScenePage } from "./stage";
 import { isDrawing, type Kind, textOf } from "./studio";
 import { focused, focusMode, isText, kindOf, move, moveToSide, panes, ratio, remember, split, use } from "./tabs";
@@ -10,7 +12,7 @@ import { tabIn } from "./top";
 import { Handle } from "./ui";
 
 /** Pages that stay as they are when the list of files changes. */
-const stays = (kind: Kind) => isDrawing(kind) || kind === "play";
+const stays = (kind: Kind) => isDrawing(kind) || kind === "play" || kind === "preferences";
 /** The side of a page a dragged tab is over. */
 const side = (x: number, width: number) => (x < width * 0.3 ? "left" : x > width * 0.7 ? "right" : null);
 
@@ -40,11 +42,11 @@ function Page(props: { pane: number }) {
       <Each of={texts()}>
         {(t) => <View class="flex-1 min-h-0" classList={{ hidden: on() !== t() }}><TextPage path={t()} /></View>}
       </Each>
-      {shown() ? (isDrawing(shown()!.kind) ? <ScenePage path={shown()!.path} /> : shown()!.kind === "play" ? <PlayPage /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
+      {shown() ? (isDrawing(shown()!.kind) ? <ScenePage path={shown()!.path} /> : shown()!.kind === "play" ? <PlayPage /> : shown()!.kind === "preferences" ? <Preferences /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
       {on() ? null : (
         <View class="flex-1 items-center justify-center gap-1.5">
           <Text class="text-sm text-muted-foreground">Nothing is open here.</Text>
-          <Text class="text-sm text-muted-foreground">Press Ctrl+K to find a file, or choose one in the panel.</Text>
+          <Text class="text-sm text-muted-foreground">{`${keyOf("find") ? `Press ${keymap.label(keyOf("find")!)}` : "Use the menu"} to find a file, or choose one in the panel.`}</Text>
         </View>
       )}
       {over() ? <View class="absolute top-0 bottom-0 bg-primary/15" style={{ pointerEvents: "none", left: over() === "right" ? "50%" : 0, right: over() === "left" ? "50%" : 0 }} /> : null}

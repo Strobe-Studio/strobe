@@ -1,5 +1,6 @@
 // A picture in a pane: as large as fits, and closer or further by hand. Also what the View menu does with it.
 import { computed, Image, signal, Text, View, type WheelEvent } from "nsh";
+import { keyOf } from "./commands";
 import { infoOf } from "./studio";
 import { inFront, kindOf, nameOf } from "./tabs";
 import { IconButton, RING } from "./ui";
@@ -128,7 +129,7 @@ export function PicturePage(props: { path: string }) {
       </View>
       {note() ? <Text class="absolute left-0 right-0 bottom-14 text-sm text-center text-foreground">{note()}</Text> : null}
       <View class="absolute right-3 bottom-3 h-8 px-1 flex-row items-center rounded-lg border border-border bg-popover">
-        <IconButton small icon="minus" label="Further" keys="mod+minus" side="top" onPress={() => step(props.path, false)} />
+        <IconButton small icon="minus" label="Further" keys={keyOf("further")} side="top" onPress={() => step(props.path, false)} />
         <View
           role="button"
           accessibilityLabel="Fit the picture"
@@ -138,7 +139,7 @@ export function PicturePage(props: { path: string }) {
         >
           <Text class="text-xs text-foreground">{`${Math.round(scale() * 100)}%`}</Text>
         </View>
-        <IconButton small icon="plus" label="Closer" keys="mod+plus" side="top" onPress={() => step(props.path, true)} />
+        <IconButton small icon="plus" label="Closer" keys={keyOf("closer")} side="top" onPress={() => step(props.path, true)} />
       </View>
     </View>
   );

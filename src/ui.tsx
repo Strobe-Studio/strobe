@@ -115,10 +115,10 @@ export function Field(props: { label: string; value: string; autoFocus?: boolean
 }
 
 /** A number, as in Flash: drag it left or right, or press it to type. Shift goes ten times as fast. */
-export function Scrub(props: { label: string; value: number; suffix?: string; min?: number; max?: number; step?: number; onCommit: (value: number) => void }) {
+export function Scrub(props: { label: string; value: number; suffix?: string; min?: number; max?: number; step?: number; /** After the point: 1 unless told. */ digits?: number; onCommit: (value: number) => void }) {
   const draft = signal<number | null>(null);
   const editing = signal(false);
-  const tidy = (n: number) => Math.round(n * 10) / 10;
+  const tidy = (n: number) => Number(n.toFixed(props.digits ?? 1));
   const fit = (n: number) => tidy(Math.min(props.max ?? Infinity, Math.max(props.min ?? -Infinity, n)));
   let from = { x: 0, value: 0 };
   let moved = false;

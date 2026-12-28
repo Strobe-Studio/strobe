@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use strobe_core::settings::{File, From, Home, Kind, Place, NAMED, SETTINGS, Setting, keep, recall};
+use strobe_core::settings::{File, From, Home, Kind, Place, ACTIONS, NAMED, SETTINGS, Setting, keep, recall};
 use strobe_core::{Drawing, Editor, Project, Settings, check, project::new_scene, yaml};
 use strobe_player::Scene;
 
@@ -32,11 +32,13 @@ fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(D
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 21);
+    assert_eq!(SETTINGS.len(), 22);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {
         assert!(yaml::read(d.default).is_ok(), "{}", d.name);
+        // Its free names are the window's commands: the_keys_of_commands.
+        if d.name == "shortcuts.*" { continue }
         let mut again = r.open();
         again.set(d.name, Some(d.usual()), if d.place == Place::Project { Place::Project } else { Place::Mine }).unwrap();
         let g = again.get(d.name).unwrap();
@@ -59,7 +61,7 @@ fn every_default_is_right() {
         fs::write(if file == File::Project { r.dir.join("film/strobe.yaml") } else { r.home.config.join(file.name()) }, &text).unwrap();
         let s = r.open();
         assert_eq!(told(&s), Vec::<String>::new(), "{text}");
-        let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && d.part != "Layouts" }).count();
+        let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && !["Layouts", "Shortcuts"].contains(&d.part) }).count();
         assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - usize::from(file == File::Project), there), "{text}");
     }
 }
@@ -319,4 +321,75 @@ fn what_is_remembered_is_read_back() {
     for bad in ["", "sides: [", "a: b: c"] { fs::write(&file, bad).unwrap(); assert_eq!(recall(&file), None, "{bad}"); }
     // Nobody is told: it is no setting.
     assert_eq!(told(&r.open()), Vec::<String>::new());
+}
+
+#[test]
+fn the_keys_of_commands() {
+    let r = Room::new("keys");
+    let file = r.home.config.join("shortcuts.yaml");
+    let mut s = r.open();
+    let keys = |s: &Settings, id: &str| s.get(&format!("shortcuts.{id}")).unwrap().value;
+    assert_eq!((keys(&s, "split"), keys(&s, "redo"), keys(&s, "new-doc")), (json!("ctrl+\\"), json!(["ctrl+shift+z", "ctrl+y"]), json!("none")));
+    // Each command stands in the list once, and what it comes with is itself allowed and written the one way.
+    for a in ACTIONS.iter() {
+        assert_eq!(ACTIONS.iter().filter(|b| b.id == a.id).count(), 1, "{}", a.id);
+        let name = format!("shortcuts.{}", a.id);
+        s.set(&name, Some(a.keys.clone()), Place::Mine).unwrap();
+        assert!(!s.get(&name).unwrap().changed, "{}", a.id);
+        s.set(&name, None, Place::Mine).unwrap();
+    }
+    for (written, counts) in [(json!("Shift+Mod+D"), json!("ctrl+shift+d")), (json!("alt+ctrl+="), json!("ctrl+alt+plus")), (json!(1), json!("1")), (json!(["k", "K"]), json!("k")), (json!([]), json!("none")), (json!(["f", "ctrl+up"]), json!(["f", "ctrl+up"]))] {
+        s.set("shortcuts.split", Some(written), Place::Mine).unwrap();
+        assert_eq!(keys(&s, "split"), counts);
+    }
+    let no = "Strobe does not use function keys. Pick another.";
+    for (bad, says) in [(json!("f1"), no), (json!("ctrl+F24"), no), (json!(["k", "shift+f5"]), no), (json!(["a", "b", "c", "d"]), "A command has at most 3 of them."), (json!("ctrl++"), "The key + is called plus here."), (json!("hyper+k"), "It takes keys"), (json!("ctrl+"), "It takes keys"), (json!(true), "It takes keys")] {
+        let e = s.set("shortcuts.split", Some(bad.clone()), Place::Mine).unwrap_err();
+        assert!(e.starts_with(says), "{bad}: {e}");
+    }
+    assert!(s.set("shortcuts.splt", Some(json!("k")), Place::Mine).unwrap_err().contains("Did you mean split?"));
+    // The same in the file, with the line. What is wrong falls back to what comes with Strobe.
+    fs::write(&file, "play: p\nsplit: f5 # no\nsplt: k\nredo: [ctrl+y]\nexport-mp4: none\n").unwrap();
+    settle(&mut s);
+    assert_eq!(told(&s), ["shortcuts.yaml:2: shortcuts.split is \"f5\". Strobe does not use function keys. Pick another.", "shortcuts.yaml:3: There is no command splt in the window. Did you mean split?"]);
+    assert_eq!(s.mistakes().iter().map(|m| m.name.clone().unwrap()).collect::<Vec<_>>(), ["shortcuts.split", "shortcuts.splt"]);
+    assert_eq!((keys(&s, "play"), keys(&s, "split"), keys(&s, "redo"), keys(&s, "export-mp4")), (json!("p"), json!("ctrl+\\"), json!("ctrl+y"), json!("none")));
+    // The whole file with explanations is right, and has every command.
+    let text = s.explained(File::Shortcuts);
+    fs::write(&file, &text).unwrap();
+    assert_eq!((told(&r.open()), yaml::read(&text).unwrap().as_object().unwrap().len()), (vec![], ACTIONS.len()));
+}
+
+#[test]
+fn what_people_named_can_be_renamed_and_removed() {
+    let r = Room::new("rename");
+    let file = r.home.config.join("layouts.yaml");
+    fs::write(&file, "# mine\nNight: # dark\n  width: 300 # wide\nBy day: { width: 320 }\nCode: { width: 280 }\n").unwrap();
+    let mut s = r.open();
+    s.rename("layouts.Night", " Late: 2 ").unwrap();
+    s.rename("layouts.\"By day\"", "Day").unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "# mine\n\"Late: 2\": # dark\n  width: 300 # wide\nDay: { width: 320 }\nCode: { width: 280 }\n");
+    assert_eq!(s.get("layouts.\"Late: 2\".width").unwrap().value, json!(300));
+    for (name, to, says) in [("layouts.Day", "Code", "already one"), ("layouts.Day", "Drawing", "already one"), ("layouts.Code", "Mine", "comes with Strobe"), ("layouts.Day", "", "Give it a name"), ("layouts.Gone", "Here", "There is no"), ("drawing.width", "x", "no name that can be changed"), ("shortcuts.play", "x", "no name that can be changed")] {
+        let e = s.rename(name, to).unwrap_err();
+        assert!(e.contains(says), "{name}: {e}");
+    }
+    // Taken out whole. One that comes with Strobe is as it came.
+    s.set("layouts.\"Late: 2\"", None, Place::Mine).unwrap();
+    s.set("layouts.Code", None, Place::Mine).unwrap();
+    assert_eq!(s.get("layouts.Code.width").unwrap().value, json!(260));
+    assert!(!fs::read_to_string(&file).unwrap().contains("300"));
+    assert!(s.set("drawing", None, Place::Mine).is_err(), "a section of Strobe's own is not taken out whole");
+}
+
+#[test]
+fn your_own_files_as_text() {
+    let r = Room::new("text");
+    assert_eq!(r.home.read("preferences.yaml").unwrap(), (String::new(), String::new()));
+    let stamp = r.home.write("preferences.yaml", "look: { text: 20 }\n", Some("")).unwrap();
+    assert_eq!(r.home.read("preferences.yaml").unwrap(), ("look: { text: 20 }\n".into(), stamp.clone()));
+    fs::write(r.mine(), "look: { text: 21 } # by hand\n").unwrap();
+    assert_eq!(r.home.write("preferences.yaml", "x", Some(&stamp)).unwrap_err(), "changed-on-disk");
+    assert!(r.text().contains("by hand"));
+    for bad in ["keys.yaml", "strobe.yaml", "../film/strobe.yaml", "other.yaml", ""] { assert!(r.home.read(bad).is_err() && r.home.write(bad, "x", None).is_err() && r.home.stamp(bad).is_err(), "{bad}"); }
 }

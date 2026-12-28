@@ -1,11 +1,10 @@
 // What opens over the footer, whatever is in front: the game's console, and the project's problems.
 import { computed, effect, List, type ListRef, Scroll, signal, Text, View } from "nsh";
-import { openPath } from "nsh/desktop";
 import { below, clearConsole, type Line, lines } from "./game";
 import { openPlace, placeOf } from "./play";
-import { mistakes } from "./settings";
+import { type Mistake, mistakes } from "./settings";
 import { type Problem, problems, project, tell } from "./studio";
-import { open } from "./tabs";
+import { openAt, openMistake } from "./tabs";
 import { Handle, IconButton, RING } from "./ui";
 
 const height = signal(180);
@@ -51,10 +50,10 @@ function ConsoleLines() {
 const Quiet = (props: { children: string }) => <Text class="px-4 py-1 text-sm text-muted-foreground">{props.children}</Text>;
 
 /** Your own settings files are no files of the project, so their mistakes come beside its problems. */
-export const allProblems = computed((): Problem[] => [...mistakes(), ...problems()]);
-function showProblem(p: Problem) {
-  if (p.file) void openPath(p.file).catch(() => tell(`No app on this computer opens ${p.path}.`));
-  else if (project()?.files.some((f) => f.path === p.path)) open(p.path);
+export const allProblems = computed((): (Problem | Mistake)[] => [...mistakes(), ...problems()]);
+function showProblem(p: Problem | Mistake) {
+  if ("file" in p) openMistake(p);
+  else if (project()?.files.some((f) => f.path === p.path)) openAt(p.path, p.line ?? 0);
   else tell(`${p.path} cannot be opened here.`);
 }
 

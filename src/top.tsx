@@ -2,7 +2,7 @@
 import { computed, effect, keymap, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { ContextMenu, Menu, MenuItem, MenuSeparator, Toolbar } from "nsh/base";
 import { titleBar } from "nsh/desktop";
-import { command, everyCommand, labelOf, MENUS } from "./commands";
+import { command, everyCommand, keyOf, labelOf, MENUS } from "./commands";
 import { copyPath } from "./files";
 import { Icon } from "./icons";
 import { project } from "./studio";
@@ -88,7 +88,7 @@ function TabView(props: { path: string; pane: number; max: number }) {
         </View>
       }
     >
-      <Item label="Close" keys="mod+w" onSelect={() => close(props.path)} />
+      <Item label="Close" keys={keyOf("close")} onSelect={() => close(props.path)} />
       <Item label="Close others" off={tabs().length < 2} onSelect={() => closeOthers(props.path)} />
       <Item label="Open to the side" onSelect={() => openToSide(props.path)} />
       {isFile(props.path) ? <Item label="Copy path" onSelect={() => copyPath(props.path)} /> : null}
@@ -214,7 +214,7 @@ function MenuRow() {
           {everyCommand().filter((c) => c.menu === m).map((c) => (
             <View>
               {c.line ? <MenuSeparator class="my-1 h-px bg-border" /> : null}
-              <Item label={c.short ?? labelOf(c)} keys={c.keys} off={c.off?.()} onSelect={c.run} />
+              <Item label={c.short ?? labelOf(c)} keys={keyOf(c.id)} off={c.off?.()} onSelect={c.run} />
             </View>
           ))}
         </Menu>
@@ -249,7 +249,7 @@ export function TopRow() {
       <View class="absolute top-0 bottom-0 right-0 pl-1.5 flex-row items-center gap-1" style={{ paddingRight: titleBar().right + 6 }} onLayout={({ bounds }) => buttons.set(bounds.size.width)}>
         <View
           role="button"
-          accessibilityLabel={`${labelOf(command("game"))} (${keymap.label("mod+enter")})`}
+          accessibilityLabel={`${labelOf(command("game"))}${keyOf("game") ? ` (${keymap.label(keyOf("game")!)})` : ""}`}
           accessibilityState={{ disabled: !!command("game").off?.() }}
           onPress={() => !command("game").off?.() && command("game").run()}
           class={WORD}
@@ -270,9 +270,9 @@ export function TopRow() {
           }
         >
           <Item label="This frame as a picture (PNG)" off={!playable()} onSelect={command("export-png").run} />
-          <Item label="Video (MP4)" keys="mod+shift+e" off={!playable()} onSelect={command("export-mp4").run} />
+          <Item label="Video (MP4)" keys={keyOf("export-mp4")} off={!playable()} onSelect={command("export-mp4").run} />
         </Menu>
-        <IconButton icon="panel" label={labelOf(command("panel"))} keys="mod+b" on={panelOn()} onPress={command("panel").run} />
+        <IconButton icon="panel" label={labelOf(command("panel"))} keys={keyOf("panel")} on={panelOn()} onPress={command("panel").run} />
       </View>
     </View>
   );

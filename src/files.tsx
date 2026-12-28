@@ -2,6 +2,7 @@
 import { Clipboard, computed, Text, View } from "nsh";
 import { ContextMenu, Menu, Tree, type TreeItem } from "nsh/base";
 import { openPath, revealPath } from "nsh/desktop";
+import { keyOf } from "./commands";
 import { Icon } from "./icons";
 import { focusStage } from "./stage";
 import { infoOf, isDrawing, project, tell } from "./studio";
@@ -113,7 +114,7 @@ export function Files() {
               </View>
             }
           >
-            <Item label="Open project" keys="mod+o" onSelect={() => void pickProject(false)} />
+            <Item label="Open project" keys={keyOf("open-project")} onSelect={() => void pickProject(false)} />
             <Item label="New project" onSelect={() => void pickProject(true)} />
             <Item label="Show in file manager" onSelect={() => project() && reveal(project()!.root)} />
           </Menu>

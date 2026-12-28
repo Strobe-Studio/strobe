@@ -36,7 +36,7 @@ STROBE_STATE=fresh STROBE_MUTE=1 STROBE_PROJECT=/some/temporary/folder bin/hidde
 - `bin/test` runs every `*.test.tsx` in the root on the same copy of the example. Make a scene of your own with a name of its own, and leave no problems behind: `App.test.tsx` expects exactly one.
 - `role:button[New file]` is there only while the panel shows Files. `role:tab` counts the panel's tabs too.
 - A menu line with a shortcut is found by `text:Its label`. Menus and other popups are windows of their own, so `app.screenshot` may miss them.
-- `app.keyboard.down("alt")` holds a key for the presses and drags that follow, until `up`. For a key that the game itself hears as held, see `mod+shift+7` in `src/try-play.tsx`. A wheel cannot be turned in a window test on Linux.
+- `app.keyboard.down("alt")` holds a key for the presses and drags that follow, until `up`. For a key that the game itself hears as held, see `mod+shift+7` in `src/try-play.tsx`. `keyboard.press` reaches only shortcuts and fields; for a key that a view hears through `onKeyDown`, see `presses` in `src/try-preferences.tsx`. A wheel cannot be turned in a window test on Linux.
 - Never open the system's own file dialog in a test.
 - Take one picture at a small size (1000 by 640) as well.
 - Always go through `bin/hidden`, so no window opens on the user's screen.

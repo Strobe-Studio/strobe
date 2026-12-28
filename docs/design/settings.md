@@ -83,6 +83,7 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `layouts.*.share` | 0.45 | 0.2 to 0.8, the files' part of the height with both | yours |
 | `layouts.*.split` | none | 0.2 to 0.8, the left side's part of the width, or none | yours |
 | `layouts.*.footer` | true | true, false | yours |
+| `shortcuts.*` | what the command comes with | keys, a list of at most 3, or none | yours |
 | `name` | the folder's name | words | project |
 
 `scene.*` counts for new scenes only. Colors have quotes, because `#` begins a comment in YAML.
@@ -136,7 +137,7 @@ export-mp4: none              # no key
 redo: [ctrl+shift+z, ctrl+y]
 ```
 
-The names are those of `strobe commands`. `ctrl` is Cmd on a Mac. Function keys are refused.
+The names are the commands of the window, listed in `crates/strobe-core/src/window.json`: `strobe settings list shortcuts` shows them (069 builds `strobe commands` on it). `ctrl`, `shift`, `alt`, then one key; `ctrl` is Cmd on a Mac. `+` is called `plus`, and `-` `minus`. Function keys are refused.
 
 ## models.yaml
 
@@ -226,4 +227,4 @@ One entry in one list each, and nothing else:
 - **A setting:** `SETTINGS` in `crates/strobe-core/src/settings.rs`: name, one sentence, kind, default, where, part of the page. The file, the check, the shell, MCP, the printed list and the page follow from it.
 - **A command on a drawing:** `Command` in `editor.rs` and its line in `EXAMPLES` (067).
 - **Any other command:** `TOOLS` in `crates/strobe-cli/src/tools.rs` (067). The shell, its help, completions and MCP follow from it. How it speaks: `command-line.md`.
-- **A menu entry:** `COMMANDS` in `src/commands.ts`, with `outside`: which command does the same without a window (069). A test fails when it is missing.
+- **A menu entry:** `COMMANDS` in `src/commands.ts`, and its copy in `window.json`, which `bin/test` asks for, with `outside`: which command does the same without a window (069). A test fails when it is missing.

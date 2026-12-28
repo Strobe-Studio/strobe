@@ -1,7 +1,7 @@
 // Layers and frames. A dot is a drawn frame; a line behind it means the app makes the frames in between.
 import { computed, effect, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
-import { command, type Command, labelOf } from "./commands";
+import { command, type Command, labelOf, keyOf } from "./commands";
 import type { IconName } from "./icons";
 import { type Layer, looping, playFrame, playing, run, scene } from "./studio";
 import { Handle, IconButton } from "./ui";
@@ -107,7 +107,7 @@ function Stripes() {
 
 function Act(props: { id: string; icon: IconName; small?: boolean; on?: boolean }) {
   const c: Command = command(props.id);
-  return <IconButton icon={props.icon} label={labelOf(c)} keys={c.keys} off={c.off?.()} on={props.on} small={props.small} side="top" onPress={c.run} />;
+  return <IconButton icon={props.icon} label={labelOf(c)} keys={keyOf(c.id)} off={c.off?.()} on={props.on} small={props.small} side="top" onPress={c.run} />;
 }
 
 export function Timeline() {
@@ -138,7 +138,7 @@ export function Timeline() {
         <View role="toolbar" accessibilityLabel="Playing" class="flex-row items-center gap-0.5">
           <Act small id="first" icon="first" />
           <Act small id="left" icon="back1" />
-          <IconButton small icon={playing() ? "stop" : "play"} label={playing() ? "Stop the scene" : "Play the scene"} keys="space" side="top" onPress={command("play").run} />
+          <IconButton small icon={playing() ? "stop" : "play"} label={playing() ? "Stop the scene" : "Play the scene"} keys={keyOf("play")} side="top" onPress={command("play").run} />
           <Act small id="right" icon="on1" />
           <Act small id="last" icon="last" />
           <Act small id="loop" icon="loop" on={looping()} />

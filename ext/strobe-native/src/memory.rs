@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use strobe_core::settings::{File, Home, keep, recall};
+use strobe_core::settings::{File, From, Home, Kind, NAMED, Place, SETTINGS, Setting, keep, recall};
 use strobe_core::{Project, Settings};
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> { m.lock().unwrap_or_else(PoisonError::into_inner) }
@@ -33,7 +33,8 @@ fn home() -> Home {
 pub fn use_state(name: Option<String>) -> String {
     let state = name.map_or_else(fresh, PathBuf::from);
     *lock(&HOME) = Some(within(state.clone()));
-    *lock(&SETTINGS) = None;
+    *lock(&LIST) = SETTINGS;
+    *lock(&COUNTS) = None;
     state.to_string_lossy().into()
 }
 
@@ -59,25 +60,76 @@ pub fn test_write(name: &str, text: &str) -> Result<(), String> {
 
 // ---- the settings ----
 
-static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
+static COUNTS: Mutex<Option<Settings>> = Mutex::new(None);
 /// What the window was told last.
 static TOLD: Mutex<Value> = Mutex::new(Value::Null);
 
+/// The list they are made from. Only a test has another.
+static LIST: Mutex<&[Setting]> = Mutex::new(SETTINGS);
+
 /// Reads them again, with the project's.
 pub fn enter(project: &Project) {
-    let new = Settings::open(&home(), Some(project));
-    *lock(&SETTINGS) = Some(new);
+    let new = Settings::with(*lock(&LIST), &home(), Some(project));
+    *lock(&COUNTS) = Some(new);
 }
 
-pub fn with<T>(f: impl FnOnce(&mut Settings) -> T) -> T { let home = home(); f(lock(&SETTINGS).get_or_insert_with(|| Settings::open(&home, None))) }
+pub fn with<T>(f: impl FnOnce(&mut Settings) -> T) -> T { let (home, list) = (home(), *lock(&LIST)); f(lock(&COUNTS).get_or_insert_with(|| Settings::with(list, &home, None))) }
 
-/// All there is to tell the window. A project's own mistakes are not in it: its check tells them.
+/// For tests: a longer list, one more setting of each kind, called try.yesno, try.number and so on. Fails outside a test.
+pub fn test_list() -> Result<(), String> {
+    if !testing() { return Err("This is only for tests.".into()) }
+    let one = |name, about, kind, default, place| Setting { name, about, kind, default, place, part: "Look" };
+    let more = [
+        one("try.yesno", "Try a switch.", Kind::YesNo, "false", Place::Both),
+        one("try.number", "Try a number.", Kind::Number { min: 1.0, max: 9.0, whole: true }, "5", Place::Mine),
+        one("try.words", "Try words.", Kind::Words, "abc", Place::Mine),
+        one("try.color", "Try a color.", Kind::Color { none: true }, "none", Place::Mine),
+        one("try.few", "Try a few choices.", Kind::Choice(&["one", "two", "three"]), "one", Place::Mine),
+        one("try.many", "Try many choices.", Kind::Choice(&["red", "orange", "yellow", "green", "blue"]), "red", Place::Mine),
+        one("try.part", "Try a part.", Kind::Part { min: 0.2, max: 0.8 }, "none", Place::Mine),
+        one("try.size", "Try a size.", Kind::Size { min: 1.0, max: 99.0 }, "[3, 4]", Place::Mine),
+        one("try.keys", "Try keys.", Kind::Keys, "none", Place::Mine),
+    ];
+    *lock(&LIST) = Vec::leak([SETTINGS, &more].concat());
+    *lock(&COUNTS) = None;
+    Ok(())
+}
+
+/// The list for the window, and where the files lie: see settingsList in lib.rs.
+pub fn list() -> Value {
+    with(|all| {
+        let of = |s: &Setting| json!({ "name": s.name, "about": s.about, "kind": s.kind.told(), "part": s.part, "in": if s.place == Place::Project { File::Project } else { all.file_of(s.name) }.name(), "scenes": s.in_scenes(), "place": match s.place { Place::Mine => "mine", Place::Project => "project", Place::Both => "both" } });
+        // layouts.Drawing.show is of layouts.Drawing.
+        let mut ours: Vec<&str> = NAMED.iter().filter_map(|(n, _)| n.rsplit_once('.').map(|n| n.0)).collect();
+        ours.dedup();
+        json!({ "settings": all.list().iter().map(of).collect::<Vec<_>>(), "ours": ours, "folder": home().config })
+    })
+}
+
+/// Your config folder, made when it is not there yet.
+pub fn folder() -> Result<String, String> { let dir = home().config; std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?; Ok(dir.to_string_lossy().into()) }
+
+/// What the window calls one of your own settings files: mine:preferences.yaml. The answer is the file's name.
+pub fn mine(path: &str) -> Option<&str> { path.strip_prefix("mine:") }
+pub fn files() -> Home { home() }
+
+/// All there is to tell the window.
 fn all(s: &Settings) -> Value {
-    let settings: Map<String, Value> = s.all().into_iter().map(|g| (g.name.clone(), json!({ "value": g.value, "from": g.from, "file": g.file, "line": g.line, "changed": g.changed }))).collect();
-    let mine: Vec<(File, PathBuf)> = s.places().into_iter().filter(|(f, _)| *f != File::Project).collect();
-    let wrong: Vec<Value> = s.wrong().into_iter().filter_map(|w| { let (_, file) = mine.iter().find(|(f, _)| f.name() == w.path)?; Some(json!({ "path": w.path, "file": file, "line": w.line, "says": w.says })) }).collect();
+    let settings: Map<String, Value> = s.all().into_iter().map(|g| (g.name.clone(), {
+        let own = |place| written(s, &g.name, place);
+        json!({ "value": g.value, "from": g.from, "file": g.file, "line": g.line, "changed": g.changed, "in": s.file_of(&g.name).name(),
+            "usual": if g.from == From::Default { g.value.clone() } else { s.setting(&g.name).map_or(Value::Null, |of| s.usual(of, &g.name)) }, "mine": own(Place::Mine), "project": own(Place::Project) })
+    })).collect();
+    let places = s.places();
+    let wrong: Vec<Value> = s.mistakes().into_iter().filter_map(|m| {
+        let (_, file) = places.iter().find(|(f, _)| *f == m.file)?;
+        Some(json!({ "path": m.found.path, "file": file, "line": m.found.line, "says": m.found.says, "name": m.name, "project": m.file == File::Project }))
+    }).collect();
     json!({ "settings": settings, "wrong": wrong })
 }
+
+/// What is written for a setting in one place, as { value, line }, or null.
+fn written(s: &Settings, name: &str, place: Place) -> Value { s.setting(name).ok().and_then(|of| s.own(of, name, place)).map_or(Value::Null, |(value, line)| json!({ "value": value, "line": line })) }
 
 pub fn told() -> String { let new = with(|s| all(s)); let text = new.to_string(); *lock(&TOLD) = new; text }
 

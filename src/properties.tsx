@@ -15,12 +15,16 @@ const EASES: { id: Ease | null; label: string }[] = [
   { id: "out", label: "Slow down" },
 ];
 
+type ColourProps = { label: string; value: string | null; onPick: (color: string) => void; canBeNone?: boolean };
+/** A colour with its name before it. */
+const Colour = (props: ColourProps) => <Line label={props.label}><Swatch label={props.label} value={props.value} onPick={props.onPick} canBeNone={props.canBeNone} /></Line>;
+
 /** A colour to press, which opens the picker, and its code. */
-function Colour(props: { label: string; value: string | null; onPick: (color: string) => void; canBeNone?: boolean }) {
+export function Swatch(props: ColourProps) {
   const none = () => props.value === null;
   const THUMB = "size-3.5 rounded-full border-2 border-white shadow";
   return (
-    <Line label={props.label}>
+    <View class="flex-1 min-w-0 flex-row items-center gap-2">
       <Popover
         placement="left"
         align="start"
@@ -51,7 +55,7 @@ function Colour(props: { label: string; value: string | null; onPick: (color: st
       </Popover>
       <Field label={`${props.label} code`} value={props.value ?? "none"} onCommit={(v) => props.onPick(v || "none")} />
       {props.canBeNone ? <IconButton small icon="none" label={`No ${props.label.toLowerCase()}`} on={none()} side="top" onPress={() => props.onPick("none")} /> : null}
-    </Line>
+    </View>
   );
 }
 

@@ -111,7 +111,7 @@ Status: the first version works. You can write documents, draw shapes, set start
 - **Licence:** AGPL-3.0 for the editor. Apache-2.0 for the player, because it ships inside people's games. Games made with Strobe belong to their makers.
 
 ## Build order
-**Before that, settings and outside agents:** YAML files for all settings, a Preferences page, and one list of commands behind the shell, MCP and the open window (plans 062 to 069). Then a skill for the agents on your computer, history, Copy for AI and notes (071 to 074).
+**Before that, settings and outside agents:** YAML files for all settings, a Preferences page, and one list of commands behind the shell, MCP and the open window (plans 062 to 069). Then a skill for the agents on your computer, history, Copy for AI, notes and `strobe doctor` (071 to 076).
 
 **First goal: a playable first game inside Strobe,** an old isometric Flash game with its missions, modes, soldier setup and experience. After the clips, only what that game needs is built, in the shortest order: code, maps, the Flash import, Play in the window. The steps below then fill in the rest.
 

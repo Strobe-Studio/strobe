@@ -219,5 +219,5 @@ One entry in one list each, and nothing else:
 
 - **A setting:** `SETTINGS` in `crates/strobe-core/src/settings.rs`: name, one sentence, kind, default, where, part of the page. The file, the check, the shell, MCP, the printed list and the page follow from it.
 - **A command on a drawing:** `Command` in `editor.rs` and its line in `EXAMPLES` (067).
-- **Any other command:** `TOOLS` in `crates/strobe-cli/src/tools.rs` (067). The shell and MCP follow from it.
+- **Any other command:** `TOOLS` in `crates/strobe-cli/src/tools.rs` (067). The shell, its help, completions and MCP follow from it. How it speaks: `command-line.md`.
 - **A menu entry:** `COMMANDS` in `src/commands.ts`, with `outside`: which command does the same without a window (069). A test fails when it is missing.

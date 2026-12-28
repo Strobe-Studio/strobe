@@ -37,6 +37,8 @@ strobe notes add scenes/title.scene.yaml --frame 13 "The sun is too big."
 strobe notes done 7k2q
 ```
 
+A longer answer comes from a file or the pipe: `strobe notes answer 7k2q --text-file answer.md`, or `-` (067).
+
 One entry `notes` in `TOOLS`, with `do`: `list`, `show`, `answer`, `add`, `done`. `front` if there is still room within the nine; else `strobe_commands` finds it. `list` shows for each its place in the words of `pointed` (073), without the project's path.
 
 - `answer` adds what was said and sets `answered`. `who` is `agent`, or the name given with `--as`. An open window shows it within 2 seconds.

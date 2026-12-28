@@ -2,11 +2,11 @@
 
 Each file here is one job for one agent: it starts with nothing but the repository and the plan.
 
-020 to 060 are the player: clipping and blending, groups, pictures, clips, settings and pins. 062 to 074 are the settings and everything for the agents people bring themselves: Strobe has no chat of its own (`docs/design/agents.md`). After them comes **one chain that leads to a first game played in Strobe's window** as early as possible. Everything the first game does not need waits in `later/`.
+020 to 060 are the player: clipping and blending, groups, pictures, clips, settings and pins. 062 to 076 are the settings and everything for the agents people bring themselves: Strobe has no chat of its own (`docs/design/agents.md`). After them comes **one chain that leads to a first game played in Strobe's window** as early as possible. Everything the first game does not need waits in `later/`.
 
 ## The chain
 
-**Settings and commands,** after 061 and before the chain. 062 and then 056 to 058 are needed by the chain: scenes become YAML before more is built on them. 062 has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If one of 063 to 074 fails, the game goes on.
+**Settings and commands,** after 061 and before the chain. 062 and then 056 to 058 are needed by the chain: scenes become YAML before more is built on them. 062 has the reader and writer for YAML that play scripts (563), maps (910), text styles (200) and sound settings (300) use. If one of 063 to 076 fails, the game goes on.
 
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
@@ -25,6 +25,7 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 | 072 | History | Delete a project's folder and get it back | 069 |
 | 073 | Copy for AI, Open my agent | Select a shape, copy, paste into your own agent | 069 |
 | 074 | Notes | Pin a wish to a frame; any agent answers it there | 072, 073 |
+| 076 | `strobe doctor`, `strobe prime`, completions | See at once why something does not work; an agent starts with the state of the project | 071, 074 |
 
 Then the game. It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
 

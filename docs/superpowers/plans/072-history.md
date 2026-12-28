@@ -71,7 +71,7 @@ strobe history back --folder /home/me/my-game    # the whole project as it was l
       scenes/title.scene.yaml, docs/story.md, … 2 more
 ```
 
-`show` says for scenes what `summary::difference` (067) says, for texts how many lines came and went. `back --folder` needs a folder that is not there or is empty; else it says so and offers `--into <another folder>`. It is one entry `history` in `TOOLS`, with `do`: `steps`, `show`, `back`, `lost`.
+`back` takes `--try`: which files would change, and nothing is written. `show` says for scenes what `summary::difference` (067) says, for texts how many lines came and went. `back --folder` needs a folder that is not there or is empty; else it says so and offers `--into <another folder>`. It is one entry `history` in `TOOLS`, with `do`: `steps`, `show`, `back`, `lost`.
 
 The skills get one line: "Something went wrong with a file? `strobe history <file>` has the versions before. Put back only what you changed yourself, unless the person asks."
 

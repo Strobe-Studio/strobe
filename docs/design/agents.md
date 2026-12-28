@@ -1,6 +1,6 @@
 # Agents
 
-What plans 067 to 074 and 720 to 790 build. **Strobe has no chat and starts no talk of its own.** People bring the agent they already use: Claude Code, Codex, opencode, Hermes or any other. The agent tabs and the agents' row in `ui-mockup.html` are put aside (`agents-inside.md`); for takes and boards the pictures still count. Where they differ, this file wins.
+What plans 067 to 076 and 720 to 790 build. **Strobe has no chat and starts no talk of its own.** People bring the agent they already use: Claude Code, Codex, opencode, Hermes or any other. The agent tabs and the agents' row in `ui-mockup.html` are put aside (`agents-inside.md`); for takes and boards the pictures still count. Where they differ, this file wins.
 
 ## The rule
 
@@ -15,6 +15,7 @@ What plans 067 to 074 and 720 to 790 build. **Strobe has no chat and starts no t
 | History | Whatever changes from outside, the version before is kept and can be put back | 072, 755 |
 | Pointing | The agent asks what is open and selected (`strobe window`), or the person presses **Copy for AI** and pastes | 069, 073 |
 | Open my agent | One button starts the person's own command in their own terminal, in the project's folder. Nothing more | 073 |
+| How things stand | `strobe prime` at the start of a talk; `strobe doctor` when something does not work | 076 |
 | Notes | The person pins a wish to a place; any agent reads and answers them | 074 |
 | Takes | Results that wait until the person keeps one | 770, 775 |
 

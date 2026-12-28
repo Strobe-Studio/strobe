@@ -1,7 +1,7 @@
 # One list of commands, in the shell
 <!-- dangle: depends=063 -->
 
-Read first: `AGENTS.md`, `docs/design/agents.md`, `docs/design/settings.md` ("Adding a setting or a command"), `.agents/skills/verify/SKILL.md`, `crates/strobe-core/src/editor.rs` (`Command`), `crates/strobe-cli/src/main.rs` and `render.rs`, `crates/strobe-core/template/.agents/skills/`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
+Read first: `AGENTS.md`, `docs/design/agents.md`, `docs/design/settings.md` ("Adding a setting or a command"), `docs/design/command-line.md` (all of it: it is the manner of every command here), `.agents/skills/verify/SKILL.md`, `crates/strobe-core/src/editor.rs` (`Command`), `crates/strobe-cli/src/main.rs` and `render.rs`, `crates/strobe-core/template/.agents/skills/`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
@@ -13,17 +13,21 @@ Files: `crates/strobe-cli/Cargo.toml` (also a library, `[lib] path = "src/lib.rs
 
 ```rust
 pub struct Tool { pub name: &'static str, pub about: &'static str, pub input: fn() -> Value, pub example: &'static str,
-                  pub changes: bool, pub front: bool, pub args: &'static [&'static str], pub run: fn(&Place, Value) -> Result<Answer, String> }
+                  pub group: Group, pub changes: bool, pub front: bool, pub args: &'static [&'static str],
+                  pub shell: &'static [&'static str], pub more: &'static str, pub run: fn(&Place, Value) -> Result<Answer, Wrong> }
 /// Where the work happens.
 pub struct Place { pub project: Option<Project> }
 pub struct Answer { pub text: String, pub data: Option<Value>, pub pictures: Vec<PathBuf> }
 pub const TOOLS: &[Tool];
-pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, String>;
+pub struct Wrong { pub code: &'static str, pub message: String, pub hint: Option<String> }   // From<String> gives the code "failed"
+pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, Wrong>;
 ```
 
 - `input()` is a JSON Schema written by hand with `json!`; unknown fields are an error that lists the known ones. `example` is a JSON input that works on the example project; a test runs each.
+- `group` is where it stands in the help: Look, Change, Make, Play and test, Agents, Set up. `shell` holds two or three examples as one types them, for its help page. `more` is what stands at the end of that page.
 - `front`: over MCP the tool is one of its own; the others are found through `commands` and run through `do` (068). Keep `front` for what an agent needs in nearly every task, at most 9 in all.
 - `args`: which fields may stand without `--name` in the shell, in order. Nothing is kept between two calls.
+
 | Tool | front | Input | Does |
 |---|---|---|---|
 | `project` | yes | | name, how many files of each kind, the documents with their first heading, the scenes with size and length, how many things `check` finds |
@@ -58,8 +62,17 @@ strobe do look '{"path":"scenes/first-bounce.scene.yaml","frame":13}'
 
 - **The shell's options come from the schema,** so a new tool needs no line in `main.rs`: `--frame 13` is the field `frame`, read as its type; a list takes several words; yes or no needs no value. `strobe help <tool>` prints them. `strobe do <tool> <json>` takes the input as MCP does.
 - `--json` after any of them prints `data` in place of `text`. `--project <folder>` before or after says which project; without it, the one around where one stands. Without `--out` a picture goes to the system's temporary folder and its path is printed.
-- `strobe new`, `check`, `render`, `import-swf` and `settings` stay as they are for people; the tools call the same functions.
-- Exit code 0, or 1 with one line on stderr that says what to do.
+- `strobe new`, `check`, `render`, `play`, `to-yaml`, `import-swf`, `import-fla` and `settings` keep their words and options; the tools call the same functions. **The one long `HELP` in `main.rs` goes:** each of these gets an entry with a sentence, its options, examples and `more`, so that help, the nearest word and completions (076) come from one place for all commands.
+
+**Manners,** from `docs/design/command-line.md`. As it is today: `strobe chek` and `strobe --version` print the whole help with exit code 1, so does `strobe -h`, `strobe check --foo` takes `--foo` for a folder, and `strobe settings list | head -1` ends in a panic. After this plan:
+
+- Help on one screen, in groups; `strobe help change`, `strobe change --help` and `-h` are the same page. `--version` and `-V`.
+- A wrong word: the nearest one, and exit code 2. The nearest is found as `settings.rs` finds the nearest setting; use that function.
+- Exit codes 0, 1 and 2. `Wrong` as sentence and hint on stderr, or as JSON with `--json`.
+- Every field that holds text can be given by `--<field>-file` or `-`; both at once is a mistake.
+- `files`, `commands` and `look` say how much they left out, with the command that gives the rest; as data `truncated` and `total`.
+- `--try` with `change`, `write` and `to-yaml`: what would be different, and nothing is written. As a field of the tool: `try`.
+- Output through one function that ends quietly when the reader is gone; no `println!` in what the tools reach (068 needs that too).
 
 `commands` without words, as text: one line for each tool, then the names of the editing commands and the parts of the settings, under 80 lines. With words: name, sentence, fields, example of what fits. As `data`: all, `{ tools: [{ name, about, input, example, changes }], editing: [{ do, about, example }], settings: [...], window: [...] }`; `window` is `window.json` (065) if it is there.
 
@@ -101,6 +114,11 @@ More than 12 keys on a layer: the first 5, "… 4,981 more …", the last 2. Wit
 8. A key set in `keys.yaml` (if 066 is in) is in no answer. A tool that needs a project, outside of one: "Which project? Say it with --project <folder>."
 
 In the skills: `strobe look` comes before reading a scene file, and show `change` and `picture --frames`.
+
+9. **Manners:** each line of "As it is today" above, with the new answer and exit code. A test goes through all commands: each is in exactly one group, each has a sentence, each option has one, and every example on every help page runs on a copy of the example project. `strobe help` has at most 40 lines of at most 100 letters.
+10. `strobe commands | head -1` a hundred times: never a panic, nothing on stderr.
+11. `write` with text from a file and from the pipe that holds quotes, `$`, backticks and an empty last line: it arrives byte for byte.
+12. `change --try` leaves the file untouched and says the same as `change` after it.
 
 ## Left out
 

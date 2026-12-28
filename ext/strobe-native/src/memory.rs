@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+use strobe_cli::skill::Folders;
 use strobe_core::settings::{File, From, Home, Kind, Mistake, NAMED, Place, SETTINGS, Setting, keep, recall};
 use strobe_core::{Project, Settings, models};
 
@@ -31,6 +32,12 @@ fn home() -> Home {
 
 /// The person's home folder. A test has one of its own in its state folder.
 pub fn user_home() -> Option<PathBuf> { if testing() { Some(home().state.join("home")) } else { std::env::home_dir() } }
+
+/// Where the agents of this computer keep their things. In a test that is its own home folder, whatever the environment says.
+pub fn agents() -> Result<Folders, String> {
+    if testing() { return user_home().map(Folders::of).ok_or("There is no home folder.".into()) }
+    Folders::here().map_err(|w| w.to_string())
+}
 
 /// For tests: goes on in the state folder of an earlier start, or in a new one. The answer is its name.
 pub fn use_state(name: Option<String>) -> String {

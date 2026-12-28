@@ -1,0 +1,37 @@
+[package]
+name = "strobe-cli"
+description = "Strobe from the command line: import Flash files, draw frames, make videos."
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-only"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "strobe"
+path = "src/main.rs"
+
+[dependencies]
+strobe-core = { path = "../strobe-core" }
+strobe-player = { path = "../strobe-player" }
+strobe-code = { path = "../strobe-code" }
+strobe-game = { path = "../strobe-game" }
+strobe-export = { path = "../strobe-export" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+swf = "0.5"
+cfb = "0.17"
+png = "0.18"
+base64 = "0.22"
+# Asks for a key without showing it.
+rpassword = "7"
+# Tells in an installed skill whether somebody changed it.
+blake3 = "1"
+# The official crate for MCP. It speaks the protocol; what it offers comes from tools.rs.
+rmcp = { version = "3", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt", "io-std", "macros", "sync"] }
+
+[dev-dependencies]
+rmcp = { version = "3", default-features = false, features = ["client", "transport-child-process"] }
+tokio = { version = "1", features = ["process", "time"] }

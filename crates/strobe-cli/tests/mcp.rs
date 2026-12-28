@@ -37,7 +37,7 @@ impl Room {
     fn read(&self) -> String { fs::read_to_string(self.film().join(SCENE)).unwrap() }
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(STROBE);
-        c.args(args).current_dir(self.film()).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
+        c.args(args).current_dir(self.film()).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0).env_remove("CLAUDE_CONFIG_DIR").env_remove("CODEX_HOME");
         c
     }
     async fn agent(&self) -> Agent { agent(self.command(&["mcp"]), false).await }

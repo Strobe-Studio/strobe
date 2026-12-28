@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, render, settings, window};
+use crate::{flash, render, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -229,6 +229,15 @@ pub const TOOLS: &[Tool] = &[
         shell: &["strobe window", "strobe window open scenes/first-bounce.scene.yaml", "strobe window frame 13", "strobe window picture --of window --out ../window.png"],
         more: window::MORE,
         run: |place, input| window::run(place.project.as_ref(), &input) },
+    Tool { name: "skill", about: "Tells the agents on this computer about Strobe, with a skill in their folders.", group: Group::Agents, changes: true, front: false,
+        input: || schema(&[], json!({
+            "do": { "type": "string", "enum": skill::WAYS, "description": "What to do. Left out: print the skill." },
+            "agent": { "type": "array", "items": { "type": "string" }, "description": "With install or remove: only for these agents, by their names." },
+            "force": { "type": "boolean", "description": "With install: also over one that somebody changed." } })),
+        example: r#"{"do":"list"}"#, args: &["do"],
+        shell: &["strobe skill", "strobe skill install --agent codex --agent hermes", "strobe skill list", "strobe skill remove --agent codex"],
+        more: skill::MORE,
+        run: |_, input| skill::run(&input) },
 ];
 
 /// Changes a file while the window may have it open: it saves before, and looks after.

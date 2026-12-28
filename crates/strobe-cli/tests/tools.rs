@@ -36,7 +36,7 @@ impl Room {
     fn place(&self) -> Place { Place { project: Some(Project::open(self.at("").to_str().unwrap()).unwrap()) } }
     fn command(&self, program: &str, from: &str) -> Command {
         let mut c = Command::new(program);
-        c.current_dir(self.0.join(from)).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0);
+        c.current_dir(self.0.join(from)).env("HOME", &self.0).env("STROBE_CONFIG", self.0.join("config")).env("STROBE_STATE", self.0.join("state")).env("TMPDIR", &self.0).env_remove("CLAUDE_CONFIG_DIR").env_remove("CODEX_HOME");
         c
     }
     /// The exit code, what it prints and what it says is wrong.

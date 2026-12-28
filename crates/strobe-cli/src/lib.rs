@@ -8,6 +8,7 @@ mod play;
 pub mod render;
 pub mod settings;
 pub mod shell;
+pub mod skill;
 mod test;
 mod to_yaml;
 pub mod tools;

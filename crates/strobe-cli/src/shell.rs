@@ -169,6 +169,8 @@ pub(crate) fn typed(tool: &Tool, list: &[String], common: &mut Common) -> Result
             while let Some(v) = next() { all.push(v); }
             words_of(field, all, &mut pipe)?
         } else { word(field, first, &mut pipe)? };
+        // Of several words, each may have the option again.
+        if !long(field) && let (Some(Value::Array(all)), Value::Array(more)) = (input.get_mut(name), &value) { all.extend(more.iter().cloned()); continue }
         if input.insert(name.into(), value).is_some() { return Err(twice(name, long(field))) }
     }
     for (name, value) in places(tool, fields, plain, &mut pipe)? {

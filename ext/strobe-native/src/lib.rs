@@ -352,6 +352,18 @@ impl Studio {
         json!({ "program": program, "agents": strobe_cli::connect::with(&program), "found": found }).to_string()
     }
 
+    /// How the skill named strobe stands with each agent we know, as a list of { name, title, here, state, path, reads }. state is "missing",
+    /// "installed", "older", "changed" or "link", and reads the folder of another agent whose skill it reads, or null.
+    pub fn skills() -> Result<String, String> { Ok(json!(strobe_cli::skill::rows(&memory::agents()?)).to_string()) }
+
+    /// Puts the skill in for every agent that is here, or only for this one, over what somebody changed. Fails when a file
+    /// could not be written; one that was left as it is shows in skills.
+    pub fn install_skill(over: Option<String>) -> Result<(), String> {
+        let done = strobe_cli::skill::install(&memory::agents()?, &over.as_deref().into_iter().collect::<Vec<_>>(), over.is_some()).map_err(|w| w.to_string())?;
+        let failed: Vec<&str> = done.data.iter().flat_map(|d| d["failed"].as_array()).flatten().filter_map(Value::as_str).collect();
+        if failed.is_empty() { Ok(()) } else { Err(failed.join("\n")) }
+    }
+
     /// For such a test: knocks at the door from outside, as src/door.rs of strobe-native says. Fails outside a test.
     pub async fn test_door(what: String) -> Result<String, String> { door::trying(what).await }
 

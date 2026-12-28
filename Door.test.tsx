@@ -258,6 +258,50 @@ test("over MCP, from a server that knows only HOME and PATH", async () => {
   await app.waitFor("Frame 13 of 48");
 }, 60000);
 
+test("Preferences: tell your agents about Strobe", async () => {
+  const app = await start();
+  const page = async (of: App) => {
+    await of.keyboard.press("mod+,");
+    await of.waitFor("id:find-setting");
+    await of.press("role:button[Connect an agent]");
+    await of.waitFor("Tell your agents about Strobe");
+    await of.wait(300);
+  };
+  await page(app);
+  await app.waitFor("No agent was found on this computer.");
+  expect(app.count("role:button[Install the skill]")).toBe(0);
+  // The page looks again when it opens.
+  const CODEX = "home/.agents/skills/strobe/SKILL.md";
+  for (const file of ["home/.claude/a", "home/.config/opencode/a", "home/.hermes/a", "home/.codex/a", CODEX]) await tried(app, { mine: file, text: "mine\n" });
+  await app.press("role:button[General]");
+  await app.press("role:button[Connect an agent]");
+  await app.waitFor("Not installed");
+  await app.wait(300);
+  await shot(app, "skill-before");
+  const before = all(app);
+  for (const words of ["Claude Code", "Reads the one in ~/.agents", "Changed by hand"]) expect(before).toContain(words);
+  expect(app.count("id:skill.pi")).toBe(0);
+  await app.press("role:button[Install the skill]");
+  await app.waitFor("Installed");
+  await app.wait(300);
+  await shot(app, "skill-after");
+  expect(all(app)).not.toContain("Not installed");
+  // The one that was changed stays, and its row says so. Nothing went wrong.
+  expect(app.count("role:button[Dismiss]")).toBe(0);
+  expect(all(app)).toContain("Changed by hand");
+  expect((await run(app, "skill", "list")).out).toContain("claude    up to date: ~/.claude/skills/strobe/SKILL.md\ncodex     changed by hand");
+  await app.press("role:button[Write over the skill for Codex]");
+  await app.waitUntil(() => !all(app).includes("Changed by hand"));
+  expect((await run(app, "skill", "list")).out).toContain(`codex     up to date: ~/${CODEX.slice(5)}`);
+  await app.wait(300);
+  await shot(app, "skill-all");
+
+  const tight = await start(small);
+  for (const file of ["home/.claude/a", "home/.hermes/a"]) await tried(tight, { mine: file, text: "" });
+  await page(tight);
+  await shot(tight, "skill-small");
+}, 60000);
+
 test("Preferences: Connect an agent", async () => {
   const app = await start(small);
   await app.keyboard.press("mod+,");

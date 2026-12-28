@@ -68,6 +68,8 @@ export const CALLS: Record<keyof StudioModule, string> = {
   stagePicture: "tool:picture",
   windowPicture: "tool:window",
   connect: "shell:mcp",
+  skills: "tool:skill",
+  installSkill: "tool:skill",
   refresh: "tool:look",
 };
 
@@ -318,3 +320,10 @@ export const closeDoor = () => Studio.closeDoor();
 export type Connect = { found: "path" | "beside" | "no"; /** The command as it stands in the lines. */ program: string; agents: { name: string; title: string; command: string; file: string; lines: string; then: string | null }[] };
 /** The lines that connect each agent. */
 export const connect = () => JSON.parse(Studio.connect()) as Connect;
+
+/** How the skill about Strobe stands with an agent. reads: the folder of another agent whose skill it reads. */
+export type Skill = { name: string; title: string; here: boolean; state: "missing" | "installed" | "older" | "changed" | "link"; path: string; reads: string | null };
+/** All agents we know, also those that are not on this computer. */
+export const skills = () => JSON.parse(Studio.skills()) as Skill[];
+/** Puts it in for all that are here, or only for this one, over what somebody changed. */
+export const installSkill = (over?: string) => Studio.installSkill(over ?? null);

@@ -4,7 +4,7 @@
 import { Clipboard, computed, effect, type InputRef, type JSX, type KeyEvent, keymap, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { ContextMenu, Input, Menu, Switch } from "nsh/base";
 import { asBound, calledOf, type Command, FIXED, keysOf, keysSetting, recording, strokesOf, whoHas } from "./commands";
-import { connect } from "./door";
+import { connect, installSkill, type Skill, skills } from "./door";
 import { reveal } from "./files";
 import { Icon } from "./icons";
 import { Keys as ServiceKeys, Models, slotsWith } from "./models";
@@ -408,9 +408,44 @@ function ToCopy(props: { what: string; says: string; text: string }) {
   );
 }
 
+const isToDo = (s: Skill) => s.state === "older" || (s.state === "missing" && !s.reads);
+const standing = (s: Skill) => {
+  if (s.state === "missing") return s.reads ? `Reads the one in ${s.reads}` : "Not installed";
+  return { installed: "Installed", older: "Older", changed: "Changed by hand", link: "A link, left as it is" }[s.state];
+};
+
+/** The agents on this computer, and whether they know about Strobe. */
+function Telling() {
+  // Looked up again each time the page opens.
+  const found = signal<Skill[]>([]);
+  const look = () => attempt(() => found.set(skills().filter((s) => s.here)));
+  const install = (over?: string) => {
+    attempt(() => installSkill(over));
+    look();
+  };
+  look();
+  return (
+    <View testID="connect.skill">
+      <View class="flex-row items-center gap-2">
+        <Text class="flex-1 min-w-0 text-sm font-semibold text-foreground">Tell your agents about Strobe</Text>
+        {found().length ? <Button label="Install" hint="Install the skill" main={found().some(isToDo)} off={!found().some(isToDo)} onPress={() => install()} /> : null}
+      </View>
+      <Dim>{found().length ? "A short skill in each one's own folder. Then they know what Strobe is, in any folder." : "No agent was found on this computer."}</Dim>
+      {found().map((s, i) => (
+        <View classList={{ "mt-1.5": i === 0 }} testID={`skill.${s.name}`} class="min-h-8 pl-3 flex-row items-center gap-3">
+          <Text class="w-24 shrink-0 text-sm text-foreground">{s.title}</Text>
+          <Text class="flex-1 min-w-0 text-sm text-muted-foreground truncate">{standing(s)}</Text>
+          {s.state === "changed" ? <Button label="Write over it" hint={`Write over the skill for ${s.title}`} onPress={() => install(s.name)} /> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Connecting() {
   return (
     <View class="pl-6 pr-1 pt-2 gap-5">
+      <Telling />
       <Text class="text-sm text-foreground">Any agent that speaks MCP or can run a command can use Strobe.</Text>
       {lines().found === "path" ? null : (
         <Text class="-mt-3 text-sm text-primary">
@@ -452,7 +487,7 @@ const hasModels = (p: string) => holds(p, "models") && !!slotsWith(has).length;
 const hasKeys = (p: string) => holds(p, "keys") && (has("keys", "key") || keys().some((k) => has(k)));
 const commandsOf = (p: string) => (hasCommands(p) ? FIXED.filter((c) => has(calledOf(c), keysSetting(c.id))) : []);
 const layoutsOf = (p: string) => (hasLayouts(p) ? layouts().filter((l) => has(l.name, `layouts.${l.name}`)).map((l) => l.name) : []);
-const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length || hasModels(p) || hasKeys(p);
+const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", "skill", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length || hasModels(p) || hasKeys(p);
 
 /** How agents are connected. It is looked up again each time the page opens. */
 const lines = signal(connect());

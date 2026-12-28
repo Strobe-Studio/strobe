@@ -107,7 +107,7 @@ fn text(path: &str, bytes: Vec<u8>) -> Result<String, String> {
 }
 
 /// Changes whenever the file does. Empty when there is none.
-pub(crate) fn stamp_of(full: &Path) -> String {
+pub fn stamp_of(full: &Path) -> String {
     fs::metadata(full).ok().map_or(String::new(), |m| {
         let t = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
         format!("{t}-{}", m.len())
@@ -124,7 +124,7 @@ fn behind(full: &Path) -> PathBuf {
 
 /// Writes a whole file in one step, so a crash never leaves half of it. A link stays a link, and the file keeps its
 /// rights. With a stamp, only when the file is still as it was then: CHANGED if not. `own`: nobody else may read it.
-pub(crate) fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bool) -> Result<(), String> {
+pub fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bool) -> Result<(), String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let why = |e: std::io::Error| format!("{name} could not be saved: {e}");
     let same = || stamp.is_none_or(|s| stamp_of(full) == s);

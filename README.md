@@ -83,6 +83,8 @@ target/release/strobe play my-game --all                              # every sc
 
 `strobe window` shows and steers the window while Strobe is open: which files and frame are in front, `strobe window open`, `frame`, `select`, `play`, `run` for any entry of the menus, and `picture --of window` for a picture of all of it (on Linux so far). Only programs on the same computer that can read your home folder get in, and `outside.window` in Preferences, General, turns it off. The lines that connect an agent are there too, under Connect an agent.
 
+`strobe skill install` tells the agents on this computer about Strobe, with one short skill in each one's own folder. From then on "make me a short cartoon" works in Claude Code, Codex, opencode, pi and Hermes, in any folder. `--agent codex` names one, `strobe skill` prints the skill, `strobe skill list` says which ones have it, and `strobe skill remove` takes it away. Run it again after an update of Strobe. It never writes over a skill that you changed, unless you add `--force`. The same is in Preferences, under Connect an agent.
+
 ### Tests and games
 
 `strobe test` answers in one line when all is well, and else says what failed, in which file and line, what was expected and what came. Rule tests are files called `name.test.ts` in `tests/` or `logic/`, written as for Node with `node:test` and `node:assert/strict`, but they need no Node. `strobe test my-game shooting` runs only those with that word in their path or name, `--only rules` leaves out the rest, and `--json` gives everything as data.

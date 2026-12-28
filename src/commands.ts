@@ -2,6 +2,7 @@
 import { cleanup, computed, effect, type KeyBindingOptions, keymap, signal } from "nsh";
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
+import { askMap, endFrom, mapCloser, mapFurther, mapInFront } from "./map.ts";
 import { actual, closer, fit, further, noPicture } from "./picture";
 import { commandsOut, got, layouts, list } from "./settings";
 import { attempt, captionsOn, looping, playing, project, run, saveAll, scene } from "./studio";
@@ -22,6 +23,9 @@ export const MENUS = ["File", "Edit", "View", "Insert", "Help"] as const;
 
 const noScene = () => !stageOn();
 const noProject = () => !playable() && !inFront() && !scene();
+/** For what works on a picture and on a map. */
+const noView = () => noPicture() && !mapInFront();
+const inView = (map: (path: string) => void, picture: () => void) => () => (mapInFront() ? map(mapInFront()!) : picture());
 const go = (by: number) => run({ do: "set_frame", frame: Math.max(1, (scene()?.frame ?? 1) + by) });
 
 export const COMMANDS: Command[] = [
@@ -47,10 +51,10 @@ export const COMMANDS: Command[] = [
   { id: "panel", outside: "window", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), name: "Show or hide the panel", menu: "View", keys: "mod+b", line: true, run: () => (panelOn.update((on) => !on), remember()) },
   { id: "focus", outside: "window", label: () => (focusMode() ? "Show everything" : "Only the page"), name: "Only the page", menu: "View", keys: "mod+.", run: () => focusMode.update((on) => !on) },
   { id: "split", outside: "window", label: () => (split() ? "Close the split" : "Split"), name: "Split", menu: "View", keys: "mod+\\", run: toggleSplit },
-  { id: "closer", outside: "window", label: "Closer", menu: "View", keys: "mod+plus", repeat: true, line: true, off: noPicture, run: closer },
-  { id: "further", outside: "window", label: "Further", menu: "View", keys: "mod+minus", repeat: true, off: noPicture, run: further },
-  { id: "fit", outside: "window", label: "Fit the picture", menu: "View", keys: "mod+0", off: noPicture, run: fit },
-  { id: "actual", outside: "window", label: "Actual size", menu: "View", keys: "mod+1", off: noPicture, run: actual },
+  { id: "closer", outside: "window", label: "Closer", menu: "View", keys: "mod+plus", repeat: true, line: true, off: noView, run: inView(mapCloser, closer) },
+  { id: "further", outside: "window", label: "Further", menu: "View", keys: "mod+minus", repeat: true, off: noView, run: inView(mapFurther, further) },
+  { id: "fit", outside: "window", label: () => (mapInFront() ? "Show the whole map" : "Fit the picture"), name: "Fit the picture", menu: "View", keys: "mod+0", also: "0", off: noView, run: inView((path) => askMap(path, { do: "whole" }), fit) },
+  { id: "actual", outside: "window", label: "Actual size", menu: "View", keys: "mod+1", also: "1", off: noView, run: inView((path) => askMap(path, { do: "own" }), actual) },
   { id: "next", outside: "window", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
   { id: "previous", outside: "window", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
   { id: "game", outside: "window", label: () => (inFront() === PLAY ? "Stop" : "Play"), name: "Play", menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
@@ -136,7 +140,8 @@ export function tellCommands() {
 /** Binds a key that the game takes while it has the keys. */
 function bindBesideGame(keys: string, act: () => void, options: KeyBindingOptions) {
   effect(() => {
-    if (!gameKeys()) cleanup(keymap.bind(keys, act, options));
+    // Over a map, Space is held to move it.
+    if (!gameKeys() && !(keys === "space" && mapInFront())) cleanup(keymap.bind(keys, act, options));
   });
 }
 
@@ -169,4 +174,4 @@ export function bindKeys() {
     for (const c of bound()) bind(c.id, c.keys);
   });
 }
-const leave = () => (keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));
+const leave = () => (keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : endFrom() ? undefined : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));

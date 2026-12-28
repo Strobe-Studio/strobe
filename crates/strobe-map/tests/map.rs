@@ -99,7 +99,7 @@ fn every_rule_has_a_sentence() {
 #[test]
 fn a_tile_set_is_read() {
     let t = TileSet::parse(TILES).unwrap();
-    assert_eq!(t.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["grass", "water", "road", "ramp-north", "tree", "house"]);
+    assert_eq!(t.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["grass", "water", "road", "ramp-north", "tree", "house", "rock"]);
     assert_eq!(t.columns().collect::<Vec<_>>(), ["tile", "letter", "show", "covers", "high", "slope", "set", "walk", "cost"]);
     let house = t.get("house").unwrap();
     assert_eq!((house.letter, house.covers, house.high, house.slope), (Some('H'), [3, 2], 4.0, None));

@@ -36,9 +36,9 @@ fn examples_are_tidy() {
     for path in ["scenes/first-bounce.scene.yaml", "library/Hero.clip.yaml", "library/Coin.clip.yaml", "library/tiles/Water.clip.yaml"].map(|p| Path::new(EXAMPLE).join(p)) {
         same(path.clone(), &tidy(&fs::read_to_string(&path).unwrap()).unwrap());
     }
-    // The map and the tile set are those of the guide.
+    // The map, its kinds and the tile set are those of the guide.
     let guide = GUIDES.iter().find(|g| g.0.contains("/maps/")).unwrap().1;
-    for (language, path) in [("yaml", "levels/hill.map.yaml"), ("csv", "levels/meadow.tiles.csv")] { same(Path::new(EXAMPLE).join(path), &format!("{}\n", blocks(guide, language)[0])); }
+    for (language, n, path) in [("yaml", 0, "levels/hill.map.yaml"), ("yaml", 1, "levels/kinds.yaml"), ("csv", 0, "levels/meadow.tiles.csv")] { same(Path::new(EXAMPLE).join(path), &format!("{}\n", blocks(guide, language)[n])); }
 }
 
 #[test]
@@ -61,6 +61,7 @@ fn the_template_is_whole_and_its_examples_work() {
         for b in blocks(text, "yaml").into_iter().filter(|b| !path.contains("/settings/") && !b.contains("\nsteps:\n")) {
             // The settings of a sound, in the guide to where files go.
             if path.contains("/project-layout/") { assert!(!strobe_sound::Tuning::from_value(&strobe_core::yaml::read(b).unwrap()).unwrap().is_plain()); continue }
+            if b.starts_with("strobe: 1\nkinds:\n") { assert!(strobe_core::yaml::read(b).unwrap()["kinds"].is_object()); continue }
             if path.contains("/maps/") { assert_eq!(map_text(&read_map(b).unwrap(), None).unwrap().trim_end(), b); continue }
             scenes += 1;
             let text = whole(b);

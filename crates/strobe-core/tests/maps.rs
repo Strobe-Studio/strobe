@@ -36,12 +36,12 @@ fn the_example_stays_the_same() {
     assert_eq!(map_text(&map, None).as_deref(), Ok(HILL));
     assert_eq!(map_text(&map, Some(HILL)).as_deref(), Ok(HILL));
     assert_eq!(Map::parse(&map.to_value().to_string()), Ok(map.clone()));
-    assert_eq!(map.objects.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["start", "coin-1", "way-in", "trap"]);
+    assert_eq!(map.objects.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["start", "coin-1", "way-in", "trap", "way-in-2"]);
     // One cell, one line. What people wrote stays, and so do rows that are shorter than the map.
     let mine = changed(&changed(&changed(HILL, "layers:\n", "# From below to above.\nlayers:\n"), "  things:\n", "  # Trees.\n  things: # all of them\n"), "at: [4.5, 1.5], set: {worth: 5}}", "at: [4.5, 1.50], set: {worth: 5}} # shiny");
     assert_eq!(read_map(&mine).as_ref(), Ok(&map));
     for text in [HILL.to_owned(), mine, HILL.replace('\n', "\r\n")] {
-        let new = with(&map, |v| v["layers"]["things"]["rows"] = "t.......\n....tt..\n........\nH.......\n".into());
+        let new = with(&map, |v| v["layers"]["things"]["rows"] = "t.......\n....tt..\n........\nH......k\n".into());
         assert_eq!(map_text(&new, Some(&text)), Ok(changed(&text, "....t...", "....tt..")));
     }
 }
@@ -117,7 +117,7 @@ fn a_check_sees_what_does_not_fit_together() {
     const MAP: &str = "levels/hill.map.yaml";
     const SET: &str = "levels/meadow.tiles.csv";
     assert_eq!(check(&p), []);
-    assert_eq!((p.map(MAP).unwrap().0.name.as_str(), p.tiles(SET).unwrap().0.iter().count()), ("Hill", 6));
+    assert_eq!((p.map(MAP).unwrap().0.name.as_str(), p.tiles(SET).unwrap().0.iter().count()), ("Hill", 7));
     assert_eq!([MAP, SET, "a.map.yml", "a.csv"].map(strobe_core::project::kind), ["map", "tiles", "text", "table"]);
     let set = p.read(SET).unwrap().0;
     let says = |path: &str, from: &str, to: &str| -> Vec<(String, Option<u32>, String)> {
@@ -139,8 +139,8 @@ fn a_check_sees_what_does_not_fit_together() {
     one(MAP, "worth: 5", "worth: much", (MAP, Some(32)), "it has to be a number of at least 0");
     one(MAP, "@coin-1", "@coin-2", (MAP, Some(34)), "trap: stops links to @coin-2, but there is no such object");
     one(MAP, "at: [5, 2]", "at: [7, 2]", (MAP, Some(34)), "trap is at [7, 2] and covers 2 by 1, which is outside the map: columns go from 0 to 7, rows from 0 to 4");
-    one(MAP, "at: [1, 3]", "at: [-0.6, 3]", (MAP, Some(33)), "outside the map");
-    one(MAP, "      H.......\n", "      H.H.....\n", (MAP, Some(25)), "Things: house at [2, 3] and house at [0, 3] are both on [2, 3]");
+    one(MAP, "at: [3, 3]", "at: [-0.6, 3]", (MAP, Some(33)), "outside the map");
+    one(MAP, "      H......k\n", "      H.H....k\n", (MAP, Some(25)), "Things: house at [2, 3] and house at [0, 3] are both on [2, 3]");
     one(SET, "grass.svg", "Grass.svg", (SET, None), "grass uses library/tiles/Grass.svg, but the file is called library/tiles/grass.svg");
     one(SET, "tone=#4aa8d8", "tone=blue", (SET, None), "water sets tone to \"blue\", but in Water it has to be a colour");
     one(SET, "tree.svg,,3,,", "tree.svg,,3,,a=1", (SET, None), "tree has something in set, but shows no clip");

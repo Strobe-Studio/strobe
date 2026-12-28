@@ -152,3 +152,68 @@ fn as_the_window_does_it() {
     let e = Export::start(Job { project: Project::around(&path).unwrap(), scene, art: None, out: std::env::var("STROBE_OUT").unwrap().into(), from: 1000, to: Some(1100), width: Some(1280), gentle: true }).unwrap();
     assert_eq!(wait(&e).error, None);
 }
+
+/// Opens a map of 256 by 256 cells and moves over it, with every overlay. Runs only when asked:
+/// cargo test --release -p strobe-export a_large_map -- --ignored --nocapture
+#[test]
+#[ignore = "measures the time"]
+fn a_large_map_is_quick_to_look_at() {
+    use strobe_core::look::{Ask, Look};
+    use strobe_gpu::{Board, wgpu};
+    let d = dir("large");
+    let write = |path: &str, text: &str| { let to = d.join(path); fs::create_dir_all(to.parent().unwrap()).unwrap(); fs::write(to, text).unwrap(); };
+    let example = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce"));
+    for f in ["strobe.yaml", "levels/meadow.tiles.csv", "levels/kinds.yaml", "library/Hero.clip.yaml", "library/tiles/Water.clip.yaml", "library/tiles/grass.svg", "library/tiles/road.svg", "library/tiles/tree.svg", "library/tiles/house.svg", "library/tiles/ramp-north.svg"] { write(f, &fs::read_to_string(example.join(f)).unwrap()); }
+    let n = 256;
+    let rows = |deep: &str, pick: &dyn Fn(usize, usize) -> char| (0..n).map(|r| format!("{deep}{}\n", (0..n).map(|c| pick(c, r)).collect::<String>())).collect::<String>();
+    let ground = rows("      ", &|c, r| if (c / 5 + r / 7) % 9 == 0 { 'w' } else if c % 9 == 0 || r % 11 == 0 { 'r' } else { 'g' });
+    let things = rows("      ", &|c, r| if c % 12 == 5 && r % 10 == 3 { 'H' } else if (c * 7 + r * 3) % 13 == 0 && c % 12 < 4 { 't' } else if (c + r * 3) % 29 == 0 && c % 12 == 9 { 'k' } else { '.' });
+    let heights = rows("  ", &|c, r| if (c / 8) % 3 == 1 && (r / 8) % 2 == 1 { '2' } else { '0' });
+    let places: String = (0..200).map(|i| format!("  place-{i}: {{kind: {}, at: [{}, {}]}}\n", if i % 2 == 0 { "start" } else { "danger" }, i * 37 % n, i * 91 % n)).collect();
+    write("levels/large.map.yaml", &format!("strobe: 1\nname: Large\nsize: [{n}, {n}]\nview: {{kind: iso, size: [64, 32], up: 16}}\ntiles: levels/meadow.tiles.csv\nheights: |\n{heights}layers:\n  ground:\n    legend: {{g: grass, w: water, r: road}}\n    rows: |\n{ground}  things:\n    legend: {{t: tree, H: house, k: rock}}\n    rows: |\n{things}objects:\n{places}"));
+    let project = Project::open(d.to_str().unwrap()).unwrap();
+    // As much as a map gets in a window of 1500 by 1000.
+    let size = (1240, 800);
+    let ask = |look: &mut Look, a: Ask| { let t = Instant::now(); look.run(a); t.elapsed().as_secs_f64() * 1000.0 };
+    let adapter = pollster::block_on(wgpu::Instance::default().request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let target = device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
+    let (mut board, mut painter) = (Board::new(&device, format), strobe_player::Painter::new());
+    let mut draw = |look: &Look| {
+        let t = Instant::now();
+        look.paint(&mut painter, size.0 as f32, size.1 as f32, 1.0);
+        let painted = t.elapsed().as_secs_f64() * 1000.0;
+        let mut e = device.create_command_encoder(&Default::default());
+        board.draw(&device, &queue, &mut e, &target.create_view(&Default::default()), size, [0.1; 3], &mut painter);
+        let given = t.elapsed().as_secs_f64() * 1000.0;
+        queue.submit([e.finish()]);
+        let sent = t.elapsed().as_secs_f64() * 1000.0;
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        if std::env::var("STROBE_SPLIT").is_ok() { println!("  {} corners, {} indices: painted {painted:.1}, given {given:.1}, sent {sent:.1}, done {:.1}", painter.mesh.vertices.len(), painter.mesh.indices.len(), t.elapsed().as_secs_f64() * 1000.0); }
+        (painted, t.elapsed().as_secs_f64() * 1000.0)
+    };
+    let t = Instant::now();
+    let mut look = Look::open(&project, "levels/large.map.yaml");
+    let read = t.elapsed().as_secs_f64() * 1000.0;
+    assert!(look.wrong().is_none(), "{:?}", look.wrong());
+    look.run(Ask::Room { w: size.0 as f32, h: size.1 as f32, ratio: 1.0 });
+    let first = draw(&look);
+    println!("opened in {:.0} ms, of which {read:.0} reading; state {} bytes; on {}", t.elapsed().as_secs_f64() * 1000.0, look.state().to_string().len(), adapter.get_info().name);
+    println!("first picture {:.1} ms painting, {:.1} with the card", first.0, first.1);
+    let t = Instant::now();
+    look.refresh();
+    println!("looking for changes {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
+    for (name, over) in [("nothing", Ask::Show { column: None }), ("walk", Ask::Show { column: Some("walk".into()) }), ("cost", Ask::Show { column: Some("cost".into()) }), ("heights", Ask::Heights { on: true }), ("from here", Ask::From)] {
+        let mut set = ask(&mut look, over);
+        ask(&mut look, Ask::Whole);
+        if name == "from here" { set += ask(&mut look, Ask::Press { x: 620.0, y: 380.0 }); }
+        for zoom in ["whole", "0.5", "1"] {
+            if zoom != "whole" { ask(&mut look, Ask::Own); if zoom == "0.5" { ask(&mut look, Ask::Zoom { by: 0.5, x: 620.0, y: 400.0 }); } }
+            let mut took: Vec<(f64, f64)> = (0..100).map(|i| { let by = if (i / 25) % 2 == 0 { 24.0 } else { -24.0 }; ask(&mut look, Ask::Move { x: by, y: by / 3.0 }); draw(&look) }).collect();
+            took.sort_by(|a, b| a.1.total_cmp(&b.1));
+            println!("{name} (set in {set:.0} ms), zoom {zoom}: middle {:.1} ms, slowest 1% {:.1}, of which painting {:.1}", took[50].1, took[98].1, took[50].0);
+        }
+    }
+    fs::remove_dir_all(d).unwrap();
+}

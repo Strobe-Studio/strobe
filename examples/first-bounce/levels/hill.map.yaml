@@ -21,14 +21,15 @@ layers:
       gggrgggg
   things:
     name: Things
-    legend: {t: tree, H: house}
+    legend: {t: tree, H: house, k: rock}
     rows: |
       t.......
       ....t...
       ........
-      H.......
+      H......k
 objects:
   start: {clip: library/Hero.clip.yaml, at: [1, 2]}
   coin-1: {clip: library/Coin.clip.yaml, at: [4.5, 1.5], set: {worth: 5}}
-  way-in: {kind: start, at: [1, 3], data: {side: player, order: 1}}
+  way-in: {kind: start, at: [3, 3], data: {side: player, order: 1}}
   trap: {kind: danger, at: [5, 2], covers: [2, 1], data: {damage: 10, stops: "@coin-1"}}
+  way-in-2: {kind: start, at: [6, 4], data: {side: enemy, order: 1}}

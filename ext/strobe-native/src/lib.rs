@@ -3,6 +3,7 @@ mod console;
 mod door;
 mod game;
 mod input;
+mod map;
 mod memory;
 mod models;
 mod stage;
@@ -32,6 +33,7 @@ fn native(registry: &mut Registry) {
     registry.module::<Studio>();
     registry.gpu_renderer("strobe/stage", stage::Stage::new);
     registry.gpu_renderer("strobe/game", game::Surface::new);
+    registry.gpu_renderer("strobe/map", map::Canvas::new);
 }
 
 /// The open project and scene. Answers that are objects are JSON text.
@@ -45,6 +47,7 @@ fn shown(p: &Project) -> Value { json!({ "root": p.root(), "name": p.name(), "fi
 fn code_beside(path: &str) -> String { path.rsplit_once(".scene.").map_or(String::new(), |(stem, _)| format!("{stem}.ts")) }
 fn enter(p: Project) -> String {
     game::stop();
+    map::enter();
     let mut text = shown(&p);
     text["news"] = p.news().into();
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
@@ -207,6 +210,24 @@ impl Studio {
         let t = strobe_table::Table::read(&text);
         json!((0..t.rows()).map(|r| (0..t.columns()).map(|c| t.raw(r, c)).collect::<Vec<_>>()).collect::<Vec<_>>()).to_string()
     }
+
+    /// A map to look at, as { path, name, size, view, layers, objects, columns, heights, column, from, words, more, zoom, wrong,
+    /// note }. layers are { id, name, on }, the front one first. columns can be shown, and column is the one that is, or null.
+    /// from is { cell, count } while what can be walked to is asked, or null. words are { word, color }, and more says how many
+    /// are left out. wrong is { line, says } when the map cannot be read, and note what is wrong beside it, or null.
+    pub fn map_open(path: String) -> Result<String, String> { Ok(map::state(&project()?, &path, false).unwrap_or_default().to_string()) }
+
+    /// Looks whether its files were changed: the same as mapOpen, or nothing when they were not.
+    pub fn map_new(path: String) -> Result<Option<String>, String> { Ok(map::state(&project()?, &path, true).map(|s| s.to_string())) }
+
+    /// Moves, zooms, hides or shows something, as JSON: see Ask in look.rs of strobe-core. Answers as mapOpen does. No file changes.
+    pub fn map_do(path: String, what: String) -> Result<String, String> { map::act(&path, &what).map(|s| s.to_string()) }
+
+    /// What is under a point of its view, as { column, row, height, tiles: [{ layer, tile }], objects }, or null beside the map.
+    pub fn map_at(path: String, x: f64, y: f64) -> String { map::at(&path, x as f32, y as f32).to_string() }
+
+    /// Forgets how a map was looked at.
+    pub fn map_close(path: String) { map::close(&path); }
 
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {

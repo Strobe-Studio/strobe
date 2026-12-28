@@ -30,6 +30,11 @@ pub struct Placed {
 #[derive(Clone, Debug)]
 pub struct Mark { pub map: String, pub cells: Vec<[i32; 2]>, pub color: [u8; 4] }
 
+/// A drawing from the library that lies in the middle of a cell for a while, such as a number: over its colours, and under
+/// all that stands. `zoom` 1 shows it at its own size.
+#[derive(Clone, Debug)]
+pub struct Sign { pub map: String, pub cell: [i32; 2], pub art: String, pub zoom: f32 }
+
 /// How many columns and rows a block has.
 const SIDE: i32 = 16;
 /// The most memory that blocks take, in bytes. The oldest go first.
@@ -152,7 +157,6 @@ impl Known {
             && map.objects.iter().zip(&self.clips).all(|(o, was)| match (o.clip.as_ref().and_then(|c| library.clips.get(c)), was) { (None, None) => true, (Some(a), Some(b)) => Arc::ptr_eq(a, b), _ => false })
     }
 
-    /// Where the foot of something stands that covers these cells: their front corner, or in the square view the middle of their lower edge.
     fn foot(&self, [c, r]: [i32; 2], [w, h]: [i32; 2], high: f32) -> P { foot(&self.map, [c, r], [w, h], high) }
 
     /// The cells of a block: its first one, and the one after its last.
@@ -164,13 +168,16 @@ impl Known {
         self.layers.iter().filter_map(move |(l, tiles)| Some((*l, tiles[self.map.layers[*l].sign(place)?]?)))
     }
 
+    fn has(&self, cell: [i32; 2]) -> bool { cell.iter().zip(self.map.size).all(|(c, n)| (0..n as i32).contains(c)) }
+
     fn corners(&self, c: i32, r: i32) -> [P; 4] {
         let (high, side) = (self.map.height(c, r) as f32, slope(&self.map, &self.set, c, r));
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| self.map.view.to_screen(c as f32 - 0.5 + x, r as f32 - 0.5 + y, high + side.map_or(0.0, |s| s.part(x as f64, y as f64) as f32)))
     }
 }
 
-fn foot(map: &Map, [c, r]: [i32; 2], [w, h]: [i32; 2], high: f32) -> P {
+/// Where the foot of something stands that covers these cells: their front corner, or in the square view the middle of their lower edge.
+pub fn foot(map: &Map, [c, r]: [i32; 2], [w, h]: [i32; 2], high: f32) -> P {
     let front = r as f32 + h as f32 - 0.5;
     match map.view.kind { Look::Iso => map.view.to_screen(c as f32 + w as f32 - 0.5, front, high), Look::Square => map.view.to_screen(c as f32 + (w - 1) as f32 / 2.0, front, high) }
 }
@@ -182,12 +189,16 @@ fn meets(a: [f32; 4], b: [f32; 4]) -> bool { a[0] < b[2] && b[0] < a[2] && a[1] 
 /// What stands on a map beside the blocks.
 enum More { Loose(usize, usize), Object(usize), Placed(usize), Mark([i32; 2]) }
 
+/// What is handed over for a map from outside.
+struct Extra<'a> { placed: &'a [Placed], marks: &'a [Mark], signs: &'a [Sign] }
+
 /// One drawing of a map.
 struct Draw<'a> { known: &'a Known, at: At<'a>, blocks: Vec<Arc<Block>>,
     /// The colours of each block's inks in this picture, once they are needed.
     inks: Vec<Vec<([f32; 4], f32)>>,
     stamps: HashMap<usize, Stamp>,
-    marks: HashMap<[i32; 2], Vec<[f32; 4]>> }
+    marks: HashMap<[i32; 2], Vec<[f32; 4]>>,
+    signs: HashMap<[i32; 2], Vec<&'a Sign>> }
 
 impl Painter {
     /// Draws what the box of a shape shows of its map.
@@ -196,7 +207,7 @@ impl Painter {
         let Some(set) = at.library.tiles.get(&map.tiles) else { return };
         if s.w <= 0.0 || s.h <= 0.0 || at.place.deep >= DEPTH { return }
         // A map inside of what stands on this one is another one.
-        let (placed, marks) = (std::mem::take(&mut self.placed), std::mem::take(&mut self.marks));
+        let (placed, marks, signs) = (std::mem::take(&mut self.placed), std::mem::take(&mut self.marks), std::mem::take(&mut self.signs));
         let before = (self.view, self.scale, self.tone);
         let outline = s.path();
         self.clip(|p| p.fill(&outline, [1.0; 4]));
@@ -210,10 +221,10 @@ impl Painter {
         // A little more than the box, since the zoom may have been rounded.
         let half = [s.w, s.h].map(|n| n / s.zoom * 0.52);
         let seen = [middle[0] - half[0], middle[1] - half[1], middle[0] + half[0], middle[1] + half[1]];
-        self.seen(&known, seen, s, &placed, &marks, at);
+        self.seen(&known, seen, s, Extra { placed: &placed, marks: &marks, signs: &signs }, at);
         (self.view, self.scale, self.tone) = before;
         self.unclip();
-        (self.placed, self.marks) = (placed, marks);
+        (self.placed, self.marks, self.signs) = (placed, marks, signs);
     }
 
     /// Puts pictures on whole pixels, unless they are turned: the map's corner always, and the zoom when it is nearly a whole number.
@@ -344,7 +355,7 @@ impl Painter {
     }
 
     /// The blocks that can be seen, the thing among them, and all of it drawn in its order.
-    fn seen(&mut self, known: &Known, seen: [f32; 4], s: &Shape, placed: &[Placed], marks: &[Mark], at: At) {
+    fn seen<'a>(&mut self, known: &'a Known, seen: [f32; 4], s: &Shape, Extra { placed, marks, signs }: Extra<'a>, at: At<'a>) {
         let (map, view) = (&*known.map, known.map.view);
         // Where the middle of a cell has to be for something on it to be seen.
         let [left, up, right, down] = known.margin;
@@ -369,7 +380,12 @@ impl Painter {
         for m in marks.iter().filter(|m| m.map == s.id) {
             let mut had = HashSet::new();
             let color = toned(m.color.map(|n| n as f32 / 255.0), self.tone, 1.0);
-            for c in &m.cells { if c.iter().zip(map.size).all(|(c, n)| (0..n as i32).contains(c)) && slots.contains_key(&c.map(|n| n / SIDE)) && had.insert(*c) { colors.entry(*c).or_default().push(color); } }
+            for c in &m.cells { if known.has(*c) && slots.contains_key(&c.map(|n| n / SIDE)) && had.insert(*c) { colors.entry(*c).or_default().push(color); } }
+        }
+        let mut lying: HashMap<[i32; 2], Vec<&Sign>> = HashMap::new();
+        for g in signs.iter().filter(|g| g.map == s.id && known.has(g.cell) && slots.contains_key(&g.cell.map(|n| n / SIDE))) {
+            colors.entry(g.cell).or_default();
+            lying.entry(g.cell).or_default().push(g);
         }
         // What stands beside the blocks, and which grounds have a colour.
         let (mut more, mut items, mut marked) = (vec![], vec![], HashMap::new());
@@ -391,7 +407,7 @@ impl Painter {
             let (slot, [a, b]) = (slots[&place], known.cells(place));
             marked.insert(begins[slot] + blocks[slot].grounds[((c[1] - a[1]) * (b[0] - a[0]) + c[0] - a[0]) as usize], c);
         }
-        let mut draw = Draw { known, at, inks: vec![vec![]; blocks.len()], blocks, stamps: HashMap::new(), marks: colors };
+        let mut draw = Draw { known, at, inks: vec![vec![]; blocks.len()], blocks, stamps: HashMap::new(), marks: colors, signs: lying };
         if more.is_empty() && marked.is_empty() {
             for b in 0..draw.blocks.len() { let all = 0..draw.blocks[b].starts[draw.blocks[b].items.len()]; self.pieces(&mut draw, b, all); }
             return
@@ -437,13 +453,19 @@ impl Painter {
         (self.view, self.scale) = before;
     }
 
-    /// Fills the top of a cell with its colours, the later ones over the earlier.
+    /// Fills the top of a cell with its colours, the later ones over the earlier, and puts its signs on it.
     fn mark(&mut self, draw: &Draw, cell: [i32; 2]) {
-        let corners = draw.known.corners(cell[0], cell[1]).map(|[x, y]| self.view.transform_point(point(x, y)).to_array());
+        let top = draw.known.corners(cell[0], cell[1]);
+        let corners = top.map(|[x, y]| self.view.transform_point(point(x, y)).to_array());
         for color in draw.marks.get(&cell).into_iter().flatten() {
             let first = self.mesh.vertices.len() as u32;
             self.mesh.vertices.extend(corners.map(|pos| Vertex { pos, color: *color, grad: [0.0; 3] }));
             self.mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| i + first));
+        }
+        for g in draw.signs.get(&cell).into_iter().flatten() {
+            let Some(size) = draw.at.library.art.get(&g.art).map(|a| a.size.map(|n| n * g.zoom)) else { continue };
+            let [x, y] = [0, 1].map(|i| top.iter().map(|p| p[i]).sum::<f32>() / 4.0 - size[i] / 2.0);
+            self.art(&Shape::art("", g.art.as_str(), x, y, size[0], size[1]), 1.0, draw.at.library);
         }
     }
 

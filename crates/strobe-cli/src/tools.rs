@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, render, settings, skill, window};
+use crate::{flash, map, render, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -127,6 +127,20 @@ pub const TOOLS: &[Tool] = &[
             let (scene, _) = scene(p, text(&input, "path"))?;
             render::picture(p, scene, text(&input, "frames"), number(&input, "width"), input["out"].as_str())
         } },
+    Tool { name: "map", about: "Draws a map, with its places and a column of its tile set as colors.", group: Group::Look, changes: false, front: false,
+        input: || schema(&["do", "path"], json!({
+            "do": { "type": "string", "enum": ["picture"], "description": "picture: draws it as a PNG to look at." },
+            "path": { "type": "string", "description": "The map, such as levels/hill.map.yaml." },
+            "area": { "type": "string", "description": "Only some cells: the first column and row, then the last ones, such as 2,1,6,4." },
+            "show": { "type": "string", "description": "Colors the cells by this column of the tile set, such as walk, or by their heights." },
+            "hide": { "type": "array", "items": { "type": "string" }, "description": "Layers to leave out, by their ids." },
+            "no-objects": { "type": "boolean", "description": "Leaves out the objects and places." },
+            "size": { "type": "integer", "minimum": 1, "maximum": 8192, "description": "How long the longer side is in pixels. Left out: 1200." },
+            "out": { "type": "string", "description": "The file to make, ending in .png. Left out, it goes to the system's temporary folder." } })),
+        example: r#"{"do":"picture","path":"levels/hill.map.yaml","show":"walk"}"#, args: &["do", "path"],
+        shell: &["strobe map picture levels/hill.map.yaml", "strobe map picture levels/hill.map.yaml --show walk --hide things --size 800", "strobe map picture levels/hill.map.yaml --area 2,1,6,4 --out ../hill.png"],
+        more: "It shows what a game does not: places with their names, and tiles without a picture as boxes with their first letters. With --show, red is no, yellow is a number and gets stronger with it, and each word has a color of its own.",
+        run: |place, input| map::picture(place.project()?, &input) },
     Tool { name: "check", about: "Finds broken scenes, missing files, dead links, wrong settings and misplaced files.", group: Group::Look, changes: false, front: true,
         input: || schema(&[], json!({ "path": { "type": "string", "description": "Only this file. Left out, or a folder: the whole project." } })),
         example: "{}", args: &["path"],

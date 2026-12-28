@@ -1,7 +1,7 @@
 //! Turns shapes into triangles for the graphics card.
 use crate::art::{Art, Library, Paint};
 use crate::format::{Blend, Kind, Scene, Shape, color};
-use crate::map::{Kept, Mark, Placed};
+use crate::map::{Kept, Mark, Placed, Sign};
 use crate::picture::Picture;
 use crate::play::{self, Now, Open, Place};
 use crate::settings::{self, Values, tied};
@@ -50,8 +50,8 @@ pub struct Painter {
     pub steps: Vec<Step>,
     /// The pictures that the steps use, each one once.
     pub pictures: Vec<Arc<Picture>>,
-    /// What a running game has on its maps, and cells it colours. Both are given for each picture, after `begin`.
-    pub placed: Vec<Placed>, pub marks: Vec<Mark>,
+    /// What a running game has on its maps, cells it colours, and what lies on cells. All are given for each picture, after `begin`.
+    pub placed: Vec<Placed>, pub marks: Vec<Mark>, pub signs: Vec<Sign>,
     pub(crate) maps: Kept,
     /// How many indices are in a step already.
     pub(crate) drawn: u32,
@@ -123,7 +123,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], placed: vec![], marks: vec![], maps: Kept::default(), drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], placed: vec![], marks: vec![], signs: vec![], maps: Kept::default(), drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -134,6 +134,7 @@ impl Painter {
         self.pictures.clear();
         self.placed.clear();
         self.marks.clear();
+        self.signs.clear();
         self.drawn = 0;
         self.clips.clear();
         self.scale = scale;

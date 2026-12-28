@@ -16,7 +16,7 @@ pub use lyon::math::{Transform, point};
 pub use art::{Art, Library};
 pub use format::{Action, Blend, Ease, Edge, FrameCall, Key, Kind, Layer, Play, Resize, Scene, Shape};
 pub use paint::{Living, Painter, Shown, Step, Vertex};
-pub use map::{Mark, Placed};
+pub use map::{Mark, Placed, Sign};
 pub use picture::Picture;
 pub use play::Now;
 pub use strobe_map;

@@ -10,6 +10,9 @@ const MAX_CELLS: usize = 200_000;
 /// The most cells a tile covers each way.
 const MAX_COVERS: u32 = 16;
 
+/// The columns that Strobe knows itself. All others are the game's own.
+const KNOWN: [&str; 9] = ["tile", "letter", "show", "covers", "high", "slope", "set", "dx", "dy"];
+
 /// A side of a tile. North is towards smaller rows, east towards larger columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side { North, East, South, West }
@@ -150,4 +153,18 @@ impl TileSet {
     pub fn iter(&self) -> impl Iterator<Item = &Tile> { self.tiles.iter() }
     /// The names of the columns, in their order.
     pub fn columns(&self) -> impl Iterator<Item = &str> { self.columns.iter().map(|c| &**c) }
+    /// Those that are the game's own, such as walk.
+    pub fn own(&self) -> impl Iterator<Item = &str> { self.columns().filter(|c| !KNOWN.contains(c)) }
+
+    /// The same tiles, changed, and bare ones for `more` names that it has not. For an editor, which shows something for each tile.
+    pub fn with<'a>(&self, more: impl Iterator<Item = &'a str>, mut change: impl FnMut(&mut Tile)) -> TileSet {
+        let mut out = self.clone();
+        for name in more {
+            if out.places.contains_key(name) { continue }
+            out.places.insert(name.into(), out.tiles.len());
+            out.tiles.push(Tile { name: name.into(), letter: None, show: None, covers: [1, 1], high: 0.0, slope: None, set: Values::new(), dx: 0.0, dy: 0.0, values: vec![] });
+        }
+        for t in &mut out.tiles { let name = t.name.clone(); change(t); t.name = name; }
+        out
+    }
 }

@@ -33,17 +33,18 @@ layers:
       gggrgggg
   things:
     name: Things
-    legend: {t: tree, H: house}
+    legend: {t: tree, H: house, k: rock}
     rows: |
       t.......
       ....t...
       ........
-      H.......
+      H......k
 objects:
   start: {clip: library/Hero.clip.yaml, at: [1, 2]}
   coin-1: {clip: library/Coin.clip.yaml, at: [4.5, 1.5], set: {worth: 5}}
-  way-in: {kind: start, at: [1, 3], data: {side: player, order: 1}}
+  way-in: {kind: start, at: [3, 3], data: {side: player, order: 1}}
   trap: {kind: danger, at: [5, 2], covers: [2, 1], data: {damage: 10, stops: "@coin-1"}}
+  way-in-2: {kind: start, at: [6, 4], data: {side: enemy, order: 1}}
 ```
 
 And this is `levels/meadow.tiles.csv`:
@@ -56,6 +57,7 @@ road,r,library/tiles/road.svg,,,,,yes,0.5
 ramp-north,n,library/tiles/ramp-north.svg,,,north,,yes,2
 tree,t,library/tiles/tree.svg,,3,,,no,
 house,H,library/tiles/house.svg,3x2,4,,,no,
+rock,k,,,1,,,no,
 ```
 
 ## Rows and columns
@@ -94,6 +96,23 @@ An object with a `clip` is a clip on the map. Without one it is a **place**: whe
 | `set` | The settings of its clip, as on an instance in a scene. |
 | `data` | As on the map. `"@coin-1"` is a **link** to the object with that id. Text that begins with `@` is written `"@@..."`. |
 
+### What a kind looks like in the editor
+
+A place has nothing to show, so the editor puts a flag there, with its name. `levels/kinds.yaml` says it better:
+
+```yaml
+strobe: 1
+kinds:
+  start:
+    stand_in: {clip: library/Hero.clip.yaml}
+    color: "#22c55e"
+  danger:
+    color: "#ef4444"
+```
+
+- `stand_in`: a clip that stands there see-through. `set` beside `clip` holds settings for it. `color`: the color of the flag of a kind without one.
+- Only the editor and `strobe map picture` show these. In a scene and in the game a place is never seen.
+
 ## The tile set
 
 Only `tile` has to be there. An empty cell means not set.
@@ -130,10 +149,14 @@ How tiles have to be drawn:
 - A cell that is higher than the one before it shows its side, in a darker color of its lowest tile. For drawn sides add two tiles to the set, `grass-side-left` and `grass-side-right` for `grass`. They are repeated for each step and placed like any tile. A `square` view uses only the left one.
 - An object with a `clip` stands with its lower middle on its place. With `covers` it stands on those cells as a tile does.
 - Clips as tiles play in step with each other, so water moves as one.
+- **A tile needs no picture yet.** Leave `show` empty, as for `rock` above, or name a file that comes later. The editor shows a plain cell with the first letters of its name, or a box as high as `high`. A game shows nothing.
 
 ## Changing one
 
 1. Read the file just before you change it, and change only what you were asked to. Comments stay.
 2. For another tile, add it to the tile set and to the legend of the layer, then use its character.
 3. Count the characters of each row you changed, then run `strobe check`. It also finds tiles that are not in the tile set, missing files, objects outside the map, links to nothing, and two tiles on one cell.
-4. Look at it: `strobe picture` of a scene that shows the map.
+4. Look at it: `strobe map picture levels/hill.map.yaml`. The columns and rows stand along the edges, and places and tiles without pictures are seen too.
+   - `--area 2,1,6,4` shows only the cells from column 2, row 1 to column 6, row 4.
+   - `--show walk` colors the cells by that column of the tile set, and `--show heights` by their height. `--hide things` leaves out a layer.
+   - `strobe picture` of a scene that shows the map shows what the game shows.

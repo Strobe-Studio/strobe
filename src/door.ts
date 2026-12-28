@@ -3,6 +3,7 @@
 import { type StudioModule, Studio } from "strobe-native";
 import { calledOf, everyCommand } from "./commands";
 import { game } from "./game";
+import { lookAtMaps } from "./map.ts";
 import { type Layout, layouts } from "./settings";
 import { isDrawing, job, lookOutside, message, playFrame, playing, play as playTimeline, project, refreshFiles, run, saveAll, scene, stop, unsaved } from "./studio";
 import { close, fitPanel, focusMode, focused, inFront, isFile, isMine, kindOf, layoutNow, lookAtOwn, move, moveToSide, open, openAt, openPreferences, openProject, panes, pickLayout, PLAY, PREFERENCES, quit, settled, showLayout, split, stageOn } from "./tabs";
@@ -46,6 +47,11 @@ export const CALLS: Record<keyof StudioModule, string> = {
   sceneSize: "tool:look",
   sceneBlank: "tool:look",
   table: "asks",
+  mapOpen: "tool:map",
+  mapNew: "asks",
+  mapDo: "tool:map",
+  mapAt: "asks",
+  mapClose: "own",
   addDoc: "tool:add",
   addScene: "tool:add",
   openScene: "window",
@@ -296,7 +302,7 @@ async function doIt(ask: Ask): Promise<object> {
     case "picture": await picture(ask); break;
     // Around a command that writes files of the project: see beside in tools.rs.
     case "save": await handsOff(800); saveAll(); break;
-    case "look": lookAtOwn(); lookOutside(); break;
+    case "look": lookAtOwn(); lookOutside(); lookAtMaps(); break;
     default: throw new Wrong("no-way", `The window cannot ${ask.do}.`, "It may be an older Strobe than the command.");
   }
   return { ...(says ? { says } : {}), ...(ask.out ? { out: ask.out } : {}), state: state() };

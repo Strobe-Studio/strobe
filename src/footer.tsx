@@ -5,6 +5,8 @@ import { allProblems } from "./below";
 import { copyPath, openOutside, reveal } from "./files";
 import { below, game, lines, showBelow } from "./game";
 import { Icon } from "./icons";
+import { isMapText } from "./map.ts";
+import { mapFacts } from "./map.tsx";
 import { caret, sized } from "./pages";
 import { pictureSize } from "./picture";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
@@ -59,6 +61,7 @@ function Facts() {
     const path = inFront();
     if (!path) return [];
     const kind = kindOf(path);
+    if (kind === "map" && !isMapText(path)) return mapFacts(path);
     if (kind === "doc") return [count(words(), "word")];
     if (textOf(path)) return [caret()?.path === path ? `Line ${caret()!.line}, column ${caret()!.column}` : count(textOf(path)!.text().split("\n").length, "line")];
     if (isDrawing(kind)) {

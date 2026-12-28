@@ -11,7 +11,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 - **Right, or left:** one panel with two tabs that never move: Files and Properties. Opening a file does not switch them. Selecting or drawing on the stage brings Properties forward once, never while typing. Without a stage in view there is no Properties tab, and the panel shows Files. A small button shows both, Files above and Properties below, with a line between them to drag. Each part scrolls by itself. Its border can be dragged, from 200 to 480 wide. `Ctrl+B` hides the panel. The tabs in the top row stand over the pages, not over a panel at the left.
 - **Files:** the project's name is the heading; pressing it offers Open project, New project and Show in file manager. Folders have a chevron, right when closed and down when open, before their icon. The arrow keys move through the tree. Folders with more than 40 files start closed.
 - **Timeline header:** the frame, then first, one back, play, one on, last and the loop switch, then the frame buttons. A narrow side hides the frame buttons; they stay in the Insert menu.
-- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in a tab at their line. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
+- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, a map its size and the cell under the pointer, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in a tab at their line. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
 - Few lines and few boxes. Areas are told apart by background first.
 
 ## Layouts
@@ -40,7 +40,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | doc | .md | the Markdown page |
 | scene | scenes/*.scene.yaml | tools, stage, timeline |
 | clip | library/*.clip.yaml | tools, stage, timeline |
-| map | levels/*.map.yaml | code editor, until 922 |
+| map | levels/*.map.yaml | the map as it is drawn, see "Maps", or its text |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table, tiles | .csv .tsv, levels/*.tiles.csv | rows and columns to look at, or its text to change it, until 380 |
 | image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
@@ -91,6 +91,20 @@ A picture opens as large as fits. A small one grows in whole steps (200 %, 300 %
 - **Moving about** when it is larger than the room: drag it, or turn the wheel; with Shift sideways.
 - Each picture keeps its place and size until the window is closed.
 
+## Maps
+
+A map opens as a map, all of it in view, drawn as a scene draws it. **Map** and **Text** at the upper right change between the map and its file. Nothing on this page changes the file yet: that comes with 930. The page is `src/map.tsx`, and what it shows is worked out in `look.rs` of `strobe-core`.
+
+- **Moving about:** drag with the middle button, or with Space held. The wheel or a pinch goes closer and further at the pointer. `0` shows all of it, `1` its own size. Tiles made of pixels keep whole sizes when all of it is shown.
+- **Show**, over the map, lists the columns of the tile set that are not about pictures, in their order. Nothing is built in by name. One is shown at a time. Yes and no: *no* is red. Numbers: from clear to yellow, with the number on the cell when tiles are at least 28 points wide. Words: a color each, with a list at the upper left; more than eight share the last one.
+- **From here**, in the same list: a press on a cell shows green where one can walk from there, and says how many cells. Another press asks again, Escape ends it.
+- **Layers**, below, the front one on top, each with an eye, then Objects and Heights. An eye is only for looking and is not saved. Layers that the file hides are hidden at first. Heights are shown like a column, so in its place.
+- **What has no picture** is shown all the same: a tile as a flat cell in a color made from its name, with its first letters, and as a box when it is high. A place stands there as `levels/kinds.yaml` says for its kind, see-through and with its name, or as a flag. A scene and a game show none of this.
+- **The file changes outside:** it is shown within a second, and the view, the eyes and what is shown stay.
+- **A map with a mistake** opens as its text, with the mistake and its line above it. When a map that is open gets one, the last good one stays below that line.
+- **Footer:** the size and the view, and for the cell under the pointer its column and row, its height, the tile of each layer and the objects on it.
+- `strobe map picture` makes the same picture for agents, with the numbers of columns and rows along the edges.
+
 ## Exporting
 
 Export in the top row, the File menu and the finder offer the same: this frame as a picture (PNG), or a video (MP4). Web and programs are added when they work. It exports the scene used last, also with a document in front.
@@ -134,10 +148,10 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+S | save now |
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
-| Ctrl+Plus, Ctrl+Minus | closer to a picture, and further |
-| Ctrl+0, Ctrl+1 | fit the picture, its actual size |
+| Ctrl+Plus, Ctrl+Minus | closer to a picture or a map, and further |
+| 0 or Ctrl+0, 1 or Ctrl+1 | fit the picture or the map, its actual size |
 | Ctrl+Enter | play, and stop |
-| Space | play and stop the timeline on the stage |
+| Space | play and stop the timeline on the stage; over a map, hold it to drag the map |
 | K, Shift+K | keyframe, empty keyframe |
 | . and , | more and fewer frames for the drawing |
 | Left, Right | one frame back or on |

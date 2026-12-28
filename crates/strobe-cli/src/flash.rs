@@ -12,7 +12,7 @@ mod names;
 mod older;
 mod scripts;
 pub use library::{again, game};
-pub use names::write as letters;
+pub use strobe_core::letters::write as letters;
 pub use scripts::import_fla;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

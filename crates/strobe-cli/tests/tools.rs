@@ -63,7 +63,7 @@ fn size(png: &Path) -> (u32, u32) { let r = png::Decoder::new(std::io::BufReader
 fn looking_is_short_and_says_what_is_there() {
     let r = Room::new("look");
     let says = r.says(&["project"]);
-    assert!(says.starts_with("First bounce, in ") && says.contains("Files: 1 scene, 3 clips, 5 docs, 3 text, 1 map, 1 tile set, 5 images, 1 sound") && says.contains("docs/ball.md          Ball\n") && says.ends_with("(2.0 s)\nNothing is wrong.\n"), "{says}");
+    assert!(says.starts_with("First bounce, in ") && says.contains("Files: 1 scene, 3 clips, 5 docs, 4 text, 1 map, 1 tile set, 5 images, 1 sound") && says.contains("docs/ball.md          Ball\n") && says.ends_with("(2.0 s)\nNothing is wrong.\n"), "{says}");
     assert_eq!(r.says(&["files", "--kind", "scene"]), format!("{SCENE}\n"));
     assert_eq!(r.says(&["files", "audio"]), "audio/bounce.wav\n");
     assert_eq!(r.says(&["look", SCENE]), "First bounce, 1280 by 720, 48 frames at 24 a second (2.0 s)

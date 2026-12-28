@@ -1,0 +1,115 @@
+//! strobe map picture: a map to look at, and that a scene shows nothing of what is only for looking.
+use serde_json::json;
+use std::fs;
+use std::path::{Path, PathBuf};
+use strobe_cli::tools::{Answer, Place, Wrong, call};
+use strobe_core::Project;
+
+const HILL: &str = "levels/hill.map.yaml";
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for e in fs::read_dir(from).unwrap().flatten() { if e.path().is_dir() { copy(&e.path(), &to.join(e.file_name())) } else { fs::copy(e.path(), to.join(e.file_name())).unwrap(); } }
+}
+
+struct Room(PathBuf);
+impl Drop for Room { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
+impl Room {
+    fn new(name: &str) -> Room {
+        let r = Room(std::env::temp_dir().join(format!("strobe-map-{name}-{}", std::process::id())));
+        let _ = fs::remove_dir_all(&r.0);
+        copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-bounce"), &r.0.join("film"));
+        r
+    }
+    fn at(&self, path: &str) -> PathBuf { self.0.join("film").join(path) }
+    fn change(&self, path: &str, from: &str, to: &str) { let t = fs::read_to_string(self.at(path)).unwrap(); assert!(t.contains(from), "{from}"); fs::write(self.at(path), t.replace(from, to)).unwrap(); }
+    fn call(&self, tool: &str, input: serde_json::Value) -> Result<Answer, Wrong> { call(&Place { project: Some(Project::open(self.at("").to_str().unwrap()).unwrap()) }, tool, input) }
+    fn map(&self, more: serde_json::Value) -> Result<Answer, Wrong> {
+        let mut input = json!({ "do": "picture", "path": HILL, "out": self.0.join("a.png") });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        self.call("map", input)
+    }
+}
+
+struct Shot { size: (u32, u32), pixels: Vec<u8> }
+fn shot(path: &Path) -> Shot {
+    let mut r = png::Decoder::new(std::io::BufReader::new(fs::File::open(path).unwrap())).read_info().unwrap();
+    let mut all = vec![0; r.output_buffer_size().unwrap()];
+    let info = r.next_frame(&mut all).unwrap();
+    let step = info.buffer_size() / (info.width * info.height) as usize;
+    Shot { size: (info.width, info.height), pixels: all[..info.buffer_size()].chunks(step).flat_map(|p| [p[0], p[1], p[2]]).collect() }
+}
+impl Shot { fn many(&self, want: [u8; 3]) -> usize { self.pixels.chunks(3).filter(|p| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 4)).count() } }
+
+/// Without a graphics card nothing can be drawn.
+fn no_card<T>(r: &Result<T, Wrong>) -> bool { let no = r.as_ref().is_err_and(|e| e.to_string().contains("graphics card")); if no { eprintln!("skipped: no graphics card"); } no }
+
+/// The road, the flag of a danger, and the top of the box in the place of the rock.
+const ROAD: [u8; 3] = [0xd9, 0xb3, 0x82];
+const FLAG: [u8; 3] = [0xef, 0x44, 0x44];
+
+#[test]
+fn a_map_has_a_picture() {
+    let r = Room::new("picture");
+    let plain = r.map(json!({}));
+    if no_card(&plain) { return }
+    let plain = plain.unwrap();
+    assert!(plain.text.starts_with("Hill, 8 by 5 cells: ") && plain.text.contains("Columns are along the lower left edge") && plain.pictures == [r.0.join("a.png")], "{}", plain.text);
+    let all = shot(&r.0.join("a.png"));
+    assert_eq!(all.size.0.max(all.size.1), 1200);
+    assert!(all.many(ROAD) > 1000, "{}", all.many(ROAD));
+    // What walks shows red over the water, and heights show numbers and yellow.
+    r.map(json!({ "show": "walk" })).unwrap();
+    let walk = shot(&r.0.join("a.png"));
+    assert_eq!((walk.size, walk.many(ROAD)), (all.size, all.many(ROAD)));
+    assert!(walk.pixels != all.pixels);
+    r.map(json!({ "show": "heights" })).unwrap();
+    let heights = shot(&r.0.join("a.png"));
+    assert!(heights.many(ROAD) < all.many(ROAD));
+    // Without the layer with the house there is less of its roof, and without objects none of the flag's red.
+    r.map(json!({ "hide": ["things"], "no-objects": true, "size": 600 })).unwrap();
+    let bare = shot(&r.0.join("a.png"));
+    assert_eq!((bare.size.0.max(bare.size.1), bare.many(FLAG)), (600, 0));
+    // A part of it, larger.
+    let part = r.map(json!({ "area": "3,2,3,4", "size": 600 })).unwrap();
+    assert_eq!(part.data.unwrap()["area"], json!([3, 2, 3, 4]));
+    let part = shot(&r.0.join("a.png"));
+    assert!(part.many(ROAD) as f32 / (part.size.0 * part.size.1) as f32 > 2.0 * all.many(ROAD) as f32 / (all.size.0 * all.size.1) as f32);
+    // The square view has its columns below.
+    r.change(HILL, "kind: iso", "kind: square");
+    assert!(r.map(json!({ "size": 600 })).unwrap().text.contains("Columns are along the lower edge, rows along the left one."));
+}
+
+#[test]
+fn what_is_written_wrong_is_told() {
+    let r = Room::new("wrong");
+    let says = |more| { let e = r.map(more).unwrap_err(); (e.exit(), e.to_string()) };
+    for (more, want) in [
+        (json!({ "show": "wlak" }), "The tile set has no column \"wlak\". Did you mean walk? There is walk, cost and heights."),
+        (json!({ "hide": ["roofs"] }), "This map has no layer \"roofs\". It has ground and things."),
+        (json!({ "area": "1,2" }), "area is \"1,2\". Write the first column and row, then the last ones, such as 2,1,6,4."),
+        (json!({ "area": "1,2,8,4" }), "area 1,2,8,4 goes over the edge of the map. Its last column is 7 and its last row 4."),
+        (json!({ "path": "levels/meadow.tiles.csv" }), "levels/meadow.tiles.csv is not a map. A map's name ends in .map.yaml. \"strobe files --kind map\" lists them."),
+    ] { assert_eq!(says(more), (2, want.to_owned())); }
+    r.change(HILL, "      ....t...\n", "      ....t....\n");
+    let (code, text) = says(json!({}));
+    assert!(code == 1 && text.starts_with("levels/hill.map.yaml, line 27: "), "{text}");
+}
+
+#[test]
+fn a_scene_shows_nothing_of_it() {
+    let r = Room::new("scene");
+    let scene = "scenes/map.scene.yaml";
+    fs::write(r.at(scene), "strobe: 1\nname: Map\nsize: [640, 360]\nfps: 24\nlength: 1\nbackground: \"#000000\"\nlayers:\n  - id: layer-1\n    name: Map\n    keys:\n      - at: 1\n        shapes:\n          - {id: shape-1, kind: map, x: 0, y: 0, w: 640, h: 360, src: levels/hill.map.yaml}\n").unwrap();
+    let draw = || r.call("picture", json!({ "path": scene, "frames": "1", "out": r.0.join("s.png") })).map(|a| (a.text, shot(&r.0.join("s.png")).pixels));
+    let with = draw();
+    if no_card(&with) { return }
+    // The same without the kinds, the places and the tile that has no picture.
+    fs::remove_file(r.at("levels/kinds.yaml")).unwrap();
+    r.change(HILL, "H......k", "H.......");
+    r.change(HILL, "  way-in: {kind: start, at: [3, 3], data: {side: player, order: 1}}\n", "");
+    r.change(HILL, "  trap: {kind: danger, at: [5, 2], covers: [2, 1], data: {damage: 10, stops: \"@coin-1\"}}\n", "");
+    r.change(HILL, "  way-in-2: {kind: start, at: [6, 4], data: {side: enemy, order: 1}}\n", "");
+    let (with, without) = (with.unwrap(), draw().unwrap());
+    assert!(!with.0.contains("Left out") && with == without && with.1.iter().any(|n| *n > 200), "{}", with.0);
+}

@@ -1,0 +1,7 @@
+strobe: 1
+kinds:
+  start:
+    stand_in: {clip: library/Hero.clip.yaml}
+    color: "#22c55e"
+  danger:
+    color: "#ef4444"

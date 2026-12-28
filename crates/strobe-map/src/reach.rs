@@ -55,8 +55,8 @@ impl<T: Copy> Blocks<T> {
     }
 }
 
-/// The top tiles of a map's cells.
-struct Tops<'a> { map: &'a Map, layers: Vec<Tiles<'a>>,
+/// The top tiles of a map's cells, among those that count.
+pub(crate) struct Tops<'a> { map: &'a Map, layers: Vec<Tiles<'a>>,
     /// Those already looked for. Only used when there are wide tiles, since only then the search is long.
     known: Option<Blocks<Option<Option<&'a Tile>>>> }
 
@@ -64,9 +64,9 @@ struct Tops<'a> { map: &'a Map, layers: Vec<Tiles<'a>>,
 struct Tiles<'a> { legend: Vec<Option<&'a Tile>>, covers: [u32; 2] }
 
 impl<'a> Tops<'a> {
-    fn new(map: &'a Map, tiles: &'a TileSet) -> Tops<'a> {
+    pub(crate) fn new(map: &'a Map, tiles: &'a TileSet, counts: &dyn Fn(&Tile) -> bool) -> Tops<'a> {
         let layers: Vec<Tiles> = map.layers.iter().map(|l| {
-            let legend: Vec<_> = l.legend().iter().map(|(_, name)| tiles.get(name)).collect();
+            let legend: Vec<_> = l.legend().iter().map(|(_, name)| tiles.get(name).filter(|t| counts(t))).collect();
             let covers = legend.iter().flatten().fold([1, 1], |most, t| [0, 1].map(|i| t.covers[i].max(most[i])));
             Tiles { legend, covers }
         }).collect();
@@ -74,7 +74,7 @@ impl<'a> Tops<'a> {
         Tops { map, layers, known }
     }
 
-    fn at(&mut self, col: u32, row: u32) -> Option<&'a Tile> {
+    pub(crate) fn at(&mut self, col: u32, row: u32) -> Option<&'a Tile> {
         let place = row * self.map.size[0] + col;
         if let Some(tile) = self.known.as_ref().and_then(|k| k.get(place)) { return tile }
         let tile = (0..self.layers.len()).rev().find_map(|l| self.on(l, col, row));
@@ -83,7 +83,7 @@ impl<'a> Tops<'a> {
     }
 
     /// The tile over a cell in one layer. A wide one stands at its first cell, so it is looked for to the west and north.
-    fn on(&self, layer: usize, col: u32, row: u32) -> Option<&'a Tile> {
+    pub(crate) fn on(&self, layer: usize, col: u32, row: u32) -> Option<&'a Tile> {
         let Tiles { legend, covers: [wide, long] } = &self.layers[layer];
         (0..(*long).min(row + 1)).find_map(|y| (0..(*wide).min(col + 1)).find_map(|x| {
             let place = (row - y) * self.map.size[0] + col - x;
@@ -106,7 +106,7 @@ pub fn reach(map: &Map, tiles: &TileSet, from: [i32; 2], most: f32, corners: boo
     let Some(start) = out.place(from) else { return out };
     out.start = start;
     out.found.put(start, (0.0, start));
-    let mut tops = Tops::new(map, tiles);
+    let mut tops = Tops::new(map, tiles, &|_| true);
     // The cheapest first, then by row and column. The bits of numbers from 0 on have the same order as the numbers.
     let mut next = BinaryHeap::from([Reverse((0f64.to_bits(), start))]);
     while let Some(Reverse((bits, place))) = next.pop() {

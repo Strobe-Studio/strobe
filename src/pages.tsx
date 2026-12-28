@@ -3,6 +3,8 @@ import { computed, effect, openUrl, signal, Text, untracked, View } from "nsh";
 import { DataTable, Editor, type EditorRef } from "nsh/base";
 import { openOutside } from "./files";
 import { Icon } from "./icons";
+import { isMapText, mapOf, showMap, showMapText } from "./map.ts";
+import { MapMistake, MapPage, ShowMenu } from "./map.tsx";
 import { MarkdownEditor } from "./markdown";
 import { setting } from "./settings";
 import { cellsOf, infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
@@ -88,11 +90,20 @@ export function TextPage(props: { path: string }) {
   // Asked once: a new list of files must not build the editor again, which would bring back older text.
   const doc = untracked(() => kindOf(t.path) === "doc");
   const table = untracked(() => ["table", "tiles"].includes(kindOf(t.path)));
-  /** A table is shown as one until its text is asked for, or a place in it. */
+  const map = untracked(() => kindOf(t.path) === "map");
+  /** A table is shown as one until its text is asked for, or a place in it. A map too. */
   const cells = signal(table);
+  if (map) untracked(() => (!mapOf(t.path) ? showMap(t.path) : undefined));
+  const drawn = computed(() => map && !!mapOf(t.path) && !isMapText(t.path));
+  const asText = () => {
+    // The editor is built anew, from what is there now.
+    t.given.set(t.text());
+    if (map) showMapText(t.path);
+    else cells.set(false);
+  };
   effect(() => {
     // Later, because it changes a signal itself.
-    if (table && goal()?.path === t.path) setTimeout(() => cells.set(false));
+    if ((table || map) && goal()?.path === t.path && untracked(() => (map ? drawn() : cells()))) setTimeout(asText);
   });
   // A tab that moved to the other side starts from what was typed, not from the file.
   t.given.set(untracked(() => t.text()));
@@ -100,23 +111,20 @@ export function TextPage(props: { path: string }) {
   return (
     <View class="flex-1 min-h-0">
       {t.conflict() ? <Conflict what="document" onTheirs={() => closeGone(t.path) || reloadText(t)} onMine={() => saveText(t, true)} /> : null}
-      {table ? (
-        <View class="h-10 px-3 flex-row items-center justify-end gap-2">
-          <Button label="Table" on={cells()} onPress={() => cells.set(true)} />
-          <Button
-            label="Text"
-            on={!cells()}
-            onPress={() => {
-              // The editor is built anew, from what is there now.
-              t.given.set(t.text());
-              cells.set(false);
-            }}
-          />
+      {table || map ? (
+        <View class="h-10 px-3 flex-row items-center gap-2">
+          {drawn() ? <ShowMenu path={t.path} /> : null}
+          <View class="flex-1" />
+          <Button label={map ? "Map" : "Table"} on={map ? drawn() : cells()} onPress={() => (map ? showMap(t.path) : cells.set(true))} />
+          <Button label="Text" on={map ? !drawn() : !cells()} onPress={asText} />
         </View>
       ) : null}
+      {map ? <MapMistake path={t.path} /> : null}
       {t.round() >= 0 ? (
         doc ? (
           <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} />
+        ) : drawn() ? (
+          <MapPage path={t.path} />
         ) : cells() ? (
           <Table file={t} />
         ) : (

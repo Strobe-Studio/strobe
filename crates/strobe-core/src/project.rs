@@ -582,7 +582,7 @@ pub(crate) struct Shelf { stamps: HashMap<File, String>,
     /// Every clip that could be read, also those the library goes without because they are inside themselves.
     clips: HashMap<String, Arc<Scene>>,
     /// The same for maps.
-    maps: HashMap<String, Arc<Map>> }
+    pub(crate) maps: HashMap<String, Arc<Map>> }
 
 /// What a round of reading comes to.
 #[derive(Default)]

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use strobe_gpu::{Board, wgpu};
 use strobe_player::strobe_map::{Look, Map, TileSet, View};
-use strobe_player::{Art, Kind, Library, Mark, Painter, Picture, Placed, Scene, Shape, Step};
+use strobe_player::{Art, Kind, Library, Mark, Painter, Picture, Placed, Scene, Shape, Sign, Step};
 
 const ISO: View = View { kind: Look::Iso, size: [16.0, 8.0], up: 4.0 };
 const SQUARE: View = View { kind: Look::Square, size: [16.0, 8.0], up: 4.0 };
@@ -164,6 +164,28 @@ fn a_flat_tile_over_several_cells_lies_under_what_is_on_it() {
     let l = library(SQUARE, json!({ "size": [3, 3], "layers": { "a": layer("ggg\nggg\nggg\n"), "b": layer("u\n") } }));
     let [p] = draw([&|p| { p.marks.push(mark(&[[1, 1]], [250, 0, 0, 255])); p.placed.push(hero([0.0, 0.0, 0.0])); p.shape(&shape(look), &l); }]);
     for (place, by, want) in [([0.0, 0.0, 0.0], [0.0, -1.0], RED), ([0.0, 0.0, 0.0], [5.0, 1.0], GREY), ([0.0, 1.0, 0.0], [0.0; 2], GREY), ([1.0, 1.0, 0.0], [0.0; 2], RED), ([2.0, 2.0, 0.0], [0.0; 2], GREEN)] { let (x, y) = spot(SQUARE, look, place, by); p.has(x, y, want); }
+}
+
+#[test]
+fn a_sign_lies_on_its_cell_under_what_stands_there() {
+    let mid = [1.0, 1.0];
+    for view in [ISO, SQUARE] {
+        let mut l = library(view, json!({ "size": [3, 3], "heights": "000\n020\n000\n", "layers": { "a": layer("ggg\nggg\nggg\n") } }));
+        l.art.insert("?sign".into(), tall(4, 4, BLUE));
+        let sign = |cell, art: &str, zoom| Sign { map: "m".into(), cell, art: art.into(), zoom };
+        let signs = [sign([2, 1], "?sign", 1.0), sign([1, 1], "?sign", 0.5), sign([1, 2], "?sign", 1.0), sign([5, 5], "?sign", 1.0), sign([0, 2], "?gone", 1.0)];
+        let [with, bare] = draw([&|p| { p.signs = signs.to_vec(); p.marks.push(mark(&[[2, 1]], [250, 0, 0, 255])); p.placed.push(hero([1.0, 2.0, 0.0])); p.shape(&shape(mid), &l); }, &|p| p.shape(&shape(mid), &l)]);
+        let has = |shot: &Shot, place, by, want| { println!("{view:?} {place:?}"); let (x, y) = spot(view, mid, place, by); shot.has(x, y, want); };
+        // Over the colour of its cell, at its height and its zoom, and under the hero.
+        has(&with, [2.0, 1.0, 0.0], [0.0; 2], BLUE);
+        has(&with, [2.0, 1.0, 0.0], [4.0, 0.0], RED);
+        has(&with, [1.0, 1.0, 2.0], [0.0; 2], BLUE);
+        has(&with, [1.0, 1.0, 2.0], [3.0, 0.0], GREEN);
+        has(&with, [1.0, 2.0, 0.0], [0.0, -1.0], RED);
+        has(&with, [0.0, 2.0, 0.0], [0.0; 2], GREEN);
+        // They are for one picture.
+        has(&bare, [2.0, 1.0, 0.0], [0.0; 2], GREEN);
+    }
 }
 
 /// The pixels of one cell with hard edges, which fit those around them.

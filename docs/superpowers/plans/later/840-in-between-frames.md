@@ -59,5 +59,3 @@ With a small program as the slot that gives known pictures:
 ## Left out
 
 Training a model on a project's style, drawing keys by a model (`image`), sound.
-
-Done when: `bin/test`

@@ -96,5 +96,3 @@ The Preferences page (065), several windows, layouts in a project.
 - Quick check while working: `bin/hidden nsh test --target linux Settings.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

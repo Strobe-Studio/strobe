@@ -48,5 +48,3 @@ Recording (330), asking AI and comparing Old with New (306), more effects, a pla
 - Quick check while working: `bin/hidden nsh test --target linux Layers.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

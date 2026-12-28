@@ -58,4 +58,4 @@ Gamepads, sounds from code (537), saving (547), phones, code protection, reading
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
 
-Done when: `cargo test -q -p strobe-desktop && bin/test`
+Done when: `cargo test -q -p strobe-desktop`

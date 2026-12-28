@@ -53,5 +53,3 @@ Running at every change, a page of all tests, writing tests by pressing through 
 - Quick check while working: `nsh check && bin/hidden nsh test --target linux Tests.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

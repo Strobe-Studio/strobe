@@ -62,5 +62,3 @@ Put into the template's `AGENTS.md`: open comments are requests; answer each wit
 ## Left out
 
 Comments by several people with names and faces, drawings as comments, sending many at once by one button (an agent can take the list).
-
-Done when: `bin/test`

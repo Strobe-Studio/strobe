@@ -93,5 +93,3 @@ Measuring (296), final characters from a sheet (880), perspective helpers, drawi
 - Quick check while working: `cargo test -q -p strobe-core draw` and `bin/hidden nsh test --target linux Draw.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

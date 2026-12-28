@@ -51,5 +51,3 @@ Both sides are only looked at. **Open mine** and **Open theirs** in the dots men
 ## Left out
 
 Choosing single changes within a file, comparing three versions, comparing with older days.
-
-Done when: `bin/test`

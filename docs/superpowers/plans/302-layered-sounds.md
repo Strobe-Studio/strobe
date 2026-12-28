@@ -112,5 +112,3 @@ The command (303), the page (305), asking AI (306), a place chosen by the game o
 - Quick check while working: `cargo test -q -p strobe-sound --test layers && cargo test -q -p strobe-core --test layered`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

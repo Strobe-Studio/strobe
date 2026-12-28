@@ -131,5 +131,3 @@ In `crates/strobe-core/tests/pixels.rs`. Make a temporary project the way `tests
 ## Left out
 
 The window, other tools, brush, selection, palettes, layers, frames. `pressure` is accepted and not used yet.
-
-Done when: `cargo test -q -p strobe-core` and `bin/test`

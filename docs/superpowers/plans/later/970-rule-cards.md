@@ -85,5 +85,3 @@ Numbers are fields that can be dragged. **While the game plays in another tab, a
 ## Left out
 
 Rules inside rules, either-or (use two cards), drawing lines between boxes, turning code back into cards.
-
-Done when: `bin/test`

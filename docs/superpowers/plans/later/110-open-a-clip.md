@@ -50,5 +50,3 @@ Settings in Properties (120), filters, showing the scene behind the clip, button
 - Quick check while working: `nsh check` and `bin/hidden nsh test --target linux Clip.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

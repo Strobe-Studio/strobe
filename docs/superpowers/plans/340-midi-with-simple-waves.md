@@ -106,5 +106,3 @@ Real instruments (350), the page (360), song files (341), changing notes (362), 
 - Quick check while working: `cargo test -q -p strobe-sound`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -68,5 +68,3 @@ Grids (132), agents, models and keys (066), a language, a light look, sharing se
 - Quick check while working: `bin/hidden nsh test --target linux Preferences.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

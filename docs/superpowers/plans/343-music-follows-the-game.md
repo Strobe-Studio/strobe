@@ -58,5 +58,3 @@ Browsers (355), sounds that fit themselves to the key, a page to try the parts (
 - Quick check while working: `cargo test -q -p strobe-sound` and `cargo test -q -p strobe-game --features quick --test music`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

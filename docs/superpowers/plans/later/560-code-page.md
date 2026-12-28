@@ -67,5 +67,3 @@ Renaming everywhere, putting code in order by itself, help from an agent while w
 - Quick check while working: `cargo test -q -p strobe-code --test server && bin/hidden nsh test --target linux Code.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

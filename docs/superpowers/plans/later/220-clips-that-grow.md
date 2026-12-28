@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills
 
 A button gets wider for a longer word, and a speech bubble taller for more lines, while pinned corners stay as they are. It carries out "Growing" in `docs/design/text-and-boards.md`.
 
-Files: `crates/strobe-player/src/format.rs`, `settings.rs`, new `grow.rs`, `paint.rs`; `crates/strobe-core/src/editor.rs` (hits, bounds, one command); `src/studio.ts`, `src/properties.tsx`, new `Grow.test.tsx`; the template's `scenes` skill.
+Files: `crates/strobe-player/src/format.rs`, `settings.rs`, new `grow.rs`, `paint.rs`; `crates/strobe-core/src/editor.rs` (hits, bounds, one command); `src/studio.ts`, `src/properties.tsx`, new `Grow.test.tsx`; the template's `clips` skill.
 
 ## The format
 
@@ -78,7 +78,7 @@ Handles: pulling a side sets the instance's own `w`. While the words need more, 
 
 ## The guide for agents
 
-In the `scenes` skill, under Settings: the button with `grow` as the example to copy, the bubble below it, and "do not guess widths for translations, let it grow".
+In the `clips` skill, under Settings: the button with `grow` as the example to copy, the bubble below it, and "do not guess widths for translations, let it grow".
 
 ## Left out
 
@@ -89,5 +89,3 @@ A clip that grows with something other than text, rows of buttons that push each
 - Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Grow.test.tsx`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

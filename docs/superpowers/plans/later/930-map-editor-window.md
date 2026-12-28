@@ -104,5 +104,3 @@ Run the window test with `bin/hidden nsh test --target linux Map.test.tsx`.
 ## Left out
 
 Edges (935), objects (940), filling by an agent (950), several maps side by side as one world.
-
-Done when: `bin/test`

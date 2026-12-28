@@ -70,5 +70,3 @@ Uploading to a site, video, choosing another folder for the result, remembering 
 - Quick check while working: `nsh check && bin/hidden nsh test --target linux Publish.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

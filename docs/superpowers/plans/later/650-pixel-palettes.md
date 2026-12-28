@@ -91,5 +91,3 @@ Add to the template's drawing skill: palettes are `.gpl` in `library/`, what the
 ## Left out
 
 Color cycling, palettes for scenes and vector shapes, importing `.ase` palettes.
-
-Done when: `bin/test`

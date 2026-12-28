@@ -87,5 +87,3 @@ In the Library's Add menu: **Make with a model…**: slot, words, references tha
 ## Left out
 
 Shipping or downloading models, prices, choosing the best model by itself.
-
-Done when: `bin/test`

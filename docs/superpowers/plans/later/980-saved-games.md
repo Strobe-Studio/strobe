@@ -61,5 +61,3 @@ In the template's skill for game code: a part "Saves" with `logic/saves.ts` as a
 ## Left out
 
 Saves on a server or shared between computers, hiding saves from cheating, keeping the whole stage.
-
-Done when: `bin/test`

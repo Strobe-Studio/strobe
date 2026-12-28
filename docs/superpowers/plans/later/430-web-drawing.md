@@ -76,5 +76,3 @@ The page, the tag, time, sound; WebGPU; a fallback without WebGL 2 other than th
 - Quick check while working: `bin/web && node --test crates/strobe-web/tests/`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

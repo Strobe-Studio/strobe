@@ -68,5 +68,3 @@ Three tiny levels in `crates/strobe-cli/tests/levels/`:
 ## Left out
 
 Learning from many games, judging whether a level is fun or hard, enemies that must be fought cleverly, playing games made elsewhere.
-
-Done when: `bin/test`

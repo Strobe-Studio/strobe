@@ -63,5 +63,3 @@ New `crates/strobe-core/src/figure.rs` and `tests/figure.rs`; `crates/strobe-cli
 ## Left out
 
 Bending shapes smoothly at a joint, dragging a hand so that the arm follows (inverse movement), making a walk by itself, 3D.
-
-Done when: `bin/test`

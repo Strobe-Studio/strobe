@@ -7,7 +7,7 @@ Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `
 
 What 505 left out: Tab, arrow keys and a gamepad's cross choose and press buttons, a screen reader can list them, and `strobe check` looks at actions.
 
-Files: `crates/strobe-game/src/buttons.rs`, `src/world.rs`, `tests/buttons.rs`; `crates/strobe-core/src/check.rs`; `ext/strobe-native/src/game.rs`; the template's `scenes` skill.
+Files: `crates/strobe-game/src/buttons.rs`, `src/world.rs`, `tests/buttons.rs`; `crates/strobe-core/src/check.rs`; `ext/strobe-native/src/game.rs`; the template's `clips` skill.
 
 ## Choosing
 
@@ -39,5 +39,3 @@ Reading a real gamepad (537), fields in the window (555).
 - Quick check while working: `cargo test -q -p strobe-game -p strobe-core`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

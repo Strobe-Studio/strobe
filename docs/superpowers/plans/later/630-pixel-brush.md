@@ -78,5 +78,3 @@ Say in your report whether you tried a real pen tablet. If there was none, say s
 ## Left out
 
 Brush tips from pictures, tilt, wet paint, brush presets.
-
-Done when: `bin/test`

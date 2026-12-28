@@ -45,5 +45,3 @@ Menus, soldier setup, experience, saving, several maps, the old game (592), good
 - Quick check while working: `cargo test -q -p strobe-cli --test small_tactics`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

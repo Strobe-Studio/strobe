@@ -76,5 +76,3 @@ Changing notes and parts (362), a keyboard one can play, showing the score, reco
 - Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Music.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

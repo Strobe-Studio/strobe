@@ -70,5 +70,3 @@ Installers, stores, certificates, updates, phones, a 32-bit Windows player, savi
 - Quick check while working: `cargo test -q -p strobe-publish -p strobe-pack -p strobe-desktop`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

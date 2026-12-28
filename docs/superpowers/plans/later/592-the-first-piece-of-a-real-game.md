@@ -36,5 +36,3 @@ All other missions and lists (587, 589), menus, setup, experience, saving (547, 
 - Quick check while working: `cargo test -q`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

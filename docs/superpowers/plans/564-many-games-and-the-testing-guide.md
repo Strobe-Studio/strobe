@@ -88,5 +88,3 @@ Making old guides new by itself, comparing changed ones (765); kept pictures (56
 - Quick check while working: `cargo test -q -p strobe-code -p strobe-core -p strobe-cli`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -71,5 +71,3 @@ The page (360, 362), asking an agent for a song (364), sound files into notes.
 - Quick check while working: `cargo test -q -p strobe-core --test song_changes` and `cargo test -q -p strobe-cli --test music`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

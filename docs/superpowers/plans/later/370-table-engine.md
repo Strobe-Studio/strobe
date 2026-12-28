@@ -117,5 +117,3 @@ The window (380), sliders (385), charts (390), dates, formulas that fill several
 - Quick check while working: `cargo test -q -p strobe-table -p strobe-cli`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

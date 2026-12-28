@@ -61,5 +61,3 @@ The styles panel (245), several looks in one text, a colour for single words.
 - Quick check while working: `cargo test -q -p strobe-core --test text` and `bin/hidden nsh test --target linux Letters.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

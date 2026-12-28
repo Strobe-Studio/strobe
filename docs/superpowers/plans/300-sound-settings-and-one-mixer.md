@@ -100,5 +100,3 @@ New fields in scenes (310), the sound page (320), effects, changing pitch withou
 - Quick check while working: `cargo test -q -p strobe-sound` and `cargo test -q -p strobe-cli`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

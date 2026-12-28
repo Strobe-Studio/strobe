@@ -92,5 +92,3 @@ Growing (220), typing (230, 235), reading `data/names.csv` (385), the names offe
 - Quick check while working: `cargo test -q -p strobe-player`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

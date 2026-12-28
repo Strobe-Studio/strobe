@@ -104,5 +104,3 @@ HTTP, resources and prompts of MCP, tasks, the open window (069), `strobe_test` 
 - Quick check while working: `cargo test -q -p strobe-cli`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

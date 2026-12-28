@@ -80,5 +80,3 @@ Buttons and menus (080), copy and paste (075), grouping over several layers (the
 - Quick check while working: `cargo test -q -p strobe-core`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

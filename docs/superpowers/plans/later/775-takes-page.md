@@ -47,5 +47,3 @@ A small yellow clock at the scene's tab, at its row in Files and at its shot on 
 ## Left out
 
 Voting, notes on a take by pointing at it (a comment on its opened scene does that in the project, later), taking the first half of one and the second of another.
-
-Done when: `bin/test`

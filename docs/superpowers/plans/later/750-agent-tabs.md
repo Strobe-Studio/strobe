@@ -62,5 +62,3 @@ Run it with `bin/hidden nsh test --target linux Agents.test.tsx`. Also type in a
 ## Left out
 
 Compare (755), comments (760), takes (770), sound or system messages when an agent is done.
-
-Done when: `bin/test`

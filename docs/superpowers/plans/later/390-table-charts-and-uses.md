@@ -96,5 +96,3 @@ Charts of columns and slices, charts in documents, a history of a table, sharing
 - Quick check while working: `cargo test -q -p strobe-table -p strobe-core` and `bin/hidden nsh test --target linux Chart.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -94,5 +94,3 @@ Packing instruments smaller in exports (step 7 decides), echo and hall, SFZ, cho
 - Quick check while working: `cargo test -q -p strobe-sound`, once with and once without the instruments (`STROBE_INSTRUMENTS=/nowhere`).
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -127,5 +127,3 @@ Making the instruments smaller (another packing of the samples), echo and hall, 
 - Quick check while working: `cargo test -q -p strobe-sound` and `bin/web --check && node --test crates/strobe-web/tests/song.mjs`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Nobody has listened to it: say so, and name a song in a test game that a person can open.
-
-Done when: `bin/test`

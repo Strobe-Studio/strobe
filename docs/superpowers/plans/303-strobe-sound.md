@@ -59,5 +59,3 @@ The page (305), asking AI for a layer (306), checking a project against its soun
 - Quick check while working: `cargo test -q -p strobe-cli --test sound`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

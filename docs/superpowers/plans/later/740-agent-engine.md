@@ -99,5 +99,3 @@ Speaks real ACP and does what the message says: `say hello`, `write docs/a.md te
 ## Left out
 
 The window (750), comments, takes, agents on other computers, ACP 2.
-
-Done when: `cargo test -q -p strobe-agents` and `bin/test`

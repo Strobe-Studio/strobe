@@ -68,5 +68,3 @@ Kept scenes play one after another by the project's own means (`goto` of the 500
 ## Left out
 
 Making the board itself from a script (782), screens as game screens, characters from character sheets (880), several agents sharing one job.
-
-Done when: `bin/test`

@@ -63,5 +63,3 @@ Playing in from the computer's keys or a MIDI keyboard, recording, `echo`, autom
 - Quick check while working: `bin/hidden nsh test --target linux Songs.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

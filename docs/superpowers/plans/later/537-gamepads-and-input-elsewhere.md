@@ -44,5 +44,3 @@ Shaking gamepads, recording, effects, changing which key does what.
 - Quick check while working: `cargo test -q -p strobe-game --features quick`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

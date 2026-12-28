@@ -68,5 +68,3 @@ Update the format's description in the template's scenes skill with `cell` and `
 ## Left out
 
 Packing several pictures into one sheet for publishing, animated PNG and WebP, sheets with frames of different sizes other than by the side file.
-
-Done when: `bin/test`

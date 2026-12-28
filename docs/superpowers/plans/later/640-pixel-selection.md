@@ -87,5 +87,3 @@ Copy keeps the pixels in the engine for exact pasting between pictures, and puts
 ## Left out
 
 Soft selections, free turning, bending, selections saved with the file.
-
-Done when: `bin/test`

@@ -25,5 +25,3 @@ Files: `crates/strobe-code/src/play.rs`; `crates/strobe-cli/src/tools.rs`, `test
 - Quick check while working: `cargo test -q -p strobe-cli --test play`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

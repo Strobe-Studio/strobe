@@ -101,5 +101,3 @@ Timelines, instances, text, buttons (582), older files (585), the guide to scrip
 - Quick check while working: `cargo test -q -p strobe-cli --test xfl`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

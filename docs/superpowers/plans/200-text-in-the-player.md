@@ -136,5 +136,3 @@ If `crates/strobe-core/src/summary.rs` is there (067): a text shape is shown as 
 - Quick check while working: `cargo test -q`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -83,5 +83,3 @@ Add a section "Pictures with layers" to the template's drawing skill: the three 
 ## Left out
 
 Frames, groups of layers, masks, layers that change the ones below.
-
-Done when: `bin/test`

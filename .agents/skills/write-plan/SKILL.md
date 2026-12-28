@@ -13,6 +13,6 @@ Plans live in `docs/superpowers/plans/NNN-short-name.md` and can be run by dangl
 - **A feature brings its own settings and commands:** one entry in `SETTINGS` and one in `TOOLS`, `EXAMPLES` or `COMMANDS` (`docs/design/settings.md`, "Adding a setting or a command"). Name them in the plan. A setting is never listed before it does something.
 - Say what is left out, so the agent does not wander into the next plan.
 - Two plans that run at the same time should not edit the same file. `src/studio.ts`, `editor.rs` and `format.rs` are the usual clashes: chain those plans with `depends`.
-- End with a line such as ``Done when: `bin/test` ``, with a narrower command as well if there is one.
+- **No `Done when:` line for `bin/test`.** dangle's gate runs all of `bin/test` before anything lands, and would run it a second time for that line. Write ``Done when: `<command>` `` only for a check that `bin/test` does not make, such as a build for the web.
 - Never tell the agent to merge, push, switch branches or move the plan.
 - Decisions that belong to the user go to the user before the plan is written, not into it as a question.

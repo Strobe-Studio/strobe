@@ -75,5 +75,3 @@ Recording (330), cutting pieces out of the middle, effects, joining sounds, a pi
 - Quick check while working: `cargo test -q -p strobe-core -p strobe-sound` and `bin/hidden nsh test --target linux Sound.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

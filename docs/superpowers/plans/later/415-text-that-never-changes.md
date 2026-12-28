@@ -63,5 +63,3 @@ The two web players (420, 440), captions (they are the page's own text), making 
 - Quick check while working: `cargo test -q -p strobe-publish -p strobe-player`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

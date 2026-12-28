@@ -124,5 +124,3 @@ Reading from disk, projects, the command line, anything about scenes, secrets or
 - Quick check while working: `cargo test -q -p strobe-pack`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

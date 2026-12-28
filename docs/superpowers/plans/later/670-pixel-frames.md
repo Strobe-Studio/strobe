@@ -77,5 +77,3 @@ Play in the top row plays the picture when a picture is in front. Playing repeat
 ## Left out
 
 Tweens between frames, sound in the strip, importing sheets and GIF files (next plan).
-
-Done when: `bin/test`

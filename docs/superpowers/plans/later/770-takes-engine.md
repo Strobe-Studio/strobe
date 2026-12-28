@@ -74,5 +74,3 @@ For an agent with a copy, `take` takes the files out of the copy, puts the copy 
 ## Left out
 
 The window (775), jobs for whole boards (780), choosing parts of a take.
-
-Done when: `cargo test -q -p strobe-core -p strobe-cli` and `bin/test`

@@ -57,5 +57,3 @@ Go through all skills once, now that commands, MCP, comments and copies exist:
 ## Left out
 
 Guides made for one project by an agent, skills from the internet, languages other than English.
-
-Done when: `bin/test`

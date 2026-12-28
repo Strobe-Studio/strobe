@@ -49,5 +49,3 @@ Transparency tool, named project colours, a pick from the whole screen, gradient
 - Quick check while working: `cargo test -q -p strobe-core` and `bin/hidden nsh test --target linux Gradient.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -126,5 +126,3 @@ The Text section of Properties, sizes and styles, settings that hold words (235)
 - Quick check while working: `cargo test -q -p strobe-core --test text` and `bin/typing`.
 - Every new test above exists and passes, and you have looked at the pictures in `.nsh/shots/`.
 - Say plainly what you did not test. A real input method and a Mac or Windows keyboard need a person: say so. Do nothing from "Left out".
-
-Done when: `bin/test`

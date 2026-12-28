@@ -52,5 +52,3 @@ In the Library's **Make with a model…** (790): `video` with words, seconds, a 
 ## Left out
 
 Editing videos (cuts, effects), several videos at once in one web scene (allowed, not tested), finding poses and putting them on a figure.
-
-Done when: `bin/test`

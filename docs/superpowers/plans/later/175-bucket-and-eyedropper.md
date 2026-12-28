@@ -62,5 +62,3 @@ Filling over several layers, filling pictures (later step), colours from outside
 - Quick check while working: `cargo test -q -p strobe-core` and `bin/hidden nsh test --target linux Bucket.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

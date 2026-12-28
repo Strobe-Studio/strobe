@@ -58,5 +58,3 @@ The names in game code are settled by the plans of the 500s; look there first. W
 ## Left out
 
 Paths for guards to walk (an ordered row of areas linked to each other does it for now), objects that are drawn by code, templates.
-
-Done when: `bin/test`

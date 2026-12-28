@@ -97,5 +97,3 @@ Putting fonts into a game file (step 7), WOFF2 in exports (the game file is pack
 - Quick check while working: `cargo test -q -p strobe-fonts`.
 - Every new test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

@@ -81,5 +81,3 @@ As the mockup without Palette, AI and the timeline: the picture in the middle of
 ## Left out
 
 Every other tool, palettes, layers, frames, painting inside a scene.
-
-Done when: `bin/test`

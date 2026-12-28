@@ -75,5 +75,3 @@ Also for agents: `strobe lipsync <scene> --sound … --mouth … [--text …]`.
 ## Left out
 
 Eyes and brows from the voice, making the voice (slot `voice`), mouths that are not clips.
-
-Done when: `bin/test`

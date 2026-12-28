@@ -99,5 +99,3 @@ Drawing (294), tables' rows (392), buttons that start an agent (782), links from
 - Quick check while working: `cargo test -q script draft` and `bin/hidden nsh test --target linux Script.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

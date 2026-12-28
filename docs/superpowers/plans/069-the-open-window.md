@@ -86,5 +86,3 @@ Other computers, pressing buttons by place, several windows steered by one call,
 - Quick check while working: `cargo test -q -p strobe-cli && bin/hidden nsh test --target linux Door.test.tsx`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

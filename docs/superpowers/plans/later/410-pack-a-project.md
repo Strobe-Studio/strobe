@@ -91,5 +91,3 @@ Web pages, programs, code, making sounds or pictures smaller, the window.
 - Quick check while working: `cargo test -q -p strobe-publish -p strobe-cli`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

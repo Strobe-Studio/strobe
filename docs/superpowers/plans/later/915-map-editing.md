@@ -81,4 +81,4 @@ The editor refuses what a limit forbids; `problems` says what is still missing (
 
 The pointer and the window (930), edges (940), drawing (920).
 
-Done when: `cargo test -q -p strobe-map`, `cargo test -q -p strobe-map --all-features` and `bin/test`
+Done when: `cargo test -q -p strobe-map --all-features`

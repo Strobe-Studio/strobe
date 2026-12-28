@@ -62,5 +62,3 @@ Shapes are drawn **again from the picture as it was** on every pointer move, so 
 ## Left out
 
 Stars and other shapes, gradients of more than two colors, fills with a pattern.
-
-Done when: `bin/test`

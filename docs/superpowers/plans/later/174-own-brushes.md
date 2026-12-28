@@ -71,5 +71,3 @@ Brushes made from pictures, sharing brushes between projects (copy the file), ti
 - Quick check while working: `cargo test -q brush` and `bin/hidden nsh test --target linux Brushes.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/` or made with `strobe render`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

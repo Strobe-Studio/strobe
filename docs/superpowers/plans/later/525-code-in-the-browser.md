@@ -95,5 +95,3 @@ Code in programs (527), gamepads and sound from code (537), saving (547), shrink
 - Quick check while working: `bin/web --check && node --test crates/strobe-web/tests/game.mjs`.
 - Every test above exists and passes. Look at the pictures you made.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

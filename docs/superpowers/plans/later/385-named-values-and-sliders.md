@@ -80,5 +80,3 @@ A chart of it (390), several sets of values to compare, names that hold text, na
 - Quick check while working: `cargo test -q -p strobe-table -p strobe-core` and `bin/hidden nsh test --target linux Names.test.tsx`.
 - Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
 - Say plainly what you did not test. Do nothing from "Left out".
-
-Done when: `bin/test`

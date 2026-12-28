@@ -69,5 +69,3 @@ Dropping a video on the stage asks nothing: it becomes a guide layer.
 ## Left out
 
 Finding poses in a video by a model, video in finished work (860), downloading from links, sound of the video.
-
-Done when: `bin/test`

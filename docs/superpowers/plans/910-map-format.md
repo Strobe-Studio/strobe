@@ -61,6 +61,8 @@ layers:
 objects:
   start: {clip: library/Hero.clip.yaml, at: [1, 2]}
   coin-1: {clip: library/Coin.clip.yaml, at: [4.5, 1.5], set: {worth: 5}}
+  way-in: {kind: start, at: [1, 3], data: {side: player, order: 1}}
+  trap: {kind: danger, at: [5, 2], covers: [2, 1], data: {damage: 10, stops: "@coin-1"}}
 ```
 
 - `size` is columns and rows, at most 1024 by 1024. All layers together hold at most 4 million cells, and there are at most 32 layers.
@@ -71,8 +73,8 @@ objects:
 - `legend`: any single character but a dot, a space, a quote or a backslash, to a tile's name. The names of a legend are words as written (`read_words`, 062): `y`, `n` and `1` are letters, not yes, no and a number. Signs such as `#` and `*` need quotes in YAML, so letters and digits come first. A character may be a letter of any script, so there is room for thousands. In memory a cell is a `u16`: 0 is empty, otherwise a place in the layer's list of tile names.
 - A tile that covers more than one cell stands in the file at its **first cell**: the smallest column and row. The other cells it covers are empty in that layer.
 - `hidden` and `locked` on a layer, left out when false.
-- `objects`: clips at a place. `at` is column and row and may have a fraction; `[1, 2]` is the **middle** of that tile. `set` is as on a clip instance. `high` (a number of steps) lifts it above the ground. `name` is what code calls it; left out, the `id` is.
-- `data`, on the map and on an object: a plain list of names to text, numbers or yes and no, for the game's own use.
+- `objects`: clips at a place, or **places** when `clip` is left out: where somebody starts, a trap, a goal. Nothing of them is seen in the game. `at` is column and row and may have a fraction; `[1, 2]` is the **middle** of that tile. `set` is as on a clip instance. `high` (a number of steps) lifts it above the ground. `name` is what code calls it; left out, the `id` is. `kind`: a word for what it is, such as `start`; game code finds things by it. What a kind looks like and has comes with 922 and 942, in a file of its own; here it is only a word. `covers`: how many columns and rows it takes, `at` being the middle of its first cell; left out for a place: one cell.
+- `data`, on the map and on an object: a plain list of names to text, numbers or yes and no, for the game's own use. A text that begins with `@` and an id is a **link** to another object; a text that should begin with `@` is written `@@`.
 - Unknown fields are errors, as in scenes. `strobe` is the version, 1.
 
 ## The tile set
@@ -143,7 +145,7 @@ Maps from strangers go through `yaml::read_words` and `from_value`, or `parse`. 
 
 **The YAML is read and written here,** not in `strobe-map`, which ships in games (`docs/design/settings.md`, "YAML files that are part of the work"). New `src/maps.rs`: `read_map(text) -> Result<Map, Wrong>` with the line of a mistake; for a row its own line, not that of `rows`. `map_text(map: &Map, old: Option<&str>) -> Result<String, Wrong>`: without `old` the whole file in the form above; with it only what differs is changed, through `yaml::set_all`, a layer's `rows` as one piece, so comments stay. Everything that opens a map of a project (check, the window, playing, 570 and 920) goes through `Project::map(path)`.
 
-`kind()`: `.map.yaml` is `map`, `.tiles.csv` is `tiles` (opens as a table). `misplaced`: both belong in `levels/`. `strobe check` reads every map and says: does not load; a legend name that the tile set does not have; a `show` or `clip` that does not exist; two wide tiles on one cell in one layer; an object outside the map; an object's or a tile's `set` that the clip does not have (use the function plan 060 made for instances).
+`kind()`: `.map.yaml` is `map`, `.tiles.csv` is `tiles` (opens as a table). `misplaced`: both belong in `levels/`. `strobe check` reads every map and says: does not load; a legend name that the tile set does not have; a `show` or `clip` that does not exist; two wide tiles on one cell in one layer; an object outside the map; a link to an object that is not there; an object's or a tile's `set` that the clip does not have (use the function plan 060 made for instances).
 
 ## Tests
 
@@ -157,7 +159,7 @@ Maps from strangers go through `yaml::read_words` and `from_value`, or `parse`. 
 
 ## The guide for agents
 
-Skill `maps` in the template: the two files above, how rows line up with columns, that north is up in the rows and up-right on an isometric screen, that a dot is an empty cell, and "count the characters in a row before you save, then run `strobe check`", which names the row and by how much it is wrong.
+Skill `maps` in the template: the two files above, how rows line up with columns, that north is up in the rows and up-right on an isometric screen, that a dot is an empty cell, that start places and goals are places among the objects and not letters or numbers in `data`, and "count the characters in a row before you save, then run `strobe check`", which names the row and by how much it is wrong.
 
 ## Left out
 

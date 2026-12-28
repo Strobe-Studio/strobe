@@ -1,12 +1,14 @@
 # Maps made or filled in by an agent
 
-<!-- dangle: depends=940 -->
+<!-- dangle: depends=948 -->
 
 Carries out "An agent can make a map, or fill in a selected area" of `docs/design/maps.md`.
 
 **Goal:** an agent can read a map in short, change it safely, prove that it can be walked, and see a picture. A person can select an area and hand it over.
 
 Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-cli/src/main.rs`, `crates/strobe-map/src/check.rs` (`reach`, `Limits`) and `edit.rs` (`Change`).
+
+`strobe map picture` is there since 922, and kinds and objects are listed since 942. Paths, groups and picture layers (944, 946) belong in what `look` prints, in one line each.
 
 It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 067), add these as tools to its list; if not, add them to the command line in the same form, so that 067 can take them over.
 

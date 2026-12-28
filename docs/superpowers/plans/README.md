@@ -57,12 +57,23 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 910 | The map file | `strobe check` reads a map | 545; order |
 | 912 | What can be reached | Tests only | 910 |
 | 920 | Drawing maps | See an isometric map with things in front and behind | 910 |
+| 922 | A map opens as a map | **Open a mission and see it,** with soldiers where they start; show what can be walked on, seen through, reached | 920 |
+| 915 | Changing maps, without a window | Tests only | 910 |
+| 930 | The map editor | **Paint a map:** layers, fill, stamps, hills, undo | 922, 915, 074 |
+| 940 | Objects on a map | Put down a start, a door, a trap; link a lever to a gate | 930 |
+| 942 | Kinds of objects | Say once what a guard is, then fill in fields | 940 |
 | 570 | Maps in code: places, standing, walking | Press a tile and a character walks there | 920, 520, 522, 535 |
 | 572 | A way, reach, sight, coloured tiles | Press a unit: where it can go turns blue | 570, 912 |
 | 200 | Text | Words in a scene and in a clip | 060; order |
 | 210 | Values in text | A number that flies up; a button with its own word | 200, 500 |
 | 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
 | 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | all above |
+| 944 | Paths on maps | Draw a guard's round, and the guard walks it | 942, 522 |
+| 946 | Picture layers, groups of layers | A sky behind the map; a roof that goes away | 930 |
+| 935 | Edges that fit themselves | Paint water, and the shore appears | 930 |
+| 948 | Brushes with chance, terrain | A forest in one stroke; sand meets snow | 935 |
+| 950 | Maps by agents | Select an area, copy, paste into your own agent | 942 |
+| 955 | From and to Tiled | Bring a `.tmx` along | 942 to 948 |
 | 302 | Sounds made of layers | A shot from crack, body, thump and bolt, with the echo of a street | 300 |
 | 340 | MIDI files play, with simple waves | Put a `.mid` into a scene and hear it | 300; order |
 | 350 | Recorded instruments | The same with a piano; `strobe music list` | 340 |
@@ -78,6 +89,7 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 
 - **If 061 says no:** stop, and decide before 515. 500 and 551 are not touched by it, nor is the import.
 - **If 583 gets stuck,** the game can still go on: change `depends=500,583` in 505 to `depends=500`. Then 576 has to wait, too: it needs 578.
+- **The map editor is in two parts.** 922 to 942 come before the game, since its maps are made with them. 944 to 955 come after 591. To have the game sooner, change `depends=942` in 570 to `depends=922`, and let `full_map` come with whichever of the two is later.
 - **302 to 362, layered sounds and music, come last** (`docs/design/sound-and-tables.md`, `docs/design/music.md`). A game with realistic guns wants 302 and 303 first, so they come before the music. The game does not need them.
 - **After 591** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
 
@@ -116,7 +128,7 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | of these, 292, 294, 296, 392 | From a script to boards, screens and tables, with any agent; 782 adds the buttons once 780 is there (`docs/design/script-to-boards.md`) |
 | 400 to 490 | Games for browsers and programs |
 | 507 to 569 | Code: choosing buttons by key, browsers, programs, types, gamepads, collisions, saving, changing code while it plays, the code page, kept pictures and tests in the window |
-| 574, 915 to 950 | More maps in code; the map editor |
+| 574 | More maps in code |
 | 579 to 590 | The rest of old Flash games: fewer keys, levels, lists of numbers, newer `.fla` files |
 | 306 | Asking AI for a layer, or for a change of a sound in words |
 | 355, 364 | Songs in web games; asking an agent for a song and changing only marked places |
@@ -133,6 +145,5 @@ Plans for afterwards. dangle does not run plans in subfolders. Their own `depend
 | 566, 564 | 568: kept pictures; 569: tests in the window |
 | 570, 572 | 574: other maps, changed tiles, the camera, types |
 | 576, 584 | 579: pictures, buttons' words and areas, masks, data |
-| 910, 912, 920 | 915: changing maps |
 
 **Before 070 to 190 move up,** look at what the chain has made already: `clip_path` and `rename_clip` in `project.rs` (for 090 and 100); text styles, fonts, sound settings (`Project::beside`), maps and tile sets, which use files and must count in the Library's "Used in" and follow a rename (100); clips from a `.swf` in `flash/clips.rs` (190 has only films, folders and masks left); the Play tab beside Space (`docs/design/window.md`).

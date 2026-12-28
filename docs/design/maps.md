@@ -22,9 +22,25 @@ A map is data, not a picture. It is saved in `levels/` as text an agent can read
 - **Large maps** draw only what is on the screen.
 - **Edges that fit themselves:** paint grass and water, and the right shore tiles are chosen by rules.
 
+## What stands on a map
+
+- **Objects** are clips at a place. **Places** have no clip: a start, a goal, a trap. Both have a kind, settings and values for the game, and can point at each other.
+- **Kinds** (`levels/kinds.yaml`) say once what a guard or a start is: its look, its settings with their types, what they are at first. A map keeps only what differs.
+- **Stand-ins:** a place shows something in the editor, such as a soldier where one starts. A game never draws them.
+- **Paths** are points on the map, open or closed: a round to walk, a shape that is not made of whole cells.
+- **Picture layers** lie behind or in front, and may move slower than the map. **Groups** hide a whole floor at once.
+
+## Looking at it
+
+A map opens as a map. Over it one can show any column of its tile set (walk, see, cost, or whatever a game has), the heights, or what can be reached from a cell. Nothing is built in by name, so a new game needs no new editor. What has no picture yet is shown as a plain box with its letters.
+
+## Tiled
+
+Maps come from and go to Tiled, by its public description of the format. Not yet: hexagonal and staggered maps, several maps side by side as one world.
+
 ## The map editor
 
-Pencil, rectangle, fill, eraser, picker, select and copy, stamps of several tiles, height up and down, layers, objects with their settings, and undo. The pointer picks the right tile on slopes and behind tall things. Play starts at any tile. An agent can make a map, or fill in a selected area.
+Pencil, rectangle, fill, brushes with chance, terrain, eraser, picker, select and copy, stamps of several tiles, height up and down, layers, objects with their settings, and undo. The pointer picks the right tile on slopes and behind tall things. Play starts at any tile. An agent can make a map, or fill in a selected area.
 
 ## Where the code lives
 

@@ -1,6 +1,6 @@
 # Edges that fit themselves
 
-<!-- dangle: depends=930 -->
+<!-- dangle: depends=946 -->
 
 Carries out "Edges that fit themselves" of `docs/design/maps.md`.
 
@@ -68,6 +68,6 @@ Draw as SVG in the example's tile set: `water` as `blob` with the 13 most used p
 
 ## Left out
 
-Edges between two special tiles (sand to snow without grass between), rules written by hand, drawing the missing pictures by AI (an agent can, with the slots of 790).
+Edges between two special tiles (sand to snow without grass between: 948), rules written by hand, drawing the missing pictures by AI (an agent can, with the slots of 790).
 
 Done when: `cargo test -q -p strobe-map --all-features`

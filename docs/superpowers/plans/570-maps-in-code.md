@@ -1,5 +1,5 @@
 # Maps in game code: asking, places, standing and walking
-<!-- dangle: depends=920 -->
+<!-- dangle: depends=942 -->
 
 Read first: `AGENTS.md`, `docs/design/game-code.md`, `docs/design/library.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved. Also `docs/design/maps.md`, all of `crates/strobe-map/src`, `Placed` in `strobe-player` (920).
 
@@ -25,7 +25,8 @@ Cells are `col, row`, or `[col, row]` where a list is given or answered. Outside
 | `m.is("walk", col, row)` | that column of the top tile is true. A wide tile counts on every cell it covers |
 | `m.height(col, row)` | the ground there; with fractions on slopes (`strobe_map::ground`) |
 | `m.find("water")` | all cells with it |
-| `m.objects(name?)` | clips the map's objects made, by clip name; `m.object("start")` by `name` or `id`. |
+| `m.objects(name?)` | clips the map's objects made, by clip name; `m.object("gate-1")` by `name` or `id` |
+| `m.places(kind?)` | objects without a clip, as frozen plain data in the file's order: `{ id, name, kind, col, row, covers, data }`, such as every `start` |
 
 ## Places
 
@@ -34,7 +35,7 @@ Cells are `col, row`, or `[col, row]` where a list is given or answered. Outside
 
 ## Things on the map
 
-**Objects become clips.** When a scene shows a map, each object of the file becomes an instance inside the map's node, with its `set`, its `name` and the class of its clip. `start(data)` gets the object's `data`. So `this.scene.ground.door1.open()` works.
+**Objects become clips.** The map comes from `Project::full_map` (942), so what its kinds say is filled in. When a scene shows a map, each object with a clip becomes an instance inside the map's node, with its `set`, its `name` and the class of its clip. `start(data)` gets the object's `data`. So `this.scene.ground.door1.open()` works.
 
 A clip on a map has more: `col`, `row` (with fractions), `high` (steps above the ground, 0). Setting them moves it; `x` and `y` follow and can be read; setting `x` or `y` on it is an error: "The hero stands on a map. Set col and row." Others join with `m.stand(clip, col, row)` or `m.add("Coin", { col, row })`, and leave with `m.leave(clip)`, keeping their place in the scene.
 

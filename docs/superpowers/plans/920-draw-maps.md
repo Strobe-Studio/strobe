@@ -48,6 +48,8 @@ Sorting by one number is right only when everything is one tile large. So:
 
 **Square view:** by layer; from the first layer with a tile that has `high` on, tall tiles and objects are sorted together by the row where their foot ends, then by layer.
 
+An object without `clip` is a place (910) and draws nothing.
+
 What the items are: each cell's **ground** (height 0 to its height, with the flat tiles of all layers and its cliff sides) is one item. Each tile with `high` is one, from its ground to its top. Each object is one: as wide as its clip's settings say in `data.covers`, else 0.6 by 0.6 around its place, so that two of them side by side do not overlap.
 
 ## Drawing

@@ -6,6 +6,10 @@ Carries out "The map editor" of `docs/design/maps.md`.
 
 **Goal:** a map opens in a tab, and a person can build a level in it: paint, fill, stamp, raise the ground, use layers, undo and save.
 
+**What is there already:** 922 made this page, its view `strobe/map`, `src/map.ts`, `src/map.tsx`, the layers with eyes, the overlays, the stand-ins and following the file. This plan makes it an editor. Where the text below and 922 differ, 922 is right, and nothing is built a second time.
+
+**What may not be there:** this plan was moved ahead of 070 to 190. Look in `done/`. Without 130, looking around works as in 922. Without 100, the pictures of tiles come from the painter of 922, and clips and pictures are dropped from **Files**, not from the Library. Without 132, the key for the grid is free.
+
 Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `.agents/skills/nsh-window/SKILL.md`, `crates/strobe-map/src/edit.rs`, `crates/strobe-player/src/map.rs`, `crates/strobe-core/src/editor.rs` (`Scenes`, `view`, `look`, stamps, `refresh`), `ext/strobe-native/src/stage.rs`, `src/studio.ts`, `src/tabs.ts`, `src/tools.tsx`.
 
 ## Files
@@ -34,7 +38,7 @@ If plan 610 has landed, pictures work in just this way (`Bitmaps`, `src/pixels.t
 | `{"do":"pointer","phase":"down","x":..,"y":..,"w":..,"h":..,"shift":false,"alt":false}` | in view points, as for scenes; `hover` is a phase too |
 | `{"do":"look",…}` | the same forms as plan 130 gives scenes |
 | `{"do":"copy"}`, `cut`, `paste`, `turn`, `flip`, `delete` | the selected area, or the stamp in hand |
-| `{"do":"show","grid":true,"heights":false,"walk":false}` | what is drawn over the map |
+| `{"do":"show","grid":true,"overlay":"walk"}` | what is drawn over the map; overlays are those of 922 |
 | `undo`, `redo`, `save`, `reload`, `overwrite` | as for scenes |
 
 A drag is `begin`, many changes, `end`: one undo step. Between two pointer places, fill the cells in between, or a fast stroke has holes.
@@ -56,7 +60,7 @@ The state has the map's name, size, view, layers (id, name, hidden, locked, coun
 - the cell under the pointer: its outline on its top at its height, 2 points, in the accent color, and the tile in hand at half strength in its place. For wide tiles all their cells; red when it does not fit;
 - the selection as a dashed outline;
 - layers in front of the current one at a third of their strength **while a tool is painting under them**;
-- with `heights`: the number on every cell that is not 0. With `walk`: red over cells whose top tile says `walk` no.
+- the overlay of 922, which follows each stroke while one paints.
 
 ## The page
 
@@ -105,4 +109,4 @@ Run the window test with `bin/hidden nsh test --target linux Map.test.tsx`.
 
 ## Left out
 
-Edges (935), objects (940), filling by an agent (950), several maps side by side as one world.
+Objects (940), kinds (942), paths (944), pictures and groups (946), edges (935), brushes with chance (948), filling by an agent (950), several maps side by side as one world.

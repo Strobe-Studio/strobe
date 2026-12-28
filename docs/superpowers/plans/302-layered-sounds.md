@@ -1,5 +1,5 @@
 # Sounds made of layers
-<!-- dangle: depends=591,300 -->
+<!-- dangle: depends=955,300 -->
 
 Read first: `AGENTS.md`, `docs/design/sound-and-tables.md` ("Sounds made of layers"), `crates/strobe-sound/src` (300, 536), `crates/strobe-core/src/yaml.rs`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 

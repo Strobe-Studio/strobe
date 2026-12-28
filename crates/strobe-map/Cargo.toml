@@ -1,0 +1,12 @@
+[package]
+name = "strobe-map"
+description = "Strobe's maps and tile sets, and where a tile is on the screen. Ships inside finished games."
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# With preserve_order, layers and objects stay in the order of the file.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+strobe-table = { path = "../strobe-table" }

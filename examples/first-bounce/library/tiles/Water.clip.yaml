@@ -1,0 +1,28 @@
+strobe: 1
+name: Water
+size: [64, 32]
+fps: 12
+length: 24
+settings:
+  - {name: tone, type: color, value: "#4aa8d8"}
+layers:
+  - id: layer-1
+    name: Water
+    keys:
+      - at: 1
+        shapes:
+          - {id: water, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#4aa8d8", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {fill: tone}}
+  - id: layer-2
+    name: Wave
+    keys:
+      - at: 1
+        tween: smooth
+        shapes:
+          - {id: wave, kind: rect, x: 20, y: 12, w: 14, h: 2, fill: "#ffffff88"}
+      - at: 12
+        tween: smooth
+        shapes:
+          - {id: wave, kind: rect, x: 28, y: 14, w: 14, h: 2, fill: "#ffffff88"}
+      - at: 24
+        shapes:
+          - {id: wave, kind: rect, x: 20, y: 12, w: 14, h: 2, fill: "#ffffff88"}

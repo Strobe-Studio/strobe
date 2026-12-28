@@ -21,6 +21,8 @@ const PATHS = {
   text: "M5 7h14M5 12h14M5 17h8",
   code: "M8 7l-5 5 5 5M16 7l5 5-5 5",
   table: "M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14M15 5v14",
+  map: "M12 4l9 5-9 5-9-5zM3 14l9 5 9-5",
+  tiles: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6",
   sound: "M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11",
   silent: "M4 10v4h4l5 4V6L8 10zM16.5 9.5l5 5M21.5 9.5l-5 5",

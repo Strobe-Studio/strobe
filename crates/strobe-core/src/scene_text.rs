@@ -75,7 +75,7 @@ fn digits(n: &Number) -> String {
 }
 
 /// A value on one line. `chosen`: the names in it are somebody's own, so they may need quotes.
-fn flow(v: &Value, chosen: bool, o: &mut String) {
+pub(crate) fn flow(v: &Value, chosen: bool, o: &mut String) {
     match v {
         Value::Number(n) => *o += &digits(n),
         Value::String(s) => *o += &yaml::word(s, true),

@@ -2,7 +2,7 @@
 use crate::check::Finding;
 use crate::scene_text::{self, Notes};
 use crate::settings::{Settings, blank, understood};
-use crate::{script, yaml};
+use crate::{maps, script, yaml};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use strobe_map::{Map, TileSet};
 use strobe_sound::Tuning;
 use strobe_player::{names, Art, Kind, Library, Picture, Scene, Shape, Type};
 
@@ -81,6 +82,8 @@ pub fn kind(name: &str) -> &'static str {
     if names::is_scene(name) { return "scene" }
     if names::is_clip(name) { return "clip" }
     let name = name.to_lowercase();
+    if name.ends_with(maps::END) { return "map" }
+    if name.ends_with(maps::TILES) { return "tiles" }
     let Some((_, end)) = name.rsplit_once('.') else { return if TEXTS.contains(&name.as_str()) { "text" } else { "other" } };
     match end {
         "md" => "doc",
@@ -339,6 +342,18 @@ impl Project {
         Ok((scene, notes, stamp))
     }
 
+    /// A map, read and checked, and its stamp. Everything that opens one of a project goes through here.
+    pub fn map(&self, path: &str) -> Result<(Map, String), String> {
+        let (text, stamp) = self.read(path)?;
+        Ok((maps::read_map(&text).map_err(|w| format!("Line {}: {}", w.line, w.says))?, stamp))
+    }
+
+    /// A tile set, and its stamp.
+    pub fn tiles(&self, path: &str) -> Result<(TileSet, String), String> {
+        let (text, stamp) = self.read(path)?;
+        Ok((TileSet::parse(&text)?, stamp))
+    }
+
     /// The bytes of a file that is not text, such as a picture, and its stamp.
     pub fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), String> { self.load(path, MAX_BYTES) }
 
@@ -550,7 +565,7 @@ pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String
 
 macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
 /// The guides for agents that every project gets. They are ordinary files in template/.
-pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/game-testing/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
+pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/game-testing/SKILL.md", ".agents/skills/maps/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
 /// A play script that opens the first scene. It passes from the first moment, and shows the form.
 const OPENS: &str = "tests/opens.play.yaml";
 /// Documents to start from and fill in, and the script for a project that gets the first scene.

@@ -11,7 +11,8 @@ async function start(size = small, scene = "play-me") {
   await app.waitFor("role:tab[game-design.md]");
   await app.keyboard.press("mod+k");
   await app.waitFor("label:Find");
-  await app.type("label:Find", scene);
+  // With its folder, since a map or a level may be called the same.
+  await app.type("label:Find", scene.includes(".") ? scene : `scenes/${scene}`);
   await app.wait(150);
   await app.keyboard.press("enter");
   await app.waitFor(`role:tab[${scene}]`);
@@ -318,7 +319,7 @@ test("what is typed and not saved is what runs, and wrong code is told before", 
   await app.wait(300);
   // The last scene was none, so the first one would play.
   await app.keyboard.press("mod+k");
-  await app.type("label:Find", "level");
+  await app.type("label:Find", "scenes/level");
   await app.wait(150);
   await app.keyboard.press("enter");
   await app.waitFor("role:tab[level]");

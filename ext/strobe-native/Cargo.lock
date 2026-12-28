@@ -3234,6 +3234,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strobe-game",
+ "strobe-map",
  "strobe-player",
  "strobe-sound",
 ]
@@ -3270,6 +3271,15 @@ dependencies = [
  "bytemuck",
  "strobe-player",
  "wgpu",
+]
+
+[[package]]
+name = "strobe-map"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "strobe-table",
 ]
 
 [[package]]

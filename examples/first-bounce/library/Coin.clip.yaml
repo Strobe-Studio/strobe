@@ -1,0 +1,15 @@
+strobe: 1
+name: Coin
+size: [24, 24]
+fps: 24
+length: 1
+settings:
+  - {name: worth, type: number, value: 1, min: 0}
+layers:
+  - id: layer-1
+    name: Coin
+    keys:
+      - at: 1
+        shapes:
+          - {id: edge, kind: ellipse, x: 0, y: 0, w: 24, h: 24, fill: "#f97316"}
+          - {id: face, kind: ellipse, x: 3, y: 3, w: 18, h: 18, fill: "#facc15"}

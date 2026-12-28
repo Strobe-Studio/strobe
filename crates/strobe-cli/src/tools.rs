@@ -81,7 +81,7 @@ pub const TEXT: &str = "text/plain";
 fn schema(needs: &[&str], fields: Value) -> Value { json!({ "type": "object", "properties": fields, "required": needs, "additionalProperties": false }) }
 
 const SCENE: &str = "The scene or clip, such as scenes/first-bounce.scene.yaml.";
-const KINDS: [&str; 13] = ["scene", "clip", "doc", "text", "code", "table", "image", "sound", "music", "font", "video", "model", "other"];
+const KINDS: [&str; 15] = ["scene", "clip", "doc", "text", "code", "table", "map", "tiles", "image", "sound", "music", "font", "video", "model", "other"];
 
 pub const TOOLS: &[Tool] = &[
     Tool { name: "project", about: "Shows the project's files, documents and scenes, and whether something is wrong.", group: Group::Look, changes: false, front: true,
@@ -345,7 +345,7 @@ fn project(p: &Project) -> Result<Answer, Wrong> {
     let docs: Vec<(&str, Option<String>)> = of("doc").map(|f| (f.path.as_str(), title(f))).collect();
     let scenes: Vec<(&str, Result<Scene, String>)> = of("scene").map(|f| (f.path.as_str(), p.scene(&f.path).map(|s| s.0))).collect();
     let found = check(p).len();
-    let named = |(k, n): &(&str, usize)| match *k { "sound" | "scene" | "clip" | "doc" | "table" | "image" | "font" | "video" | "model" => many(*n, k), "music" => format!("{n} music"), k => format!("{n} {k}") };
+    let named = |(k, n): &(&str, usize)| match *k { "sound" | "scene" | "clip" | "doc" | "table" | "map" | "image" | "font" | "video" | "model" => many(*n, k), "music" => format!("{n} music"), "tiles" => many(*n, "tile set"), k => format!("{n} {k}") };
     let mut out = format!("{}, in {}\nFiles: {}\n", p.name(), p.root().display(), if counts.is_empty() { "none".into() } else { counts.iter().map(named).collect::<Vec<_>>().join(", ") });
     let mut part = |title: &str, kind: &str, rows: Vec<(&str, String)>| {
         if rows.is_empty() { return }

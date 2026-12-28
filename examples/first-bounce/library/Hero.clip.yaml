@@ -1,0 +1,14 @@
+strobe: 1
+name: Hero
+size: [32, 48]
+fps: 24
+length: 1
+layers:
+  - id: layer-1
+    name: Hero
+    keys:
+      - at: 1
+        shapes:
+          - {id: shadow, kind: ellipse, x: 4, y: 40, w: 24, h: 8, fill: "#1f243055"}
+          - {id: body, kind: rect, x: 8, y: 20, w: 16, h: 24, fill: "#ef4444"}
+          - {id: head, kind: ellipse, x: 6, y: 2, w: 20, h: 20, fill: "#fde7c3"}

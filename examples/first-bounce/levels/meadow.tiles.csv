@@ -1,0 +1,7 @@
+tile,letter,show,covers,high,slope,set,walk,cost
+grass,g,library/tiles/grass.svg,,,,,yes,1
+water,w,library/tiles/Water.clip.yaml,,,,tone=#4aa8d8,no,
+road,r,library/tiles/road.svg,,,,,yes,0.5
+ramp-north,n,library/tiles/ramp-north.svg,,,north,,yes,2
+tree,t,library/tiles/tree.svg,,3,,,no,
+house,H,library/tiles/house.svg,3x2,4,,,no,

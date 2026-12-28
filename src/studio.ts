@@ -5,7 +5,7 @@ import { Studio } from "strobe-native";
 import { readSettings, setting } from "./settings";
 
 /** What a tab shows. "play" is the running game and "preferences" the settings, which are no files. */
-export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play" | "preferences";
+export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "map" | "tiles" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play" | "preferences";
 /** Whether a file is a drawing with a stage and a timeline: a scene or a clip. The engine holds both the same way. */
 export const isDrawing = (kind?: Kind) => kind === "scene" || kind === "clip";
 /** How the files of scenes and clips end. Nothing else in the window knows. */

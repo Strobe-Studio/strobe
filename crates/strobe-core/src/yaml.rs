@@ -52,6 +52,13 @@ pub(crate) fn line_in(text: &str, tree: &Node, path: &[&str]) -> Option<usize> {
     Some(line_at(text, at))
 }
 
+/// The line of one row of a text after a |, from 0. In a text written another way, the line of its name.
+pub(crate) fn row_in(text: &str, tree: &Node, path: &[&str], row: usize) -> Option<usize> {
+    let mut node = tree;
+    for name in path { node = &node.entries()[node.find(name)?].node; }
+    if matches!(node.what, What::One(Style::Rows, _)) && text[node.start..].starts_with('|') { Some(line_at(text, node.start) + 1 + row) } else { line_in(text, tree, path) }
+}
+
 /// Changes one value, or takes it out. Every other line stays as it is.
 pub fn set(text: &str, path: &[&str], new: Option<&Value>) -> Result<String, Wrong> {
     set_all(text, &[(path.iter().map(|p| p.to_string()).collect(), new.cloned())])
@@ -108,6 +115,36 @@ pub fn rename(text: &str, path: &[&str], to: &str) -> Result<String, Wrong> {
     let get = |v: &Value, path: &[&str]| path.iter().try_fold(v, |v, n| v.get(*n)).cloned();
     if read(&new).ok().and_then(|v| get(&v, &place)) != get(&value(&tree, false), path) { return wrong(line_at(&now, e.start), "This name cannot be changed here. Nothing was written. Change it by hand.") }
     Ok(new)
+}
+
+/// Puts what is in a section into another order. Each takes its lines along, and the comments right above them.
+pub(crate) fn order(text: &str, path: &[&str], names: &[&str]) -> Result<String, Wrong> {
+    let now = ended(text);
+    let tree = tree(&now)?;
+    let mut node = &tree;
+    for n in path { match node.find(n) { Some(i) => node = &node.entries()[i].node, None => return wrong(1, format!("There is no {n} here.")) } }
+    let entries = node.entries();
+    let cannot = || wrong(line_at(&now, node.start), "What is here cannot be put into another order. Nothing was written. Change it by hand.");
+    let (Some(first), Some(last)) = (entries.first(), entries.last()) else { return cannot() };
+    if !node.is(Shape::Block) || node.list() || names.len() != entries.len() || !now[line_start(&now, first.start)..first.start].trim().is_empty() { return cannot() }
+    // Where the lines of each begin. What is before the first one stays.
+    let mut from = vec![];
+    let mut least = 0;
+    for e in entries {
+        let mut at = line_start(&now, e.start);
+        while at > least {
+            let above = line_start(&now, at - 1);
+            if above < least || !now[above..at].trim_start().starts_with('#') { break }
+            at = above;
+        }
+        from.push(at);
+        least = next_line(&now, e.end());
+    }
+    from.push(next_line(&now, last.end()));
+    let mut out = String::with_capacity(now.len());
+    out += &now[..from[0]];
+    for n in names { let Some(i) = node.find(n) else { return cannot() }; out += &now[from[i]..from[i + 1]]; }
+    Ok(out + &now[from[entries.len()]..])
 }
 
 /// A whole new file, with a line for each name.
@@ -218,17 +255,24 @@ struct Open { list: bool, shape: Shape, start: usize, line: usize, entries: Vec<
     /// A name that waits for its value: itself, its bytes and what is after the colon.
     name: Option<(String, usize, usize, Option<usize>)> }
 
-pub(crate) fn tree(text: &str) -> Result<Node, Wrong> {
+pub(crate) fn tree(text: &str) -> Result<Node, Wrong> { tree_of(text, usize::MAX) }
+
+/// The same for a text from strangers: with more than `most` values it is refused, before they fill the memory.
+pub(crate) fn tree_of(text: &str, most: usize) -> Result<Node, Wrong> {
     if text.len() > MAX_TEXT { return wrong(1, "This file is larger than 8 MB.") }
     // The lines between them would be read as something else.
     if text.contains("<<<<<<<") && let Some(i) = text.lines().position(|l| l.starts_with("<<<<<<<")) {
         return wrong(i + 1, "Two versions of this file were put together here and nobody chose. Keep one, and delete the lines with <<<<<<<, ======= and >>>>>>>.")
     }
     // The parser counts characters, and here bytes count.
-    let bytes: Option<Vec<u32>> = (!text.is_ascii()).then(|| text.char_indices().map(|(i, _)| i as u32).chain([text.len() as u32]).collect());
-    match events(text, text, bytes.as_deref()) {
+    let bytes: Option<Vec<u32>> = (!text.is_ascii()).then(|| {
+        let mut all = Vec::with_capacity(text.chars().count() + 1);
+        all.extend(text.char_indices().map(|(i, _)| i as u32).chain([text.len() as u32]));
+        all
+    });
+    match events(text, text, bytes.as_deref(), most) {
         // JSON writes a character such as 😀 as two halves, which YAML does not know.
-        Err(w) if text.contains("\\ud") || text.contains("\\uD") => match joined(text) { Some((other, places)) => events(text, &other, Some(&places)), None => Err(w) },
+        Err(w) if text.contains("\\ud") || text.contains("\\uD") => match joined(text) { Some((other, places)) => { drop(bytes); events(text, &other, Some(&places), most) }, None => Err(w) },
         done => done,
     }
 }
@@ -255,9 +299,9 @@ fn joined(text: &str) -> Option<(String, Vec<u32>)> {
 }
 
 /// Reads `parsed`, whose characters are at `places` in `text`.
-fn events(text: &str, parsed: &str, places: Option<&[u32]>) -> Result<Node, Wrong> {
+fn events(text: &str, parsed: &str, places: Option<&[u32]>, most: usize) -> Result<Node, Wrong> {
     let byte = |i: usize| match places { Some(p) => p[i.min(p.len() - 1)] as usize, None => i.min(text.len()) };
-    let (mut open, mut root, mut documents): (Vec<Open>, Option<Node>, usize) = (vec![], None, 0);
+    let (mut open, mut root, mut documents, mut values): (Vec<Open>, Option<Node>, usize, usize) = (vec![], None, 0, 0);
     for event in Parser::new_from_str(parsed) {
         let (event, span) = event.map_err(|e| explained(text, &e, &open))?;
         let (line, start, end) = (span.start.line(), byte(span.start.index()), byte(span.end.index()));
@@ -315,6 +359,8 @@ fn events(text: &str, parsed: &str, places: Option<&[u32]>) -> Result<Node, Wron
             }
             _ => continue,
         };
+        values += 1;
+        if values > most { return wrong(line, format!("This file has more than {most} values.")) }
         let Some(o) = open.last_mut() else { root = Some(node); continue };
         let entry = match o.name.take() {
             Some((name, start, named, after)) => Entry { name, start, named, after, node: at(node, after.unwrap_or(named)) },
@@ -396,6 +442,25 @@ pub(crate) fn value(node: &Node, words: bool) -> Value {
         }
     }
     if node.nothing() { Value::Object(Map::new()) } else { inner(node, words) }
+}
+
+/// The same, but `words` says by the way to a value whether it is text as it is written, without quotes too.
+pub(crate) fn value_where(node: &Node, words: &dyn Fn(&[&str]) -> bool) -> Value {
+    fn inner<'a>(node: &'a Node, way: &mut Vec<&'a str>, words: &dyn Fn(&[&str]) -> bool) -> Value {
+        match &node.what {
+            What::Many { list: false, entries, .. } => Value::Object(entries.iter().map(|e| {
+                way.push(&e.name);
+                let v = inner(&e.node, way, words);
+                way.pop();
+                (e.name.clone(), v)
+            }).collect()),
+            What::Many { entries, .. } => entries.iter().map(|e| inner(&e.node, way, words)).collect(),
+            What::One(Style::Plain, w) if !words(way) => plain(w),
+            What::One(Style::Nothing, _) => Value::Null,
+            What::One(_, w) => Value::String(w.clone()),
+        }
+    }
+    if node.nothing() { Value::Object(Map::new()) } else { inner(node, &mut vec![], words) }
 }
 
 /// A name with its value, for whoever looks for slips.

@@ -4,6 +4,7 @@ pub mod check;
 pub mod editor;
 pub mod guides;
 pub mod live;
+pub mod maps;
 pub mod project;
 pub mod scene_text;
 pub mod scenes;

@@ -20,6 +20,7 @@ The table of folders and the rules for names are in `AGENTS.md`. Folders inside 
 | How that sound is cut, how loud and how high it is | `audio/jump.wav.yaml`, see below |
 | The project's name, and settings for everyone in it | `strobe.yaml` in the top folder |
 | A song as notes, and as a recording | `music/theme.mid`, `music/theme.ogg` |
+| A map made of tiles, and the list of its tiles | `levels/hill.map.yaml`, `levels/meadow.tiles.csv` |
 | Enemy health and speed | `data/enemies.csv` |
 | A photo, or a video of a walk to learn from | `references/walk.mp4` |
 | A picture you drew only to check your work | outside the project |

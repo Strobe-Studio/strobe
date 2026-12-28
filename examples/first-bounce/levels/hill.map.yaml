@@ -1,0 +1,34 @@
+strobe: 1
+name: Hill
+size: [8, 5]
+view: {kind: iso, size: [64, 32], up: 16}
+tiles: levels/meadow.tiles.csv
+heights: |
+  00000000
+  00011100
+  00012100
+  00011100
+  00000000
+layers:
+  ground:
+    name: Ground
+    legend: {g: grass, w: water, r: road}
+    rows: |
+      ggggggww
+      ggggggww
+      rrrrgggw
+      gggrgggg
+      gggrgggg
+  things:
+    name: Things
+    legend: {t: tree, H: house}
+    rows: |
+      t.......
+      ....t...
+      ........
+      H.......
+objects:
+  start: {clip: library/Hero.clip.yaml, at: [1, 2]}
+  coin-1: {clip: library/Coin.clip.yaml, at: [4.5, 1.5], set: {worth: 5}}
+  way-in: {kind: start, at: [1, 3], data: {side: player, order: 1}}
+  trap: {kind: danger, at: [5, 2], covers: [2, 1], data: {damage: 10, stops: "@coin-1"}}

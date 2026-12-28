@@ -19,7 +19,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
 | `fonts/` | Font files, with their licences. |
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
-| `levels/` | Levels, as text or tables. |
+| `levels/` | Maps, as `name.map.yaml`, and their tile sets, as `name.tiles.csv`. Other levels, as text or tables. |
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |
 | `tests/` | Tests: `name.test.ts` for rules, `name.play.yaml` for play scripts. |
 
@@ -58,6 +58,7 @@ The same commands are there over MCP: Claude Code and opencode find them by them
 | Making or showing a clip: things used twice, settings, buttons, menus, actions | `.agents/skills/clips/SKILL.md` |
 | Writing or changing code, or playing the game by a script | `.agents/skills/game-code/SKILL.md` |
 | Testing: after changing code, a level or a table, or when mending a mistake | `.agents/skills/game-testing/SKILL.md` |
+| Making or changing a map of tiles, or its tile set | `.agents/skills/maps/SKILL.md` |
 | Drawing a character, a thing or a background | `.agents/skills/drawing/SKILL.md` |
 | Writing or changing a document | `.agents/skills/documents/SKILL.md` |
 | Reading or changing a setting: how new drawings and scenes begin, sizes, saving, playing | `.agents/skills/settings/SKILL.md` |

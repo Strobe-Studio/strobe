@@ -1,5 +1,5 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
-use crate::{script, settings};
+use crate::{maps, script, settings};
 use crate::project::{Entry, Project, read_art, read_picture, within};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -50,6 +50,32 @@ pub fn check(project: &Project) -> Vec<Finding> {
         }
         art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
         pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
+    }
+    // What a tile shows, or an object: the same questions as for an instance in a scene.
+    let mut shown = |scene: &Scene| -> BTreeSet<String> {
+        let (mut wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
+        let who = scene.name.as_str();
+        wrong.extend(scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.sounds()).filter(|n| !words.contains(n)).filter_map(|n| Some(format!("{who} {}", missing(n)?))));
+        art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
+        pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
+        wrong
+    };
+    let mut sets = HashMap::new();
+    for f in files.iter().filter(|f| f.kind == "tiles") {
+        match project.tiles(&f.path) {
+            Ok((set, _)) => { for e in maps::tiles_wrong(&set, &mut shown) { say(&f.path, None, e); } sets.insert(f.path.as_str(), set); }
+            Err(e) => say(&f.path, None, e),
+        }
+    }
+    for f in files.iter().filter(|f| f.kind == "map") {
+        let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
+        match maps::open(&text) {
+            Err(w) => say(&f.path, Some(w.line as u32), w.says),
+            Ok((map, tree)) => {
+                if let Some(e) = missing(&map.tiles) { say(&f.path, maps::line(&text, &tree, &["tiles"]), e); }
+                for (line, e) in maps::wrong(&map, sets.get(map.tiles.as_str()), &text, &tree, &mut shown) { say(&f.path, line, e); }
+            }
+        }
     }
     let within = within(&scenes.iter().map(|(path, (_, s))| (*path, s)).collect());
     for name in scenes.iter().filter(|(_, (kind, _))| *kind == "clip").map(|(path, _)| *path) {
@@ -289,6 +315,8 @@ fn misplaced(f: &Entry, there: &HashSet<&str>) -> Option<String> {
         "video" => ("videos belong", &["references"]),
         "model" => ("3D files belong", &["references"]),
         "table" => ("tables belong", &["data", "levels"]),
+        "map" => ("maps belong", &["levels"]),
+        "tiles" => ("tile sets belong", &["levels"]),
         // Settings of tools, such as vite.config.ts.
         "code" if folder.is_empty() && name.contains(".config.") => return None,
         // Tests of rules, and what helps them. The game never loads them.
@@ -346,7 +374,7 @@ mod tests {
     fn everything_has_a_folder() {
         let there = HashSet::from(["library/Ball.clip.json", "library/ui/Button.clip.json", "scenes/level-1.scene.json"]);
         let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) }, &there);
-        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "logic/ai/b.js", "library/Ball.ts", "library/ui/Button.ts", "scenes/level-1.ts", "references/old.ts", "vite.config.ts", "strobe.yaml", "levels/a.json", "opencode.json", "art.psd", "tests/a.test.ts", "tests/ai/help.test.ts", "logic/a.test.ts"] { assert_eq!(at(good), None, "{good}"); }
-        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("library/Bal.ts", "belongs to no clip. Code of its own goes in logic/."), ("library/Button.ts", "logic/"), ("scenes/level-2.ts", "belongs to no scene. Code of its own goes in logic/."), ("library/Ball.js", "ends in .ts"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/"), ("library/Ball.test.ts", "belongs in tests/"), ("a.test.ts", "belongs in tests/"), ("tests/help.ts", "called help.test.ts"), ("logic/a.test.js", ".test.ts")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
+        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "levels/a.map.yaml", "levels/b/a.tiles.csv", "references/a.map.yaml", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "logic/ai/b.js", "library/Ball.ts", "library/ui/Button.ts", "scenes/level-1.ts", "references/old.ts", "vite.config.ts", "strobe.yaml", "levels/a.json", "opencode.json", "art.psd", "tests/a.test.ts", "tests/ai/help.test.ts", "logic/a.test.ts"] { assert_eq!(at(good), None, "{good}"); }
+        for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/a.map.yaml", "maps belong in levels/"), ("data/a.tiles.csv", "tile sets belong in levels/"), ("data/rules.ts", "logic/"), ("library/Bal.ts", "belongs to no clip. Code of its own goes in logic/."), ("library/Button.ts", "logic/"), ("scenes/level-2.ts", "belongs to no scene. Code of its own goes in logic/."), ("library/Ball.js", "ends in .ts"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/"), ("library/Ball.test.ts", "belongs in tests/"), ("a.test.ts", "belongs in tests/"), ("tests/help.ts", "called help.test.ts"), ("logic/a.test.js", ".test.ts")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
     }
 }

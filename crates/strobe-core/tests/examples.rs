@@ -2,6 +2,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use strobe_core::project::{GUIDES, STARTERS};
+use strobe_core::maps::{map_text, read_map};
 use strobe_core::{Project, check, scene_text};
 use strobe_player::Art;
 
@@ -32,8 +33,12 @@ fn whole(block: &str) -> String {
 
 #[test]
 fn examples_are_tidy() {
-    let path = Path::new(EXAMPLE).join("scenes/first-bounce.scene.yaml");
-    same(path.clone(), &tidy(&fs::read_to_string(&path).unwrap()).unwrap());
+    for path in ["scenes/first-bounce.scene.yaml", "library/Hero.clip.yaml", "library/Coin.clip.yaml", "library/tiles/Water.clip.yaml"].map(|p| Path::new(EXAMPLE).join(p)) {
+        same(path.clone(), &tidy(&fs::read_to_string(&path).unwrap()).unwrap());
+    }
+    // The map and the tile set are those of the guide.
+    let guide = GUIDES.iter().find(|g| g.0.contains("/maps/")).unwrap().1;
+    for (language, path) in [("yaml", "levels/hill.map.yaml"), ("csv", "levels/meadow.tiles.csv")] { same(Path::new(EXAMPLE).join(path), &format!("{}\n", blocks(guide, language)[0])); }
 }
 
 #[test]
@@ -56,6 +61,7 @@ fn the_template_is_whole_and_its_examples_work() {
         for b in blocks(text, "yaml").into_iter().filter(|b| !path.contains("/settings/") && !b.contains("\nsteps:\n")) {
             // The settings of a sound, in the guide to where files go.
             if path.contains("/project-layout/") { assert!(!strobe_sound::Tuning::from_value(&strobe_core::yaml::read(b).unwrap()).unwrap().is_plain()); continue }
+            if path.contains("/maps/") { assert_eq!(map_text(&read_map(b).unwrap(), None).unwrap().trim_end(), b); continue }
             scenes += 1;
             let text = whole(b);
             assert_eq!(tidy(&text).unwrap_or_else(|e| panic!("{path}: {e}\n{text}")), text, "{path}: not in the form that Strobe writes");

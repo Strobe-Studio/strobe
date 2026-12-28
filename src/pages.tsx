@@ -87,7 +87,7 @@ export function TextPage(props: { path: string }) {
   const t = textOf(props.path)!;
   // Asked once: a new list of files must not build the editor again, which would bring back older text.
   const doc = untracked(() => kindOf(t.path) === "doc");
-  const table = untracked(() => kindOf(t.path) === "table");
+  const table = untracked(() => ["table", "tiles"].includes(kindOf(t.path)));
   /** A table is shown as one until its text is asked for, or a place in it. */
   const cells = signal(table);
   effect(() => {

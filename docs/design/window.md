@@ -40,8 +40,9 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | doc | .md | the Markdown page |
 | scene | scenes/*.scene.yaml | tools, stage, timeline |
 | clip | library/*.clip.yaml | tools, stage, timeline |
+| map | levels/*.map.yaml | code editor, until 922 |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
-| table | .csv .tsv | rows and columns to look at, or its text to change it, until 380 |
+| table, tiles | .csv .tsv, levels/*.tiles.csv | rows and columns to look at, or its text to change it, until 380 |
 | image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
 | the running game | not a file | the tab **Play**, see below |
 | the settings | not a file | the tab **Preferences**, see below |
@@ -52,7 +53,7 @@ Folders and files starting with a dot are not listed, nor are the settings besid
 
 ## Shared pieces
 
-- `FileEntry = { path: string; kind: Kind }`, `Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other"`. Sorted by path, folders are worked out from the path.
+- `FileEntry = { path: string; kind: Kind }`, `Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "map" | "tiles" | "image" | "sound" | "music" | "font" | "video" | "model" | "other"`. Sorted by path, folders are worked out from the path.
 - The engine keeps several scenes open. `Studio.openScene(path)` makes one current and keeps its undo steps; `Studio.closeScene(path)` lets go of it. All other scene calls act on the current one, as before.
 - `src/markdown.tsx` exports `MarkdownEditor(props: { text: string; onChange: (text: string) => void; onBlur?: () => void; onLink?: (name: string) => void; label?: string })`. A change of `text` from outside replaces the content and keeps the cursor as near as it can. It imports nothing from `studio.ts`.
 

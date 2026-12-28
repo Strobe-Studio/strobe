@@ -54,7 +54,7 @@ const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
 export const kindOf = (path: string): Kind => (path === PLAY ? "play" : path === PREFERENCES ? "preferences" : isMine(path) ? "text" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
-export const isText = (path: string) => ["doc", "text", "code", "table"].includes(kindOf(path));
+export const isText = (path: string) => ["doc", "text", "code", "table", "map", "tiles"].includes(kindOf(path));
 /** A file's name as it is shown: with its extension, except for scenes and clips. */
 export const nameOf = (path: string) => (path === PREFERENCES ? "Preferences" : isMine(path) ? path.slice(MINE.length) : path.split("/").pop()!.replace(DRAWING, ""));
 export const isUnsaved = (path: string) => !!unsavedScenes()[path] || textOf(path)?.saved() === false;

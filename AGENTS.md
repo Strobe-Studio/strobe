@@ -12,7 +12,7 @@
 - What people or agents write by hand (settings, scenes, clips, boards, maps, songs, layered sounds, play scripts, text styles) is YAML, read and changed only through `yaml.rs` of `strobe-core`, which keeps comments. It must be easy enough for a small model: few quotes and brackets, and a mistake is named with its line. Old projects may still have scenes and clips as JSON; `strobe to-yaml` changes them over. Only programs exchange JSON, and finished games contain it. Why: `docs/design/settings.md`.
 - Words on screen are short and plain. Errors say what happened and what to do.
 - No cost, rights or safety features; those are the user's business.
-- The editor is AGPL-3.0. `strobe-player`, `strobe-gpu`, `strobe-sound`, `strobe-table` and `strobe-game` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.
+- The editor is AGPL-3.0. `strobe-player`, `strobe-gpu`, `strobe-sound`, `strobe-table`, `strobe-map` and `strobe-game` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.
 - Write your own code. Do not copy from other editors.
 - Do not commit, push or change branches unless you were asked to.
 
@@ -24,6 +24,7 @@
 | `crates/strobe-gpu` | Draws a scene with the graphics card. |
 | `crates/strobe-sound` | Reads, mixes and plays sound, for the speaker and for videos alike. No system packages needed. |
 | `crates/strobe-table` | Reads tables: a CSV's text in, cells out. Depends on nothing. |
+| `crates/strobe-map` | Maps made of tiles and their tile sets, and where a tile is on the screen. `maps.rs` of `strobe-core` reads and writes their YAML. |
 | `crates/strobe-game` | A running game: clips that play, stop and move on their own. With the feature `quick` also their TypeScript, through `js/strobe.js`. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
 | `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column, and opened as a game or played by a script. It also runs a project's tests. Never part of a finished game. |

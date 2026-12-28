@@ -205,7 +205,7 @@ impl Project {
         // An old one that could not be changed over still counts.
         let mut starter = if own_file(&p.root).exists() { vec![] } else { vec![(FILE, Self::starter(&name))] };
         starter.extend(GUIDES.iter().map(|(path, text)| (*path, text.to_string())));
-        starter.extend(STARTERS.iter().map(|(path, text)| (*path, text.replace("{name}", &name))));
+        starter.extend(STARTERS.iter().filter(|(path, _)| *path != OPENS || !has_scene).map(|(path, text)| (*path, text.replace("{name}", &name))));
         if !has_scene { starter.push((FIRST, scene_text::write(FIRST, &Scene::new("Scene 1"), &Notes::default()))); }
         for (path, text) in starter {
             // A link counts as there, wherever it leads.
@@ -550,9 +550,11 @@ pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String
 
 macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!(concat!("../template/", $path)))),*] } }
 /// The guides for agents that every project gets. They are ordinary files in template/.
-pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
-/// Documents to start from and fill in.
-pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md"];
+pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/game-testing/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
+/// A play script that opens the first scene. It passes from the first moment, and shows the form.
+const OPENS: &str = "tests/opens.play.yaml";
+/// Documents to start from and fill in, and the script for a project that gets the first scene.
+pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md", "tests/opens.play.yaml"];
 
 pub(crate) fn read_art(project: &Project, name: &str) -> Result<Art, String> { Art::parse(&project.read(name)?.0) }
 pub(crate) fn read_picture(project: &Project, name: &str) -> Result<Picture, String> { Picture::parse(&project.bytes(name)?.0) }

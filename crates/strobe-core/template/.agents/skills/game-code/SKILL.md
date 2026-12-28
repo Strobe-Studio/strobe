@@ -102,7 +102,7 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 
 ## Check it
 
-After changing code: `strobe check`, then `strobe play --all`. After making a level or a rule: write a play script for it, short, that would fail without it.
+After changing code: `strobe test`. It checks the project, runs the rule tests and plays every script in `tests/`. A new rule gets a rule test and a new level a play script, short, that would fail without it. What to test and how: `.agents/skills/game-testing/SKILL.md`.
 
 `tests/level-1.play.yaml`:
 

@@ -28,6 +28,16 @@ There is no testing language of our own. These two modules are in Node's own doc
 
 Tried with a real game: its 49 tests, written for Node, ran unchanged in the engine Strobe uses, with 60 lines of our own under them. 48 of them took 0.1 seconds together. Whole battles are slow in it: 150 ms each, about 20 times as long as in Node. So `many` uses all processors, and somebody who wants ten thousand games can let Node play the same file.
 
+## Hundreds of games
+
+`many("a battle ends", 300, (seed) => { … })` is one test that plays a game with each seed from 1 on, and `random.seed` is the seed too. What is decided about it:
+
+- **The answer does not depend on the computer.** The seeds are shared out in pieces of 5 to 50, by their count alone, each piece in an engine of its own. After a failure the next game gets a new engine. All are played, but no more after 20 failures, and those are always the 20 with the smallest seeds.
+- What stands around a test (`beforeEach` and so on) stands around each game.
+- The time, 120 seconds or `timeout`, is for all games of one `many` together. A game that took at least half of it is told as a loop without end, with its seed; otherwise the answer says how many games were done.
+- The smallest seed that failed is played once more by itself before it is told. If it passes then, a value in `logic/` outlives a game, and the answer says so.
+- `--seed 17` plays that game of every `many` that was chosen and nothing else: no check, no play scripts. `--games 5000` plays more, and does not change the time.
+
 ## Rules that must hold
 
 - **Each test starts fresh:** its own engine, the seed 1, nothing left from the test before.
@@ -40,6 +50,7 @@ Tried with a real game: its 49 tests, written for Node, ran unchanged in the eng
 ## Agents know about it
 
 - `AGENTS.md` in every project says it near the top; the skill `game-testing` says how. Its description names the moments that call it up.
+- Projects made before get the skill and the rule with `strobe guides --add`, which never writes over a guide that is there. `strobe check` and `strobe test` have a note about it, which is no finding, when a project has code and its `AGENTS.md` does not name `strobe test`.
 - `strobe test` is a tool over MCP as well, through the one list of commands (067, 068; 566 adds it), with a short answer.
 - Strobe runs no tests by itself after an agent changed something: the agent does, because the guides tell it to. A person runs them in the window (569).
 

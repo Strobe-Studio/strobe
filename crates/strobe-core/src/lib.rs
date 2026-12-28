@@ -2,6 +2,7 @@
 //! The app sends it commands, and the command line and MCP server will send the same ones.
 pub mod check;
 pub mod editor;
+pub mod guides;
 pub mod live;
 pub mod project;
 pub mod scene_text;

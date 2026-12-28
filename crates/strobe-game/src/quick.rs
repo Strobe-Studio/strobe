@@ -351,7 +351,7 @@ pub const TEST_MODULES: &[(&str, &[&str])] = &[
     ("node:assert/strict", ASSERT),
     ("node:assert", ASSERT),
     ("node:fs", &["readFileSync"]),
-    ("strobe/test", &["near"]),
+    ("strobe/test", &["near", "many"]),
 ];
 const ASSERT: &[&str] = &["default", "ok", "equal", "notEqual", "deepEqual", "notDeepEqual", "strictEqual", "deepStrictEqual", "match", "doesNotMatch", "throws", "doesNotThrow", "rejects", "fail"];
 /// How the name of a file with rule tests ends.
@@ -359,7 +359,9 @@ pub const TEST_END: &str = ".test.ts";
 
 /// A test in a file. Its name begins with those of the `describe` around it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Found { pub name: String, pub line: u32, pub skip: bool, pub only: bool, pub limit: Option<Duration> }
+pub struct Found { pub name: String, pub line: u32, pub skip: bool, pub only: bool, pub limit: Option<Duration>,
+    /// It is a `many`: a game that is played so many times, with the seeds from 1 on.
+    pub games: Option<u32> }
 
 /// Why a test or its file failed, and where. `from` is the test's own place when the error came from the game's code.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -446,23 +448,29 @@ impl<'a> Tests<'a> {
     /// The tests in the order in which the file has them.
     pub fn list(&self) -> Result<Vec<Found>, String> {
         #[derive(serde::Deserialize)]
-        struct One { name: String, stack: String, skip: bool, only: bool, timeout: Option<f64> }
+        struct One { name: String, stack: String, skip: bool, only: bool, timeout: Option<f64>, games: Option<u32> }
         let text = self.context.with(|ctx| self.list.clone().restore(&ctx).and_then(|f| f.call::<_, String>(())).catch(&ctx).map_err(|e| trouble(&e, "").says))?;
         let all: Vec<One> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         Ok(all.into_iter().map(|t| Found {
             line: host::places(&t.stack).find(|p| p.0 == self.file).map_or(0, |p| p.1),
-            name: t.name, skip: t.skip, only: t.only, limit: t.timeout.map(|ms| Duration::from_secs_f64(ms / 1000.0)),
+            name: t.name, skip: t.skip, only: t.only, limit: t.timeout.map(|ms| Duration::from_secs_f64(ms / 1000.0)), games: t.games,
         }).collect())
     }
 
-    /// Runs one of them, by its place in the list. It may take as long as `limit` says.
-    pub fn run(&mut self, index: usize, test: &Found, limit: Duration) -> Result<(), Fault> {
+    /// Runs one of them, by its place in the list. It may take as long as `limit` says. Of a `many` it is the game with
+    /// this seed. What the games before it printed is forgotten.
+    pub fn run(&mut self, index: usize, test: &Found, seed: Option<u32>, limit: Duration) -> Result<(), Fault> {
         self.shared.limit.set(limit);
         self.shared.begin();
+        if seed.is_some() { self.shared.out.borrow_mut().clear(); }
         let (file, line) = (self.file, test.line);
         let promise = self.context.with(|ctx| {
             let tell = self.tell.clone().restore(&ctx);
-            let run = self.run.clone().restore(&ctx).and_then(|f| f.call::<_, Promise>((index as u32, test.name.as_str())));
+            let run = self.run.clone().restore(&ctx).and_then(|f| match seed {
+                // As a u32 the engine would take a large one for a negative number.
+                Some(seed) => f.call::<_, Promise>((index as u32, test.name.as_str(), f64::from(seed))),
+                None => f.call((index as u32, test.name.as_str())),
+            });
             run.map(|p| Persistent::save(&ctx, p)).catch(&ctx).map_err(|e| self.shared.fault_of(&ctx, tell.ok().as_ref(), &e, file, line))
         })?;
         // All that waits, also what the test itself does not wait for.

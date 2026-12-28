@@ -16,10 +16,14 @@ fn args(list: &[String]) -> Result<(Vec<String>, What, bool), String> {
             "--json" => json = true,
             "--only" => what.only = Some(match it.next().map(String::as_str) { Some("check") => Part::Check, Some("rules") => Part::Rules, Some("play") => Part::Play, _ => return Err("--only needs check, rules or play.".into()) }),
             "--seconds" => what.most = it.next().and_then(|n| n.parse().ok()).filter(|n| (0.0..=86400.0).contains(n)).map(Duration::from_secs_f64).ok_or("--seconds needs a number from 0 to 86400.")?,
-            w if w.starts_with("--") => return Err(format!("strobe test does not know {w}. It takes --only, --seconds and --json.")),
+            "--seed" => what.seed = Some(it.next().and_then(|n| n.parse().ok()).ok_or("--seed needs a whole number from 0 to 4294967295.")?),
+            "--games" => what.games = Some(it.next().and_then(|n| n.parse().ok()).filter(|n| (1..=1_000_000).contains(n)).ok_or("--games needs a whole number from 1 to 1000000.")?),
+            w if w.starts_with("--") => return Err(format!("strobe test does not know {w}. It takes --only, --seed, --games, --seconds and --json.")),
             w => plain.push(w.to_owned()),
         }
     }
+    if what.seed.is_some() && what.games.is_some() { return Err("--seed plays one game and --games many. Give one of them.".into()) }
+    if what.seed.is_some() && what.only.is_some_and(|o| o != Part::Rules) { return Err("--seed plays one game of a rule test. Leave out --only.".into()) }
     Ok((plain, what, json))
 }
 
@@ -46,15 +50,27 @@ pub fn run(list: &[String]) -> i32 {
     let refuse = |says: String| { if list.iter().any(|a| a == "--json") { say!("{}", json!({ "ok": false, "error": says })); } else { complain!("{says}"); } NOT_STARTED };
     let (project, what, json) = match told { Ok(t) => t, Err(e) => return refuse(e) };
     let t = test(&project, &what, &mut |_| {});
+    if let Some(seed) = what.seed && t.count() == 0 && t.not_run.is_empty() && t.rules.as_ref().is_none_or(|r| r.failed.is_empty()) {
+        return refuse(format!("No test here{} plays many games, so there is none with the seed {seed}. See: .agents/skills/game-testing/SKILL.md", if what.words.is_empty() { String::new() } else { format!(" with {} in its path or name", what.words.join(" or ")) }))
+    }
     // A word with a mistake in it must not look as if all were well.
     if !what.words.is_empty() && what.only != Some(Part::Check) && t.count() == 0 && t.not_run.is_empty() && t.rules.as_ref().is_none_or(|r| r.failed.is_empty()) {
         return refuse(format!("No test has {} in its path or name.", what.words.join(" or ")))
     }
-    if json { say!("{}", data(&t)); } else { say!("{}", answer(&t, &what)); }
+    let note = strobe_core::guides::untold(&project).then_some(crate::tools::UNTOLD);
+    if json {
+        let mut all = data(&t);
+        // It is no finding, so it stands beside them.
+        if let Some(note) = note && let Some(end) = all.trim_end().strip_suffix('}').map(str::len) { all.truncate(end); all += &format!(",\"note\":{}}}", json!(note)); }
+        say!("{all}");
+    } else { say!("{}{}", answer(&t, &what), note.map_or(String::new(), |n| format!("{n}\n"))); }
     i32::from(!t.ok)
 }
 
 fn many(n: usize, what: &str) -> String { format!("{n} {what}{}", if n == 1 { "" } else { "s" }) }
+
+/// "300 games in 6.2 seconds"
+fn games(t: &Tested) -> Option<String> { t.rules.as_ref()?.games.as_ref().map(|g| format!("{} in {:.1} seconds", many(g.count, "game"), g.seconds)) }
 
 /// "3 of 49 rule tests, because of test.only", or "49 rule tests".
 fn counted(r: &Rules, what: &str) -> String {
@@ -74,7 +90,7 @@ fn answer(t: &Tested, what: &What) -> String {
         if let Some(p) = t.play.as_ref().filter(|p| p.count > 0) { ran.push(many(p.count, "play script")); }
         if ran.is_empty() { return format!("Nothing to mend, in {seconds}.\n") }
         let ran = ran.join(" and ");
-        return format!("{} passed in {seconds}.{}\n", ran, match skipped { 0 => String::new(), 1 => " 1 was skipped.".into(), n => format!(" {n} were skipped.") })
+        return format!("{ran} passed in {seconds}.{}{}\n", games(t).map_or(String::new(), |g| format!(" {g}.")), match skipped { 0 => String::new(), 1 => " 1 was skipped.".into(), n => format!(" {n} were skipped.") })
     }
     let mut line = |text: String| { out += &text; out.push('\n'); };
     if let Some(found) = t.check.as_ref().filter(|f| !f.is_empty()) {
@@ -83,7 +99,7 @@ fn answer(t: &Tested, what: &What) -> String {
     }
     let failed = |n: usize| if n == 0 { "none failed".into() } else { format!("{n} failed") };
     if let Some(r) = t.rules.as_ref().filter(|r| r.count > 0 || !r.failed.is_empty()) {
-        line(format!("Rules: {}, {}{}", counted(r, "test"), failed(r.failed.len()), if r.skipped > 0 { format!(", {} skipped", r.skipped) } else { String::new() }));
+        line(format!("Rules: {}, {}{}{}", counted(r, "test"), failed(r.failed.len()), games(t).map_or(String::new(), |g| format!(", {g}")), if r.skipped > 0 { format!(", {} skipped", r.skipped) } else { String::new() }));
         for f in &r.failed {
             line(format!("  {}  {}", place(&f.path, f.line, 0), f.name));
             line(format!("    {}{}", f.says, f.from.as_ref().map_or(String::new(), |p| format!("   (from {p})"))));

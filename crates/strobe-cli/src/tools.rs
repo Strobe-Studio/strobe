@@ -7,7 +7,7 @@ use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
 use strobe_core::project::{CHANGED, Entry, kind, new_scene, slug};
 use strobe_core::settings::{ACTIONS, Action, Home, SETTINGS};
 use strobe_core::summary::{Difference, difference, head, many, short_frame, short_scene, thousands};
-use strobe_core::{Drawing, Project, Settings, check, scene_text};
+use strobe_core::{Drawing, Project, Settings, check, guides, scene_text};
 use strobe_game::hint;
 use strobe_player::format::every;
 use strobe_player::{Scene, tween::shapes_at};
@@ -218,6 +218,12 @@ pub const TOOLS: &[Tool] = &[
             if matches!(input["do"].as_str(), Some("set" | "unset" | "rename")) { window::look_at_settings(); }
             Ok(done)
         } },
+    Tool { name: "guides", about: "Says which guides for agents a project lacks, and puts them in.", group: Group::Agents, changes: true, front: false,
+        input: || schema(&[], json!({ "add": { "type": "boolean", "description": "Puts in what is missing. Left out: only says it." } })),
+        example: "{}", args: &[],
+        shell: &["strobe guides", "strobe guides --add"],
+        more: "For projects made before some guides were there. A guide that is there is never written over. Only AGENTS.md gets a paragraph about the tests, when it does not name strobe test.",
+        run: |place, input| guided(place.project()?, yes(&input, "add")) },
     Tool { name: "window", about: "Shows and steers the window that is open: files, frame, selection, playing, menus.", group: Group::Agents, changes: true, front: false,
         input: window::input, example: r#"{"do":"open","path":"scenes/first-bounce.scene.yaml"}"#, args: &["do"],
         shell: &["strobe window", "strobe window open scenes/first-bounce.scene.yaml", "strobe window frame 13", "strobe window picture --of window --out ../window.png"],
@@ -405,8 +411,30 @@ fn checked(place: &Place, input: Value) -> Result<Answer, Wrong> {
     let path = text(&input, "path");
     let one = !path.is_empty() && !p.resolve(path).is_ok_and(|f| f.is_dir());
     if one { there(p, path)?; found.retain(|f| f.path == path); }
-    let text = if found.is_empty() { "Nothing is wrong.".into() } else { found.iter().map(|f| f.to_string()).collect::<Vec<_>>().join("\n") };
-    Ok(Answer { found: !found.is_empty(), ..Answer::new(text, json!({ "ok": found.is_empty(), "found": found })) })
+    let mut text = if found.is_empty() { "Nothing is wrong.".into() } else { found.iter().map(|f| f.to_string()).collect::<Vec<_>>().join("\n") };
+    let mut data = json!({ "ok": found.is_empty(), "found": found });
+    if !one && guides::untold(p) { text += &format!("\n{UNTOLD}"); data["note"] = UNTOLD.into(); }
+    Ok(Answer { found: !found.is_empty(), ..Answer::new(text, data) })
+}
+
+/// A note of strobe check and strobe test. It is no finding.
+pub(crate) const UNTOLD: &str = "Agents here are not told about the tests. Run: strobe guides --add";
+
+fn guided(p: &Project, add: bool) -> Result<Answer, Wrong> {
+    let g = if add { guides::add(p)? } else { guides::look(p) };
+    let mut out: Vec<String> = g.missing.iter().map(|m| if add { format!("{m} is there now.") } else { format!("{m} is missing.") }).collect();
+    match &g.rule {
+        Some(r) if add => out.push(format!("AGENTS.md has a new paragraph in line {}:\n  {}", r.line, r.text)),
+        Some(_) => out.push("AGENTS.md does not say that there are tests.".into()),
+        None => {}
+    }
+    let something = !out.is_empty();
+    if !something { out.push("No guide is missing.".into()); }
+    out.extend(g.other.iter().map(|o| format!("{} is older or was changed: left as it is.", guides::called(o))));
+    if something && !add { out.push("Put in what is missing: strobe guides --add".into()); }
+    let mut data = json!(g);
+    data["added"] = (add && something).into();
+    Ok(Answer::new(out.join("\n"), data))
 }
 
 fn commands(input: &Value) -> Result<Answer, Wrong> {

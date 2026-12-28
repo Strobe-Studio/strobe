@@ -67,6 +67,54 @@ fn a_script_with_the_old_name_is_played() {
     assert_eq!(t.test(&[]), (1, "strobe check: 1 finding\n  tests/main.play.json: play scripts are YAML now. strobe to-yaml changes them over.\nPlay: 1 script, none failed\n1 thing to mend. T seconds.\n".into()));
 }
 
+#[test]
+fn many_games_in_one_line_and_one_seed_of_them() {
+    // The time of the games is one more that is another one each time.
+    let test = |t: &Temp, args: &[&str]| { let (code, says) = t.test(args); (code, match says.find(" games in ") { Some(i) => { let from = i + 10; let to = from + says[from..].find(" seconds").unwrap(); format!("{}T{}", &says[..from], &says[to..]) } None => says }) };
+    let many = |fails: &str| format!("import {{ test }} from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport {{ many }} from \"strobe/test\";\ntest(\"one\", () => {{}});\nmany(\"battles\", 60, (seed) => {{ {fails} }});\n");
+    let t = Temp::new(&[("tests/my battles.test.ts", &many(""))]);
+    let (code, says) = test(&t, &[]);
+    assert!(code == 0 && says.starts_with("2 rule tests passed in ") && says.ends_with(" seconds. 60 games in T seconds.\n"), "{says}");
+    assert!(test(&t, &["--games", "200"]).1.contains(" 200 games in "));
+    t.put("tests/my battles.test.ts", &many("assert.ok(seed % 30 !== 17, `turn ${seed}`);"));
+    let (code, says) = test(&t, &[]);
+    assert_eq!((code, says.as_str()), (1, "Rules: 2 tests, 1 failed, 60 games in T seconds\n  tests/my battles.test.ts:5  battles\n    2 of 60 failed. Seed 17: turn 17: expected something true, came false. Again: strobe test 'tests/my battles.test.ts' --seed 17\n1 thing to mend. T seconds.\n"));
+    // What it says to run does it.
+    let (code, says) = t.test(&["tests/my battles.test.ts", "--seed", "17"]);
+    assert!(code == 1 && says.starts_with("Rules: 1 test, 1 failed, 1 game in ") && says.contains("    Seed 17: turn 17: expected something true, came false\n"), "{says}");
+    assert_eq!(t.test(&["--seed", "18"]).0, 0);
+    let (_, json) = t.test(&["--json"]);
+    let json: serde_json::Value = serde_json::from_str(&json.replace("\"seconds\":T", "\"seconds\":0")).unwrap();
+    assert_eq!((&json["rules"]["games"]["count"], &json["rules"]["failed"][0]["seed"]), (&60.into(), &17.into()));
+    for (args, says) in [(&["--seed", "x"][..], "--seed needs"), (&["--games", "0"], "--games needs"), (&["--seed", "1", "--games", "5"], "Give one of them"), (&["--seed", "1", "--only", "play"], "Leave out --only")] {
+        let (code, out) = t.test(args);
+        assert!(code == 2 && out.contains(says), "{out}");
+    }
+    assert!(good().test(&["--seed", "3"]).1.starts_with("No test here plays many games"));
+}
+
+#[test]
+fn agents_that_are_not_told_of_the_tests() {
+    const NOTE: &str = "Agents here are not told about the tests. Run: strobe guides --add\n";
+    let t = good();
+    let strobe = |args: &[&str]| { let o = Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).current_dir(&t.0).output().unwrap(); (o.status.code().unwrap(), String::from_utf8(o.stdout).unwrap()) };
+    // Without an AGENTS.md nobody is told anything.
+    assert_eq!(strobe(&["check"]), (0, String::new()));
+    t.put("AGENTS.md", "# Mine\n\nMy game.\n");
+    let well = "2 rule tests and 1 play script passed in T seconds.\n";
+    assert_eq!(t.test(&[]), (0, format!("{well}{NOTE}")));
+    assert_eq!(strobe(&["check"]), (0, format!("Nothing is wrong.\n{NOTE}")));
+    let json: serde_json::Value = serde_json::from_str(&strobe(&["check", "--json"]).1).unwrap();
+    assert!(json["ok"] == true && json["found"].as_array().unwrap().is_empty() && NOTE.starts_with(json["note"].as_str().unwrap()), "{json}");
+    let json: serde_json::Value = serde_json::from_str(&strobe(&["test", "--json"]).1).unwrap();
+    assert!(json["ok"] == true && json["check"].as_array().unwrap().is_empty() && NOTE.starts_with(json["note"].as_str().unwrap()), "{json}");
+    assert_eq!(strobe(&["guides", "--add"]).0, 0);
+    assert_eq!((t.test(&[]), strobe(&["check"])), ((0, well.into()), (0, String::new())));
+    // Without code there is nothing to test.
+    let film = Temp::new(&[("AGENTS.md", "# Mine\n")]);
+    assert_eq!(film.test(&[]), (0, "This project has no tests yet.\n".into()));
+}
+
 /// A project in which something of each kind is wrong.
 fn bad() -> Temp {
     let t = good();
@@ -114,7 +162,7 @@ fn a_project_without_tests_and_calls_that_cannot_start() {
     let t = good();
     assert_eq!(t.test(&["shoting"]), (2, "No test has shoting in its path or name.\n".into()));
     assert_eq!(t.test(&["--only", "rule"]).0, 2);
-    assert_eq!(t.test(&["--quick"]), (2, "strobe test does not know --quick. It takes --only, --seconds and --json.\n".into()));
+    assert_eq!(t.test(&["--quick"]), (2, "strobe test does not know --quick. It takes --only, --seed, --games, --seconds and --json.\n".into()));
     assert_eq!(t.test(&["--json", "--seconds", "x"]), (2, "{\"ok\":false,\"error\":\"--seconds needs a number from 0 to 86400.\"}\n".into()));
     fs::remove_file(t.0.join("strobe.yaml")).unwrap();
     assert_eq!(t.test(&[]).0, 2);

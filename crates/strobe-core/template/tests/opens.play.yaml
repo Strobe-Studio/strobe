@@ -1,0 +1,4 @@
+scene: scene-1
+steps:
+  - wait: 30
+  - expect: scene == scene-1

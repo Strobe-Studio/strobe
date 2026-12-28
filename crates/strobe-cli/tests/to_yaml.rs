@@ -97,7 +97,7 @@ const HAND: &str = "# Mine\nstrobe: 1\nname: B\nsize: [200, 100]\nfps: 24\nlengt
 
 fn made(name: &str) -> Temp {
     let t = Temp::new(name);
-    t.put("strobe.json", "{\"strobe\": 1}\n");
+    t.put("strobe.yaml", "strobe: 1\n");
     for (path, name) in [("library/Ball.clip.json", "Ball"), ("library/hero/Big arm.clip.json", "Big arm")] { t.put(path, &CLIP.replace("NAME", name)); }
     for (path, text) in [("library/Slot.clip.json", SLOT), ("scenes/a.scene.json", SCENE), ("scenes/b.scene.yaml", HAND)] { t.put(path, text); }
     t.put("logic/list.ts", "// library/Ball.clip.json, and not library/Hat.clip.json\nexport const arm = \"library/hero/Big arm.clip.json\";\n");
@@ -136,7 +136,7 @@ fn everything_that_names_a_file_follows() {
     assert_eq!(t.read("data/more.json"), "{\"a\": \"Ball.clip.yaml\", \"b\": \"data.json\"}");
     assert_eq!(t.read(".agents/skills/mine/SKILL.md"), "Look at scenes/a.scene.yaml first. A clip is library/<name>.clip.json.\n");
     assert_eq!(t.read("AGENTS.md"), "Start with `library/Slot.clip.yaml`.\n");
-    for same in ["strobe.json", "notes.txt", "data/old.csv"] { assert_eq!(now[same], was[same], "{same}"); }
+    for same in ["strobe.yaml", "notes.txt", "data/old.csv"] { assert_eq!(now[same], was[same], "{same}"); }
     assert_eq!(t.picture("scenes/a.scene.yaml", "1"), picture);
     assert_eq!(t.change(&[]), "Nothing to change.\n");
     assert!(t.files() == now);

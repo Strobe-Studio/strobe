@@ -17,7 +17,7 @@ pub use scripts::import_fla;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
-use strobe_core::Project;
+use strobe_core::{Project, project::FILE};
 use strobe_player::{Ease, Key, Layer, Scene, Shape, Transform, point, format::{Caption, Sound, hex}, tween::between};
 use swf::{Color, FillStyle, GradientRecord, LineStyle, PlaceObjectAction, Rectangle, ShapeRecord, Tag, Twips};
 
@@ -535,7 +535,7 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
     if scene.captions.last().is_some_and(|c| !c.text.is_empty()) && before + 1 < stages.len() - first { scene.captions.push(Caption { at: (before as u32 + 1) * FINER + 1, text: String::new() }); }
     scene.check()?;
 
-    project.add("strobe.json", &format!("{{\"strobe\": 1, \"name\": {name:?}}}\n"))?;
+    project.add(FILE, &Project::starter(&name))?;
     let kept: Vec<_> = movie_art.art.values().filter(|a| a.files.iter().any(|f| used.contains(f))).collect();
     for a in &kept { for (file, text) in a.files.iter().zip(&a.text) { project.add(file, text)?; } }
     let main = "scenes/main.scene.yaml";

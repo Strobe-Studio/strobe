@@ -62,7 +62,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         ["render", scene, out] => render::render(scene, out, from.unwrap_or(1), to, width),
         ["new", folder] => {
             std::fs::create_dir_all(folder).map_err(|e| format!("{folder} could not be made: {e}"))?;
-            let p = Project::create(folder)?;
+            let p = told(Project::create(folder)?);
             println!("{} is ready. Start with docs/game-design.md; agents start with AGENTS.md.", p.root().display());
             Ok(())
         }
@@ -72,9 +72,15 @@ fn run(args: Vec<String>) -> Result<(), String> {
     }
 }
 
+/// Says what opening a project changed in it. Not among the answers, which programs read.
+fn told(p: Project) -> Project { if let Some(news) = p.news() { eprintln!("{news}"); } p }
+
+/// Opens the project that a file or folder is in, for every command.
+fn around(path: &Path) -> Result<Project, String> { Project::around(path).map(told) }
+
 /// Prints a line for each thing that is wrong. The exit code is 1 when there are any.
 fn check(folder: &str) -> Result<(), String> {
-    let found = strobe_core::check(&Project::around(Path::new(folder))?);
+    let found = strobe_core::check(&around(Path::new(folder))?);
     for f in &found { println!("{f}"); }
     if !found.is_empty() { std::process::exit(1) }
     Ok(())

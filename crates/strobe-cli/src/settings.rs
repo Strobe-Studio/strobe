@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 use std::path::Path;
 use strobe_core::settings::{File, From, Got, Home, Kind, Place, Setting};
-use strobe_core::{Project, Settings, yaml};
+use strobe_core::{Settings, yaml};
 
 const WAYS: &str = "strobe settings                          what is not the default, and where it is written
 strobe settings list [word]              all of them, or those with a word in the name or explanation
@@ -29,7 +29,7 @@ fn done(list: &[String], json: bool) -> Result<i32, String> {
         match a.as_str() { "--json" => {} "--here" => here = true, a if a.starts_with("--") => return Err(format!("strobe settings does not know {a}. It takes --here and --json.")), a => words.push(a) }
     }
     if here && !matches!(words.first(), Some(&("set" | "unset"))) { return Err("--here goes with set and unset.".into()) }
-    let project = Project::around(Path::new("."));
+    let project = crate::around(Path::new("."));
     if here && let Err(e) = &project { return Err(e.clone()) }
     let mut all = Settings::open(&Home::here(), project.as_ref().ok());
     let place = if here { Place::Project } else { Place::Mine };
@@ -45,11 +45,11 @@ fn done(list: &[String], json: bool) -> Result<i32, String> {
         ["list", word @ ..] => {
             let word = word.join(" ").to_lowercase();
             let found: Vec<(&Setting, Got)> = all.all().into_iter().filter_map(|g| Some((all.setting(&g.name).ok()?, g))).filter(|(s, g)| g.name.to_lowercase().contains(&word) || s.about.to_lowercase().contains(&word)).collect();
-            if json { println!("{}", Value::from(found.iter().map(|(s, g)| whole(s, g)).collect::<Vec<_>>())); return Ok(0) }
+            if json { println!("{}", Value::from(found.iter().map(|(s, g)| whole(&all, s, g)).collect::<Vec<_>>())); return Ok(0) }
             if found.is_empty() { return Err(format!("No setting has \"{word}\" in its name or explanation. strobe settings list shows them all.")) }
             for (s, g) in found { println!("{}: {}{}\n    {} It takes {}.", g.name, shown(&g.value), if g.from == From::Default { String::new() } else { format!("   {}", written(&g)) }, s.about, s.kind.takes()); }
         }
-        ["get", name] => { let g = all.get(name)?; if json { println!("{}", whole(all.setting(name)?, &g)); } else { println!("{}", shown(&g.value)); } }
+        ["get", name] => { let g = all.get(name)?; if json { println!("{}", whole(&all, all.setting(name)?, &g)); } else { println!("{}", shown(&g.value)); } }
         ["set", name, value] => {
             let value = read(all.setting(name)?.kind, value);
             all.set(name, Some(value), place)?;
@@ -89,9 +89,9 @@ fn shown(v: &Value) -> String { match v { Value::String(s) => s.clone(), v => ya
 fn written(g: &Got) -> String { match (&g.file, g.line) { (Some(f), Some(n)) => format!("{}:{n}", f.display()), (Some(f), None) => f.display().to_string(), _ => "the default".into() } }
 
 /// All there is to know about a setting.
-fn whole(s: &Setting, g: &Got) -> Value {
+fn whole(all: &Settings, s: &Setting, g: &Got) -> Value {
     let mut v = json!(g);
-    (v["default"], v["about"], v["takes"], v["part"]) = (s.usual(), s.about.into(), s.kind.takes().into(), s.part.into());
+    (v["default"], v["about"], v["takes"], v["part"]) = (all.usual(s), s.about.into(), s.kind.takes().into(), s.part.into());
     v["place"] = match s.place { Place::Mine => "mine", Place::Project => "project", Place::Both => "both" }.into();
     v
 }
@@ -99,7 +99,7 @@ fn whole(s: &Setting, g: &Got) -> Value {
 /// Says what counts after a change.
 fn tell(all: &Settings, name: &str, here: bool, json: bool) -> Result<(), String> {
     let g = all.get(name)?;
-    if json { println!("{}", whole(all.setting(name)?, &g)); return Ok(()) }
+    if json { println!("{}", whole(all, all.setting(name)?, &g)); return Ok(()) }
     println!("{} is {} now: {}.{}", g.name, shown(&g.value), written(&g), if !here && g.from == From::Project { " In this project, its own value wins." } else { "" });
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Every setting, in one list, and the short YAML files they lie in: yours in the config folder, the project's in its
 //! own. How the files behave is in docs/design/settings.md. A new setting is one entry in SETTINGS and nothing else.
 use crate::check::Finding;
-use crate::project::{CHANGED, Project, put_file, slug, stamp_of};
+use crate::project::{CHANGED, FILE, Project, folder_name, own_file, put_file, slug, stamp_of};
 use crate::yaml;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -55,10 +55,13 @@ pub const SETTINGS: &[Setting] = &[
     one("scene.speed", "How many frames a second new scenes have.", number(1.0, 120.0), "24", Place::Both, "General"),
     one("scene.length", "How many frames new scenes are long.", whole(1.0, 100_000.0), "48", Place::Both, "General"),
     one("export.width", "How wide exported pictures and videos are.", whole(16.0, 7680.0), "1920", Place::Both, "Export"),
+    one(NAME, "What the project is called. Left out, it is the name of its folder.", Kind::Words, "\"\"", Place::Project, "General"),
 ];
 
-/// What stands in strobe.yaml without being a setting here.
-const PROJECT_OWN: [&str; 2] = ["strobe", "name"];
+/// The project's name. Its default is the folder's name, so the list cannot hold it.
+const NAME: &str = "name";
+/// What stands in a project's file without being a setting: that it is one.
+const MARK: &str = "strobe";
 
 /// A file is taken when it looked the same twice, this far apart: some programs empty a file before they fill it.
 const APART: Duration = Duration::from_millis(100);
@@ -67,7 +70,7 @@ impl File {
     pub const ALL: [File; 8] = [File::Preferences, File::Grids, File::Layouts, File::Shortcuts, File::Agents, File::Models, File::Keys, File::Project];
 
     pub fn name(self) -> &'static str {
-        match self { File::Preferences => "preferences.yaml", File::Grids => "grids.yaml", File::Layouts => "layouts.yaml", File::Shortcuts => "shortcuts.yaml", File::Agents => "agents.yaml", File::Models => "models.yaml", File::Keys => "keys.yaml", File::Project => "strobe.yaml" }
+        match self { File::Preferences => "preferences.yaml", File::Grids => "grids.yaml", File::Layouts => "layouts.yaml", File::Shortcuts => "shortcuts.yaml", File::Agents => "agents.yaml", File::Models => "models.yaml", File::Keys => "keys.yaml", File::Project => FILE }
     }
 
     /// The word for it in names of settings and in the command: preferences, grids, project.
@@ -182,8 +185,18 @@ fn load(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "This file is not saved as UTF-8 text. Save it as UTF-8.".into())
 }
 
-/// What a file says, or what is wrong with it.
-fn understood(text: &str) -> Result<Value, (Option<usize>, String)> {
+/// Words that say nothing count as not written.
+pub(crate) fn blank(words: &str) -> bool { words.trim().is_empty() }
+
+/// What a file says, or what is wrong with it. Only a project's old file is JSON.
+pub(crate) fn understood(text: &str, json: bool) -> Result<Value, (Option<usize>, String)> {
+    if json {
+        return match serde_json::from_str(text) {
+            Ok(v @ Value::Object(_)) => Ok(v),
+            Ok(_) => Err((Some(1), "This file has no names and values in { }, such as { \"strobe\": 1 }.".into())),
+            Err(e) => { let says = e.to_string(); Err((Some(e.line().max(1)), format!("This is not JSON: {}.", says.split(" at line ").next().unwrap_or(&says)))) }
+        }
+    }
     match yaml::read(text) {
         Ok(v @ Value::Object(_)) => Ok(v),
         Ok(_) => Err((Some(1), "This file has no names with a colon and a value, such as sound: { on: true }.".into())),
@@ -207,7 +220,7 @@ impl Held {
     fn take(&mut self, stamp: String) -> bool {
         let text = load(&self.path);
         if stamp_of(&self.path) != stamp { return false }
-        match text.map_err(|e| (None, e)).and_then(|t| understood(&t).map(|v| (t, v))) {
+        match text.map_err(|e| (None, e)).and_then(|t| understood(&t, self.json()).map(|v| (t, v))) {
             Ok((text, value)) => (self.text, self.value, self.broken) = (text, value, None),
             Err(e) => self.broken = Some(e),
         }
@@ -225,6 +238,10 @@ impl Held {
         }
     }
 
+    /// Whether it is a project's old file, which stays when it could not be changed over.
+    fn json(&self) -> bool { self.path.extension().is_some_and(|e| e == "json") }
+    fn called(&self) -> String { if self.json() { self.path.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { self.file.name().into() } }
+
     /// The path of a setting in this file.
     fn within<'a>(&self, name: &'a [String]) -> &'a [String] { if matches!(self.file, File::Project | File::Preferences) { name } else { File::of(name).1 } }
     fn find(&self, name: &[String]) -> Option<&Value> { self.within(name).iter().try_fold(&self.value, |v, n| v.as_object()?.get(n)) }
@@ -232,7 +249,7 @@ impl Held {
 
     /// Everything that is wrong in it.
     fn wrong(&self, list: &[Setting]) -> Vec<Finding> {
-        if let Some((line, says)) = &self.broken { return vec![Finding { path: self.file.name().into(), line: line.map(|n| n as u32), says: format!("{says} Until this is mended, what was read before counts.") }] }
+        if let Some((line, says)) = &self.broken { return vec![Finding { path: self.called(), line: line.map(|n| n as u32), says: format!("{says} Until this is mended, what was read before counts.") }] }
         let mut out = vec![];
         let at = if matches!(self.file, File::Project | File::Preferences) { vec![] } else { vec![self.file.word().to_owned()] };
         if let Value::Object(o) = &self.value { self.walk(list, o, &at, &mut out); }
@@ -242,15 +259,15 @@ impl Held {
     fn walk(&self, list: &[Setting], section: &Map<String, Value>, around: &[String], out: &mut Vec<Finding>) {
         for (n, v) in section {
             let name = [around, &[n.clone()]].concat();
-            let mut say = |says: String| out.push(Finding { path: self.file.name().into(), line: self.line(&name).map(|n| n as u32), says });
+            let mut say = |says: String| out.push(Finding { path: self.called(), line: self.line(&name).map(|n| n as u32), says });
             let (shown, home) = (joined(&name), File::of(&name).0);
             let of: Vec<&Setting> = list.iter().filter(|s| s.name.split('.').count() >= name.len() && s.fits(&name)).collect();
-            if self.file == File::Project && around.is_empty() && PROJECT_OWN.contains(&n.as_str()) { continue }
+            if self.file == File::Project && around.is_empty() && n == MARK { continue }
             if self.file == File::Preferences && home != File::Preferences { say(format!("{shown} does nothing here. It belongs in {}.", home.name())); continue }
             if let Some(s) = of.iter().find(|s| s.is(&name)) {
                 match (s.place, self.file) {
                     (Place::Mine, File::Project) => { say(format!("{shown} does nothing here. It is each person's own, and belongs in {}.", home.name())); continue }
-                    (Place::Project, f) if f != File::Project => { say(format!("{shown} does nothing here. It is the project's, and belongs in strobe.yaml.")); continue }
+                    (Place::Project, f) if f != File::Project => { say(format!("{shown} does nothing here. It is the project's, and belongs in {FILE}.")); continue }
                     _ => {}
                 }
                 match s.kind.read(v) {
@@ -279,7 +296,11 @@ fn nearest(list: &[Setting], name: &[String]) -> String {
 }
 
 /// What is wrong with the project's own settings.
-pub(crate) fn in_project(project: &Project) -> Vec<Finding> { Held::open(File::Project, project.root().join(File::Project.name())).wrong(SETTINGS) }
+pub(crate) fn in_project(project: &Project) -> Vec<Finding> {
+    let mut out = Held::open(File::Project, own_file(project.root())).wrong(SETTINGS);
+    out.extend(project.left_over().map(|(path, says)| Finding { path: path.into(), line: None, says }));
+    out
+}
 
 /// Whether two values are the same, also when one is written 4 and the other 4.0.
 fn same(a: &Value, b: &Value) -> bool { a == b || matches!((a.as_f64(), b.as_f64()), (Some(a), Some(b)) if a == b) }
@@ -300,7 +321,7 @@ impl Settings {
 
     /// Where each file is, or would be. The project's only when there is one.
     pub fn places(&self) -> Vec<(File, PathBuf)> {
-        File::ALL.into_iter().filter_map(|f| Some((f, if f == File::Project { self.project.as_ref()?.join(f.name()) } else { self.home.config.join(f.name()) }))).collect()
+        File::ALL.into_iter().filter_map(|f| Some((f, if f == File::Project { own_file(self.project.as_ref()?) } else { self.home.config.join(f.name()) }))).collect()
     }
 
     pub fn list(&self) -> &'static [Setting] { self.list }
@@ -339,10 +360,15 @@ impl Settings {
         project.map(|h| (From::Project, h)).into_iter().chain(mine.map(|h| (From::Mine, h)))
     }
 
+    /// What counts when nobody wrote anything.
+    pub fn usual(&self, s: &Setting) -> Value {
+        match &self.project { Some(root) if s.name == NAME => folder_name(root).into(), _ => s.usual() }
+    }
+
     fn find(&self, s: &Setting, name: &[String]) -> Got {
-        let usual = s.usual();
+        let usual = self.usual(s);
         for (from, h) in self.sources(s, name) {
-            let Some((value, _)) = h.find(name).and_then(|v| s.kind.read(v)) else { continue };
+            let Some((value, _)) = h.find(name).and_then(|v| s.kind.read(v)).filter(|(v, _)| !v.as_str().is_some_and(blank)) else { continue };
             return Got { name: joined(name), changed: !same(&value, &usual), value, from, file: Some(h.path.clone()), line: h.line(name) }
         }
         Got { name: joined(name), value: usual, from: From::Default, file: None, line: None, changed: false }
@@ -381,13 +407,14 @@ impl Settings {
         let i = self.files.iter().position(|h| h.file == file).ok_or("There is no project here.")?;
         let held = &mut self.files[i];
         let lock = match &self.project { Some(p) if here => self.home.about(p, ".lock"), _ => self.home.config.join(".lock") };
-        if here && stamp_of(&held.path).is_empty() { return Err("This project has no strobe.yaml yet.".into()) }
+        if here && held.json() { return Err(format!("{} could not be changed over to {FILE}, so nothing can be set here. Look at what strobe check says, and whether this folder may be written to.", held.called())) }
+        if here && stamp_of(&held.path).is_empty() { return Err(format!("This project has no {FILE} yet.")) }
         // Nothing to take out, and no folder to make for it.
         if value.is_none() && stamp_of(&held.path).is_empty() { return Ok(()) }
         let path: Vec<&str> = held.within(&parts).iter().map(String::as_str).collect();
         let told = |line: Option<usize>, says: String| format!("{}{}: {says}", file.name(), line.map_or(String::new(), |n| format!(":{n}")));
         change(&held.path, file, &lock, |text| {
-            understood(text).map_err(|(line, says)| told(line, format!("{says} Mend this first. Nothing was changed.")))?;
+            understood(text, false).map_err(|(line, says)| told(line, format!("{says} Mend this first. Nothing was changed.")))?;
             yaml::set(text, &path, value.as_ref()).map_err(|w| told(Some(w.line), w.says))
         })?;
         // Ours is whole. If somebody wrote after us, the next look finds it.

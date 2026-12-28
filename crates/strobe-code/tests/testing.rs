@@ -17,7 +17,7 @@ impl Temp {
     fn new(files: &[(&str, &str)]) -> Temp {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let t = Temp(std::env::temp_dir().join(format!("strobe-testing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
-        for (path, text) in [("strobe.json", "{\"strobe\": 1, \"name\": \"Test\"}\n")].iter().chain(files) { let p = t.0.join(path); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, text).unwrap(); }
+        for (path, text) in [("strobe.yaml", "strobe: 1\nname: Test\n")].iter().chain(files) { let p = t.0.join(path); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, text).unwrap(); }
         t
     }
     /// With one file of tests, whose first line imports everything.

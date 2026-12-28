@@ -218,7 +218,7 @@ fn a_script_belongs_to_the_clip_with_its_linkage_name() {
         "3,\"Rock, big\",export,sprite,\"library/Rock, big.clip.yaml\",1,,0,references/flash/scripts/library/ab c.as,baked",
     ]);
     assert_eq!(g.last(), "Scripts: 6 from 6 symbols, 6 lines.");
-    assert!(!g.says.contains("Add its .swf") && g.read("strobe.json").contains("old game") && g.read("references/flash/README.md").contains("Scripts: 6 from 6 symbols"));
+    assert!(!g.says.contains("Add its .swf") && g.read("strobe.yaml").contains("old game") && g.read("references/flash/README.md").contains("Scripts: 6 from 6 symbols"));
 }
 
 #[test]

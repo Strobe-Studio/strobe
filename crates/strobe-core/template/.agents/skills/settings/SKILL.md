@@ -10,9 +10,9 @@ Settings lie in short YAML files. A later one wins, value by value: Strobe's def
 | File | What is in it |
 |---|---|
 | `preferences.yaml` in the person's config folder | how Strobe looks, saves, plays and draws for this person, in every project |
-| `strobe.yaml` in the project's folder | what goes with this project: `drawing`, `scene` and `export` |
+| `strobe.yaml` in the project's folder | what goes with this project: its `name`, `drawing`, `scene` and `export` |
 
-`strobe settings files` says where they are. None has to be there. What is left out has its default.
+`strobe settings files` says where they are. Only `strobe.yaml` has to be there. What is left out has its default.
 
 ## Look first, then change
 

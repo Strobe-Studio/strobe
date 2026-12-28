@@ -12,7 +12,7 @@ const TEXTS: [&str; 5] = [".ts", ".md", ".csv", ".json", ".yaml"];
 pub fn run(args: &[String]) -> Result<(), String> {
     let (tries, folders): (Vec<&str>, Vec<&str>) = args.iter().map(String::as_str).partition(|a| a.starts_with("--"));
     let (true, [] | [_]) = (tries.iter().all(|t| *t == "--try"), folders.as_slice()) else { return Err(WAYS.into()) };
-    let project = Project::around(Path::new(folders.first().unwrap_or(&".")))?;
+    let project = crate::around(Path::new(folders.first().unwrap_or(&".")))?;
     let mut all = Together::read(&project)?;
     let (moves, named) = all.to_yaml()?;
     if moves.is_empty() { println!("Nothing to change."); return Ok(()) }

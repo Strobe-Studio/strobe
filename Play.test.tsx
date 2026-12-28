@@ -411,6 +411,17 @@ test("a key that is held moves the ball, and no longer", async () => {
   await app.screenshot(".nsh/shots/play-key.png");
 }, 60000);
 
+test("an older project is changed over, says so and shows its name", async () => {
+  const app = await start(large);
+  await app.keyboard.press("mod+shift+8");
+  await app.waitFor("text:strobe.json is now strobe.yaml.");
+  await app.waitFor("text:An older film");
+  await app.wait(500);
+  await app.screenshot(".nsh/shots/changed-over.png");
+  await app.press("role:button[Dismiss]");
+}, 60000);
+
+// The last one: every start writes the files afresh, and bin/test looks at what this one saved.
 test("a YAML scene is shown, changed, saved and played", async () => {
   const app = await start(large, "hill");
   await app.wait(500);

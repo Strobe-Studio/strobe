@@ -44,7 +44,7 @@ fn args(list: &[String]) -> Result<Args, String> {
 
 /// Does it and gives the exit code: 0 when all went well, 1 for a failure or an error in the code, 2 when it could not start.
 pub fn run(list: &[String]) -> i32 {
-    let told = args(list).and_then(|a| Project::around(Path::new(a.folder.as_deref().unwrap_or("."))).map(|p| (a, p)));
+    let told = args(list).and_then(|a| crate::around(Path::new(a.folder.as_deref().unwrap_or("."))).map(|p| (a, p)));
     let (a, project) = match told {
         Ok(t) => t,
         Err(e) => {

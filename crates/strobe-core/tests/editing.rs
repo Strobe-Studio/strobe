@@ -150,7 +150,7 @@ fn files_stay_inside_the_project() {
         assert!(p.read("link/secret.md").unwrap_err().contains("outside"));
         assert!(p.write("link/new/file.md", "x", None).unwrap_err().contains("outside"));
     }
-    assert_eq!(p.files().iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["AGENTS.md", "CLAUDE.md", "docs/art-style.md", "docs/game-design.md", SCENE, "strobe.json"]);
+    assert_eq!(p.files().iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["AGENTS.md", "CLAUDE.md", "docs/art-style.md", "docs/game-design.md", SCENE, "strobe.yaml"]);
     // Opening it as a project again keeps what is there.
     p.write("docs/game-design.md", "mine", None).unwrap();
     d.project();

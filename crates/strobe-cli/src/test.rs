@@ -25,11 +25,11 @@ fn args(list: &[String]) -> Result<(Vec<String>, What, bool), String> {
 
 /// The project, and the words after it. The first word may be a folder, but one inside the project we are in is a word.
 fn choose(mut plain: Vec<String>) -> Result<(Project, Vec<String>), String> {
-    let here = Project::around(Path::new("."));
+    let here = crate::around(Path::new("."));
     let folder = plain.first().filter(|w| Path::new(w).is_dir()).cloned();
     let project = match (folder, here) {
         (Some(f), here) => {
-            let there = Project::around(Path::new(&f))?;
+            let there = crate::around(Path::new(&f))?;
             let inside = here.is_ok_and(|h| h.root() == there.root()) && std::fs::canonicalize(&f).is_ok_and(|f| f != there.root()) && !f.split('/').all(|p| matches!(p, "" | "." | ".."));
             if !inside { plain.remove(0); }
             there

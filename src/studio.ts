@@ -283,7 +283,7 @@ export const unsaved = () => [...[...texts.values()].filter((t) => !t.saved()).m
 /** Opens a folder as the project, or starts one in it. Everything open before is let go. */
 export function enter(root: string, create: boolean): Project | undefined {
   return attempt(() => {
-    const p = JSON.parse(create ? Studio.create(root) : Studio.open(root)) as Project;
+    const { news, ...p } = JSON.parse(create ? Studio.create(root) : Studio.open(root)) as Project & { news: string | null };
     clearTimeout(sceneTimer);
     for (const t of texts.values()) clearTimeout(t.timer);
     texts.clear();
@@ -294,7 +294,7 @@ export function enter(root: string, create: boolean): Project | undefined {
       scene.set(null);
       lastScene.set(null);
       unsavedScenes.set({});
-      message.set(null);
+      message.set(news ? { text: news } : null);
       problems.set([]);
       project.set(p);
     });

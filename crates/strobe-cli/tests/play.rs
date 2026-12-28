@@ -18,7 +18,7 @@ impl Temp {
     fn new(files: &[(&str, &str)]) -> Temp {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let t = Temp(std::env::temp_dir().join(format!("strobe-play-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
-        t.put("strobe.json", "{\"strobe\": 1, \"name\": \"Test\"}\n");
+        t.put("strobe.yaml", "strobe: 1\nname: Test\n");
         for (path, text) in files { t.put(path, text); }
         t
     }

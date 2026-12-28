@@ -67,7 +67,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
         match project.read(&f.path) { Ok((text, _)) => for w in script::read(&text, &files).err().into_iter().flatten() { say(&f.path, Some(w.line), w.says); }, Err(e) => say(&f.path, None, e) }
     }
     // Yours are not the project's business.
-    if there.contains(settings::File::Project.name()) { for f in settings::in_project(project) { say(&f.path, f.line, f.says); } }
+    for f in settings::in_project(project) { say(&f.path, f.line, f.says); }
     for f in &files { if let Some(e) = misplaced(f, &there) { say(&f.path, None, e); } }
     // Folders count too: on Windows and Mac, Docs and docs are one.
     let mut names: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
@@ -337,7 +337,7 @@ mod tests {
     fn everything_has_a_folder() {
         let there = HashSet::from(["library/Ball.clip.json", "library/ui/Button.clip.json", "scenes/level-1.scene.json"]);
         let at = |path: &str| misplaced(&Entry { path: path.into(), kind: crate::project::kind(path) }, &there);
-        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "logic/ai/b.js", "library/Ball.ts", "library/ui/Button.ts", "scenes/level-1.ts", "references/old.ts", "vite.config.ts", "strobe.json", "levels/a.json", "art.psd", "tests/a.test.ts", "tests/ai/help.test.ts", "logic/a.test.ts"] { assert_eq!(at(good), None, "{good}"); }
+        for good in ["README.md", "CLAUDE.md", "docs/a.md", "docs/art/a.png", "library/hero/README.md", "library/a.svg", "library/Ball.clip.json", "library/hero/Arm.clip.json", "art/1.svg", "scenes/a.scene.json", "audio/a.mp3", "music/a.mid", "music/a.ogg", "data/a.csv", "levels/a.csv", "fonts/a.ttf", "fonts/OFL.txt", "references/walk.mp4", "references/a.md", "film.mp4", "film.srt", "film-1.png", "logic/a.ts", "logic/ai/b.js", "library/Ball.ts", "library/ui/Button.ts", "scenes/level-1.ts", "references/old.ts", "vite.config.ts", "strobe.yaml", "levels/a.json", "art.psd", "tests/a.test.ts", "tests/ai/help.test.ts", "logic/a.test.ts"] { assert_eq!(at(good), None, "{good}"); }
         for (bad, home) in [("notes.md", "docs/"), ("library/ball.md", "docs/"), ("a.scene.json", "scenes/"), ("scenes/Ball.clip.json", "library/"), ("hero.svg", "library/"), ("scenes/hero.png", "library/"), ("library/hit.wav", "audio/"), ("audio/song.mid", "music/"), ("docs/a.ttf", "fonts/"), ("library/walk.mp4", "references/"), ("a.glb", "references/"), ("docs/items.csv", "data/"), ("data/rules.ts", "logic/"), ("library/Bal.ts", "belongs to no clip. Code of its own goes in logic/."), ("library/Button.ts", "logic/"), ("scenes/level-2.ts", "belongs to no scene. Code of its own goes in logic/."), ("library/Ball.js", "ends in .ts"), ("scenes/one.json", ".scene.json"), ("Docs/a.md", "docs/"), ("library/Ball.test.ts", "belongs in tests/"), ("a.test.ts", "belongs in tests/"), ("tests/help.ts", "called help.test.ts"), ("logic/a.test.js", ".test.ts")] { assert!(at(bad).is_some_and(|s| s.contains(home)), "{bad}"); }
     }
 }

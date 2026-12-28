@@ -10,7 +10,7 @@ impl Room {
         let dir = std::env::temp_dir().join(format!("strobe-cli-settings-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         for d in ["film/docs", "outside"] { fs::create_dir_all(dir.join(d)).unwrap(); }
-        fs::write(dir.join("film/strobe.json"), "{\"strobe\": 1}").unwrap();
+        fs::write(dir.join("film/strobe.yaml"), "strobe: 1 # ours\n").unwrap();
         Room(fs::canonicalize(dir).unwrap())
     }
     /// The exit code, what it prints, and what it says is wrong.
@@ -45,7 +45,7 @@ fn settings_are_found_changed_and_put_back() {
     assert!(out.lines().count() == 4 && out.lines().next().unwrap().starts_with("playback.loop: false ") && out.contains(&format!("{}:2\n", file.display())), "{out}");
     let list = r.json("outside", &["list", "drawing"]);
     assert_eq!((list.as_array().unwrap().len(), &list[2]["name"], &list[2]["value"], &list[2]["default"], &list[2]["line"], &list[2]["place"]), (4, &json!("drawing.width"), &json!(7), &json!(4), &json!(2), &json!("both")));
-    assert!(r.says("outside", &["list"]).matches("It takes").count() == 14 && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
+    assert!(r.says("outside", &["list"]).matches("It takes").count() == 15 && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
     assert_eq!(r.says("outside", &["unset", "drawing.width"]), "drawing.width is 4 now: the default.\n");
     assert_eq!(r.json("outside", &["get", "drawing.width"])["from"], "default");
     let (code, _, err) = r.run("outside", &["set", "drawing.width", "wide"]);
@@ -57,8 +57,6 @@ fn settings_are_found_changed_and_put_back() {
 fn a_project_has_its_own() {
     let r = Room::new("here");
     assert_eq!(r.run("outside", &["set", "drawing.width", "3", "--here"]).0, 1);
-    assert_eq!(r.run("film", &["set", "drawing.width", "3", "--here"]).2, "This project has no strobe.yaml yet.\n");
-    fs::write(r.0.join("film/strobe.yaml"), "strobe: 1 # ours\n").unwrap();
     // From a folder inside it as well.
     r.says("film/docs", &["set", "drawing.width", "3", "--here"]);
     assert_eq!(fs::read_to_string(r.0.join("film/strobe.yaml")).unwrap(), "strobe: 1 # ours\ndrawing:\n  width: 3\n");
@@ -90,4 +88,29 @@ fn mistakes_examples_and_files() {
     let files = r.json("film", &["files"]);
     assert_eq!((&files[0]["there"], &files[1]["there"], &files[7]["file"]), (&json!(true), &json!(false), &json!("strobe.yaml")));
     assert!(r.run("outside", &["wrong"]).2.contains("strobe settings list [word]"));
+}
+
+#[test]
+fn an_older_project_is_changed_over_by_any_command() {
+    const SCENE: &str = "strobe: 1\nname: A\nsize: [20, 10]\nfps: 24\nlength: 1\nlayers:\n  - id: l\n    name: L\n    keys:\n      - at: 1\n        shapes: []\n";
+    let news = "strobe.json is now strobe.yaml.\n";
+    let r = Room::new("older");
+    let strobe = |args: &[&str]| { let o = Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).current_dir(r.0.join("film/docs")).env("STROBE_CONFIG", r.0.join("config")).env("STROBE_STATE", r.0.join("state")).output().unwrap(); (o.status.code(), String::from_utf8(o.stdout).unwrap(), String::from_utf8(o.stderr).unwrap()) };
+    let old = || { let _ = fs::remove_file(r.0.join("film/strobe.yaml")); fs::write(r.0.join("film/strobe.json"), "{\"strobe\": 1, \"name\": \"Hill\"}").unwrap(); };
+    fs::create_dir(r.0.join("film/scenes")).unwrap();
+    fs::write(r.0.join("film/scenes/a.scene.yaml"), SCENE).unwrap();
+    let ok = |out: &str, err: &str| (Some(0), out.to_owned(), err.to_owned());
+    // From a folder inside it. The second time there is nothing to say.
+    for (args, out) in [(&["check"][..], ""), (&["render", "../scenes/a.scene.yaml", "../../a.png"], ""), (&["settings", "get", "name"], "Hill\n")] {
+        old();
+        assert_eq!(strobe(args), ok(out, news), "{args:?}");
+        assert!(!r.0.join("film/strobe.json").exists() && r.0.join("film/strobe.yaml").exists());
+        assert_eq!(strobe(args), ok(out, ""), "{args:?}");
+    }
+    assert!(r.0.join("a.png").exists());
+    // Setting something keeps the comments.
+    fs::write(r.0.join("film/strobe.yaml"), "# Ours\nstrobe: 1\nname: Hill # for now\n").unwrap();
+    r.says("film/docs", &["set", "scene.speed", "12", "--here"]);
+    assert_eq!(fs::read_to_string(r.0.join("film/strobe.yaml")).unwrap(), "# Ours\nstrobe: 1\nname: Hill # for now\nscene:\n  speed: 12\n");
+    assert_eq!(r.json("film", &["get", "name"])["default"], "film");
 }

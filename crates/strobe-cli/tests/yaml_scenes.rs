@@ -45,7 +45,7 @@ impl Temp {
     fn new(name: &str, [a, b, ball]: [&str; 3]) -> Temp {
         let t = Temp(std::env::temp_dir().join(format!("strobe-yaml-{name}-{}", std::process::id())));
         let scene = HILL.replace("END", &format!("clip.{ball}"));
-        t.put("strobe.json", "{\"strobe\": 1}");
+        t.put("strobe.yaml", "strobe: 1\n");
         for (path, text, end) in [("scenes/a.scene", &scene, a), ("scenes/b.scene", &scene, b), ("library/Ball.clip", &BALL.to_owned(), ball)] { t.put(&format!("{path}.{end}"), &if end == "yaml" { text.clone() } else { json_of(text) }); }
         t.put("scenes/a.ts", CODE);
         t.put("library/Ball.ts", "import { Clip } from \"strobe\";\nexport default class Ball extends Clip { mine = 7; }\n");

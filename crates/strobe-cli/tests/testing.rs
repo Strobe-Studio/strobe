@@ -11,7 +11,7 @@ impl Temp {
     fn new(files: &[(&str, &str)]) -> Temp {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let t = Temp(std::env::temp_dir().join(format!("strobe-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
-        t.put("strobe.json", "{\"strobe\": 1, \"name\": \"Test\"}\n");
+        t.put("strobe.yaml", "strobe: 1\nname: Test\n");
         for (path, text) in files { t.put(path, text); }
         t
     }
@@ -109,7 +109,7 @@ fn a_project_without_tests_and_calls_that_cannot_start() {
     assert_eq!(t.test(&["--only", "rule"]).0, 2);
     assert_eq!(t.test(&["--quick"]), (2, "strobe test does not know --quick. It takes --only, --seconds and --json.\n".into()));
     assert_eq!(t.test(&["--json", "--seconds", "x"]), (2, "{\"ok\":false,\"error\":\"--seconds needs a number from 0 to 86400.\"}\n".into()));
-    fs::remove_file(t.0.join("strobe.json")).unwrap();
+    fs::remove_file(t.0.join("strobe.yaml")).unwrap();
     assert_eq!(t.test(&[]).0, 2);
 }
 

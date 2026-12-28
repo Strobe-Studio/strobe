@@ -16,6 +16,7 @@ The table of folders and the rules for names are in `AGENTS.md`. Folders inside 
 | Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.yaml`, `logic/score.ts` |
 | A script that plays a level and checks it | `tests/level-1.play.json` |
 | A jump sound | `audio/jump.wav` |
+| The project's name, and settings for everyone in it | `strobe.yaml` in the top folder |
 | A song as notes, and as a recording | `music/theme.mid`, `music/theme.ogg` |
 | Enemy health and speed | `data/enemies.csv` |
 | A photo, or a video of a walk to learn from | `references/walk.mp4` |

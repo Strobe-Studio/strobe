@@ -8,7 +8,7 @@ import "../App";
 import { command } from "./commands";
 import { endGame, game, look, startGame } from "./game";
 import { project, refreshFiles, run, tell } from "./studio";
-import { open, playGame } from "./tabs";
+import { open, openProject, playGame } from "./tabs";
 
 const CLIP = "library/Dot.clip.json";
 const SCENE = "scenes/play-me.scene.json";
@@ -156,3 +156,5 @@ keymap.bind("mod+shift+6", () => void Studio.write(WORDS, files[WORDS]), { when:
 // A key that is really held, for most of a second: bin/hidden waits for this file.
 keymap.bind("mod+shift+7", () => void Studio.write("hold-a-key.txt", ""), { when: "always", overFocused: true });
 keymap.bind("mod+shift+5", () => void rounds(100).then(() => tell("A hundred games")), { when: "always", overFocused: true });
+// The older project that bin/test puts beside this one. It is opened as from the menu, without the system's dialog.
+keymap.bind("mod+shift+8", () => void openProject(`${project()?.root}-old`), { when: "always", overFocused: true });

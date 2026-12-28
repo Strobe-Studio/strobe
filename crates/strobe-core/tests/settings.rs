@@ -14,7 +14,7 @@ impl Room {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("config")).unwrap();
         fs::create_dir_all(dir.join("film")).unwrap();
-        fs::write(dir.join("film/strobe.json"), "{\"strobe\": 1}").unwrap();
+        fs::write(dir.join("film/strobe.yaml"), "strobe: 1\n").unwrap();
         Room { home: Home { config: dir.join("config"), state: dir.join("state") }, dir }
     }
     fn mine(&self) -> PathBuf { self.home.config.join("preferences.yaml") }
@@ -31,7 +31,7 @@ fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(D
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 14);
+    assert_eq!(SETTINGS.len(), 15);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {
@@ -39,6 +39,8 @@ fn every_default_is_right() {
         let mut again = r.open();
         again.set(d.name, Some(d.usual()), if d.place == Place::Project { Place::Project } else { Place::Mine }).unwrap();
         let g = again.get(d.name).unwrap();
+        // An empty name is none: it is the folder's.
+        if d.name == "name" { assert_eq!((g.value, g.from), (json!("film"), From::Default)); continue }
         assert!(g.from == From::Mine && g.value == d.usual() && !g.changed, "{g:?}");
         assert!(d.about.ends_with('.') && ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", "Models", "Export"].contains(&d.part), "{}", d.name);
         assert_eq!(SETTINGS.iter().filter(|o| o.name == d.name).count(), 1);
@@ -51,8 +53,8 @@ fn every_default_is_right() {
         fs::write(if file == File::Project { r.dir.join("film/strobe.yaml") } else { r.mine() }, &text).unwrap();
         let s = r.open();
         assert_eq!(told(&s), Vec::<String>::new(), "{text}");
-        let there = SETTINGS.iter().filter(|d| file == File::Preferences || d.place != Place::Mine).count();
-        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there, there), "{text}");
+        let there = SETTINGS.iter().filter(|d| if file == File::Preferences { d.place != Place::Project } else { d.place != Place::Mine }).count();
+        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - usize::from(file == File::Project), there), "{text}");
     }
 }
 

@@ -4,7 +4,7 @@ use super::agree::{self, Boxes, Pairs};
 use super::clips::{Book, Fit, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
 use super::scripts::{FOLDER, Link, Old, sheets};
 use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
-use strobe_core::{scene_text, project::{Together, file_name}};
+use strobe_core::{scene_text, project::{FILE, Together, file_name}};
 use strobe_player::names::stem;
 
 pub const LIST: &str = "references/flash/library.csv";
@@ -297,7 +297,7 @@ fn last(place: &str) -> &str { place.rsplit('/').next().unwrap_or(place) }
 
 /// Follows the lists of names and choices in a project that was imported before, and touches nothing else.
 pub fn again(folder: &str, more: &[String]) -> Result<(), String> {
-    let project = Project::around(Path::new(folder))?;
+    let project = crate::around(Path::new(folder))?;
     let mut all = Together::read(&project)?;
     let list = all.text(names::LIST)?.ok_or(format!("{folder} has no {}. Import the game with this version of Strobe first, into a new folder.", names::LIST))?;
     let mut list = Table::read(names::LIST, &list, &["symbol", "file", "name", "from", "why"])?;
@@ -420,7 +420,7 @@ fn headed(text: &str, clip: &str) -> String {
 /// Writes the file that makes a folder a project. Gives the name it has in there.
 pub fn begin(project: &Project, title: &str) -> Result<String, String> {
     let name: String = title.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
-    project.add("strobe.json", &format!("{{\"strobe\": 1, \"name\": \"{name}\"}}\n"))?;
+    project.add(FILE, &Project::starter(&name))?;
     Ok(name)
 }
 

@@ -1,6 +1,9 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
 use crate::scene_text::{self, Notes};
+use crate::settings::{blank, understood};
+use crate::yaml;
 use serde::Serialize;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -20,8 +23,24 @@ const MAX_FILES: usize = 20_000;
 /// The scene of a new project.
 const FIRST: &str = "scenes/scene-1.scene.yaml";
 
+/// What makes a folder a project: its own settings. Nothing else in the code names this file or the one before it.
+pub const FILE: &str = "strobe.yaml";
+/// The same in older projects, as JSON. Opening one changes it over.
+const OLD: &str = "strobe.json";
+
 #[derive(Clone, Debug)]
-pub struct Project { root: PathBuf }
+pub struct Project { root: PathBuf,
+    /// Whether opening it has just made the new file of the old one.
+    changed_over: bool }
+
+/// The file that a project's own settings are in: the old one only while there is no new one.
+pub(crate) fn own_file(root: &Path) -> PathBuf {
+    let new = root.join(FILE);
+    if new.symlink_metadata().is_err() && root.join(OLD).exists() { root.join(OLD) } else { new }
+}
+
+/// What a project is called that does not say it.
+pub(crate) fn folder_name(root: &Path) -> String { root.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned()) }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Entry { pub path: String, pub kind: &'static str }
@@ -121,13 +140,48 @@ impl Project {
     pub fn open(root: &str) -> Result<Self, String> {
         let root = fs::canonicalize(root).map_err(|e| format!("That folder could not be opened: {e}"))?;
         if !root.is_dir() { return Err("That is a file, not a folder.".into()) }
-        Ok(Project { root })
+        let mut p = Project { root, changed_over: false };
+        p.changed_over = p.change_over(|| true);
+        Ok(p)
     }
+
+    /// Makes the new settings file of the old one, and takes the old one away once the new one says the same. True when it
+    /// is gone. Whenever that does not go, the old one stays and counts. `written` is asked after the new file is there:
+    /// false ends it at once, as a crash would.
+    fn change_over(&self, written: impl FnOnce() -> bool) -> bool {
+        // Not there in most projects, and not our business when it is no text or lies elsewhere.
+        let Ok((old, stamp)) = self.read(OLD) else { return false };
+        let Ok(value) = understood(&old, true) else { return false };
+        let ours = if self.root.join(FILE).symlink_metadata().is_ok() { None } else {
+            let text = yaml::text(&value);
+            if self.add(FILE, &text).is_err() || !written() { return false }
+            Some(text)
+        };
+        if self.new_says(&value) && self.stamp(OLD).is_ok_and(|s| s == stamp) { return fs::remove_file(self.root.join(OLD)).is_ok() }
+        // If somebody has written into the new one already, it is theirs.
+        if ours.is_some_and(|t| self.read(FILE).is_ok_and(|(now, _)| now == t)) { let _ = fs::remove_file(self.root.join(FILE)); }
+        false
+    }
+
+    fn new_says(&self, value: &Value) -> bool { self.read(FILE).is_ok_and(|(t, _)| understood(&t, false).is_ok_and(|v| v == *value)) }
+
+    /// What to tell people when opening it changed the project over.
+    pub fn news(&self) -> Option<String> { self.changed_over.then(|| format!("{OLD} is now {FILE}.")) }
+
+    /// The old settings file when it lies beside a new one that says something else, and what to do about it.
+    pub(crate) fn left_over(&self) -> Option<(&'static str, String)> {
+        if ![FILE, OLD].iter().all(|f| self.root.join(f).exists()) { return None }
+        if self.read(OLD).is_ok_and(|(t, _)| understood(&t, true).is_ok_and(|v| self.new_says(&v))) { return None }
+        Some((OLD, format!("is not used any more, {FILE} is. Look whether something in it is missing there, then delete it.")))
+    }
+
+    /// The settings file of a new project.
+    pub fn starter(name: &str) -> String { format!("# Settings of this project. \"strobe settings\" lists what else can stand here.\n{}", yaml::text(&json!({ "strobe": 1, "name": name }))) }
 
     /// Opens the project that a file or folder is in.
     pub fn around(path: &Path) -> Result<Self, String> {
         let full = fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let root = full.ancestors().find(|p| p.join("strobe.json").exists()).ok_or("This is not in a Strobe project: there is no strobe.json.")?;
+        let root = full.ancestors().find(|p| own_file(p).exists()).ok_or_else(|| format!("This is not in a Strobe project: there is no {FILE}."))?;
         Self::open(&root.to_string_lossy())
     }
 
@@ -136,7 +190,8 @@ impl Project {
         let p = Self::open(root)?;
         let name = p.name();
         let has_scene = p.files().iter().any(|f| f.kind == "scene");
-        let mut starter = vec![("strobe.json", format!("{{\"strobe\": 1, \"name\": {}}}\n", serde_json::to_string(&name).unwrap_or_default()))];
+        // An old one that could not be changed over still counts.
+        let mut starter = if own_file(&p.root).exists() { vec![] } else { vec![(FILE, Self::starter(&name))] };
         starter.extend(GUIDES.iter().map(|(path, text)| (*path, text.to_string())));
         starter.extend(STARTERS.iter().map(|(path, text)| (*path, text.replace("{name}", &name))));
         if !has_scene { starter.push((FIRST, scene_text::write(FIRST, &Scene::new("Scene 1"), &Notes::default()))); }
@@ -157,7 +212,12 @@ impl Project {
         Ok(format!("library/{}.clip.yaml", parts.join("/")))
     }
 
-    pub fn name(&self) -> String { self.root.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned()) }
+    /// What its settings call it, or else its folder.
+    pub fn name(&self) -> String {
+        let file = own_file(&self.root);
+        let said = fs::read_to_string(&file).ok().and_then(|t| understood(&t, file.ends_with(OLD)).ok());
+        said.as_ref().and_then(|v| v["name"].as_str()).filter(|n| !blank(n)).map_or_else(|| folder_name(&self.root), str::to_owned)
+    }
     pub fn root(&self) -> &Path { &self.root }
 
     /// Where a path in the project is. Refuses anything that leads out of it, links included.
@@ -591,6 +651,37 @@ mod tests {
         assert_eq!([a, b].map(|f| Scene::parse(&text(&p, &f)).unwrap().name), ["my own", "B"]);
         assert!(text(&p, "scenes/two.scene.json").contains("library/hero/arm.clip.json"));
         fs::remove_dir_all(p.root()).unwrap();
+    }
+
+    #[test]
+    fn changing_over_survives_a_crash_and_other_people() {
+        let dir = std::env::temp_dir().join(format!("strobe-over-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let root = fs::canonicalize(&dir).unwrap();
+        let p = Project { root: root.clone(), changed_over: false };
+        let there = || [OLD, FILE].map(|f| fs::read_to_string(root.join(f)).ok());
+        let json = "{\"strobe\": 1, \"name\": \"Film\"}";
+        let yaml = "strobe: 1\nname: Film\n";
+        fs::write(root.join(OLD), json).unwrap();
+        // It ends right after writing. The next opening finds both, and takes the old one away.
+        assert!(!p.change_over(|| false));
+        assert_eq!(there(), [Some(json.into()), Some(yaml.into())]);
+        let again = Project::open(dir.to_str().unwrap()).unwrap();
+        assert_eq!((there(), again.news().as_deref()), ([None, Some(yaml.into())], Some("strobe.json is now strobe.yaml.")));
+        assert_eq!(Project::open(dir.to_str().unwrap()).unwrap().news(), None);
+        // Somebody writes into the new file before it is read back: theirs stays, and so does the old one.
+        fs::remove_file(root.join(FILE)).unwrap();
+        fs::write(root.join(OLD), json).unwrap();
+        assert!(!p.change_over(|| fs::write(root.join(FILE), "name: Theirs\n").is_ok()));
+        assert_eq!(there(), [Some(json.into()), Some("name: Theirs\n".into())]);
+        // Or into the old one: the new one goes, and the next opening begins again.
+        fs::remove_file(root.join(FILE)).unwrap();
+        let more = "{\"strobe\": 1, \"name\": \"Another film\"}";
+        assert!(!p.change_over(|| fs::write(root.join(OLD), more).is_ok()));
+        assert_eq!(there(), [Some(more.into()), None]);
+        assert!(p.change_over(|| true) && p.name() == "Another film");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

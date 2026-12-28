@@ -42,13 +42,14 @@ pub struct Studio;
 
 const CLOSED: &str = "No project is open.";
 fn project() -> Result<Project, String> { open().as_ref().map(|s| s.project().clone()).ok_or(CLOSED.into()) }
-fn shown(p: &Project) -> String { json!({ "root": p.root(), "name": p.name(), "files": p.files() }).to_string() }
+fn shown(p: &Project) -> Value { json!({ "root": p.root(), "name": p.name(), "files": p.files() }) }
 fn enter(p: Project) -> String {
     game::stop();
-    let text = shown(&p);
+    let mut text = shown(&p);
+    text["news"] = p.news().into();
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
     *open() = Some(Scenes::new(p));
-    text
+    text.to_string()
 }
 
 #[module]
@@ -56,14 +57,14 @@ impl Studio {
     /// A project folder to open at the start, from STROBE_PROJECT.
     pub fn startup() -> Option<String> { std::env::var("STROBE_PROJECT").ok().filter(|p| !p.is_empty()) }
 
-    /// Opens a folder as the project.
+    /// Opens a folder as the project. "news" is what that changed in it, to be told once, or null.
     pub fn open(path: String) -> Result<String, String> { Project::open(&path).map(enter) }
 
     /// Opens a folder and adds what a new project starts with: documents, a scene and guides for agents.
     pub fn create(path: String) -> Result<String, String> { Project::create(&path).map(enter) }
 
     /// The project's files now.
-    pub fn files() -> Result<String, String> { project().map(|p| shown(&p)) }
+    pub fn files() -> Result<String, String> { project().map(|p| shown(&p).to_string()) }
 
     /// A file's text and stamp.
     pub fn read(path: String) -> Result<String, String> {

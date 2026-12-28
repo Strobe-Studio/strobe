@@ -416,7 +416,7 @@ fn without_game_it_is_a_film_as_before() {
     let mut all = String::new();
     for f in ["art/1.svg", "art/2-end.svg", "art/2-start.svg", "docs/game-design.md"] { all += &format!("=== {f}\n{}", g.read(f)); }
     // Written by the version before --game was there, when scenes were JSON.
-    all += &format!("=== scenes/main.scene.json\n{}=== strobe.json\n{}", g.main().to_text(), g.read("strobe.json"));
+    all += &format!("=== scenes/main.scene.json\n{}=== strobe.yaml\n{}", g.main().to_text(), g.read("strobe.yaml"));
     assert_eq!(all, include_str!("film-before.txt"));
     assert!(!g.has("library") && !g.has("references"));
 }

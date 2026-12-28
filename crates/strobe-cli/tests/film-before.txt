@@ -44,5 +44,7 @@ Imported from a Flash animation: 0.29166666 seconds, 2 drawings, 3 layers.
   {"at": 11, "shapes": [
     {"id":"1-3","kind":"art","x":228.07,"y":-4.65,"w":51.2,"h":51.2,"src":"art/1.svg"}]}]}
 ]}
-=== strobe.json
-{"strobe": 1, "name": "small game"}
+=== strobe.yaml
+# Settings of this project. "strobe settings" lists what else can stand here.
+strobe: 1
+name: small game

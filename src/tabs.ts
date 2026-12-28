@@ -269,7 +269,7 @@ export function remember() {
   } satisfies Saved)).catch(() => {});
 }
 
-async function openProject(root: string, create = false) {
+export async function openProject(root: string, create = false) {
   remembering = false;
   const p = enter(root, create);
   if (!p) {

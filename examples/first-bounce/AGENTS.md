@@ -22,7 +22,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `tests/` | Play scripts, as `name.play.json`. |
 
 - Make a folder when its first file needs it. Do not add other folders at the top. `art/` exists only in projects imported from Flash, and holds their drawings.
-- In the top folder lie only `strobe.json` (the project itself), `strobe.yaml` (its settings, when it has any), `README.md`, these guides and finished films. Trial pictures and videos go outside the project.
+- In the top folder lie only `strobe.yaml` (what makes it a project: its name and settings), `README.md`, these guides and finished films. Trial pictures and videos go outside the project.
 - Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.yaml`. Never two names that differ only in capital letters.
 - When you move or rename a file, change every scene and `[[link]]` that names it.
 

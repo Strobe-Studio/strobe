@@ -580,13 +580,15 @@ type File = (Kind, String);
 #[derive(Default)]
 pub(crate) struct Shelf { stamps: HashMap<File, String>,
     /// Every clip that could be read, also those the library goes without because they are inside themselves.
-    clips: HashMap<String, Arc<Scene>> }
+    clips: HashMap<String, Arc<Scene>>,
+    /// The same for maps.
+    maps: HashMap<String, Arc<Map>> }
 
 /// What a round of reading comes to.
 #[derive(Default)]
 pub(crate) struct News { pub changed: bool, pub problems: Vec<String> }
 
-/// Brings a library up to date with a scene and all the clips in it: their art, their pictures and their clips.
+/// Brings a library up to date with a scene and all the clips and maps in it: their art, their pictures, their clips and tiles.
 /// Files that are not used any more are forgotten.
 pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, library: &mut Library) -> News {
     let mut round = Round { project, shelf, library, seen: HashSet::new(), news: News::default() };
@@ -597,19 +599,23 @@ pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, librar
     shelf.stamps.retain(|f, _| seen.contains(f));
     news.changed |= shelf.stamps.len() != before;
     shelf.clips.retain(|n, _| used(Kind::Clip, n));
+    shelf.maps.retain(|n, _| used(Kind::Map, n));
+    library.tiles.retain(|n, _| used(Kind::Map, n));
+    let casts: Vec<(&str, Scene)> = shelf.maps.iter().map(|(n, m)| (n.as_str(), maps::cast(m, library.tiles.get(&m.tiles).map(|t| &**t)))).collect();
     // The scene itself has no name here.
-    let all: BTreeMap<&str, &Scene> = shelf.clips.iter().map(|(n, c)| (n.as_str(), &**c)).chain([("", scene)]).collect();
+    let all: BTreeMap<&str, &Scene> = shelf.clips.iter().map(|(n, c)| (n.as_str(), &**c)).chain(casts.iter().map(|(n, c)| (*n, c))).chain([("", scene)]).collect();
     let (within, mut loops) = (within(&all), BTreeSet::new());
     let mut done = HashSet::new();
     for n in within.keys() { if !done.contains(n.as_str()) { around(n, &within, &mut vec![], &mut done, &mut loops); } }
     library.art.retain(|n, _| used(Kind::Art, n));
     library.pictures.retain(|n, _| used(Kind::Pixels, n));
     library.clips = shelf.clips.iter().filter(|(n, _)| !loops.contains(*n)).map(|(n, c)| (n.clone(), c.clone())).collect();
+    library.maps = shelf.maps.iter().filter(|(n, _)| !loops.contains(*n)).map(|(n, m)| (n.clone(), m.clone())).collect();
     news.problems.extend(loops.iter().map(|n| format!("{n} is inside itself")));
     news
 }
 
-/// The clips that each scene or clip can show, by its name. A shape tied to a setting can show whatever that setting is
+/// The clips and maps that each scene, clip or map can show, by its name. A shape tied to a setting can show whatever that setting is
 /// given anywhere among these files.
 pub(crate) fn within(all: &BTreeMap<&str, &Scene>) -> BTreeMap<String, BTreeSet<String>> {
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -620,6 +626,7 @@ pub(crate) fn within(all: &BTreeMap<&str, &Scene>) -> BTreeMap<String, BTreeSet<
     loop {
         let mut more = false;
         for (name, scene) in all {
+            for map in scene.maps() { more |= !out.get(*name).is_some_and(|o| o.contains(map)) && out.entry((*name).into()).or_default().insert(map.into()); }
             for s in scene.instances() {
                 let shows: Vec<&str> = match s.tie.get("src") { Some(t) => can.get(&(*name, t.as_str())).into_iter().flatten().copied().collect(), None => s.src.as_deref().into_iter().collect() };
                 for clip in shows {
@@ -661,6 +668,13 @@ impl Round<'_> {
             let Some(clip) = self.shelf.clips.get(n).cloned() else { continue };
             self.scene(&clip);
         }
+        for n in scene.maps().collect::<BTreeSet<_>>() {
+            if !self.file(Kind::Map, n) { continue }
+            let Some(map) = self.shelf.maps.get(n).cloned() else { continue };
+            self.file(Kind::Map, &map.tiles);
+            let cast = maps::cast(&map, self.library.tiles.get(&map.tiles).map(|t| &**t));
+            self.scene(&cast);
+        }
     }
 
     /// Reads a file when it is new or has changed. False when it had its turn in this round.
@@ -674,6 +688,9 @@ impl Round<'_> {
         let wrong = match kind {
             Kind::Art => put(&mut self.library.art, n, read_art(self.project, n)),
             Kind::Pixels => put(&mut self.library.pictures, n, read_picture(self.project, n)),
+            // A map and its tile set are told apart by their endings.
+            Kind::Map if names::is_map(n) => put(&mut self.shelf.maps, n, self.project.map(n).map(|m| m.0)),
+            Kind::Map => put(&mut self.library.tiles, n, self.project.tiles(n).map(|t| t.0)),
             _ => put(&mut self.shelf.clips, n, self.project.scene(n).map(|s| s.0)),
         };
         self.news.problems.extend(wrong);

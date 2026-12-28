@@ -159,6 +159,44 @@ struct Chance(u64);
 impl Chance { fn upto(&mut self, n: usize) -> usize { self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (self.0 >> 33) as usize % n.max(1) } }
 
 #[test]
+fn a_scene_brings_what_its_map_shows() {
+    let dir = std::env::temp_dir().join(format!("strobe-shown-map-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    copy(EXAMPLE.as_ref(), &dir);
+    let p = Project::open(dir.to_str().unwrap()).unwrap();
+    let scene = |src: &str| format!("strobe: 1\nname: Shown\nsize: [640, 360]\nfps: 24\nlength: 24\nlayers:\n  - id: layer-1\n    name: Map\n    keys:\n      - at: 1\n        shapes:\n          - {{id: shape-1, kind: map, name: map, x: 0, y: 0, w: 640, h: 360, src: {src}, look: [4, 2], zoom: 1.5}}\n");
+    fs::write(dir.join("scenes/shown.scene.yaml"), scene("levels/hill.map.yaml")).unwrap();
+    // It is written again as it was read.
+    let (shown, notes, _) = p.noted("scenes/shown.scene.yaml").unwrap();
+    assert_eq!(strobe_core::scene_text::write("scenes/shown.scene.yaml", &shown, &notes), scene("levels/hill.map.yaml"));
+    let read = || strobe_core::project::library(&p, &shown);
+    let (l, wrong) = read();
+    assert_eq!(wrong, [""; 0]);
+    let names = |mut all: Vec<&String>| { all.sort(); all.into_iter().cloned().collect::<Vec<_>>() };
+    assert_eq!((names(l.maps.keys().collect()), names(l.tiles.keys().collect())), (vec!["levels/hill.map.yaml".to_owned()], vec!["levels/meadow.tiles.csv".to_owned()]));
+    assert_eq!(names(l.clips.keys().collect()), ["library/Coin.clip.yaml", "library/Hero.clip.yaml", "library/tiles/Water.clip.yaml"]);
+    assert_eq!(names(l.art.keys().collect()), ["grass", "house", "ramp-north", "road", "tree"].map(|n| format!("library/tiles/{n}.svg")));
+    assert_eq!(check(&p), []);
+    let corners = |l: &strobe_player::Library| { let mut p = strobe_player::Painter::new(); p.begin([0.0, 0.0], 1.0); p.scene(&shown, 1, l); p.mesh.vertices.len() };
+    let whole = corners(&l);
+    // A tile set that cannot be read: nothing of the map is drawn, and it is said.
+    let tiles = fs::read_to_string(dir.join("levels/meadow.tiles.csv")).unwrap();
+    fs::write(dir.join("levels/meadow.tiles.csv"), "name\n").unwrap();
+    let (l, wrong) = read();
+    assert!(wrong.len() == 1 && wrong[0].starts_with("levels/meadow.tiles.csv: ") && corners(&l) == 0, "{wrong:?}");
+    // The hero shows the map that he stands on.
+    fs::write(dir.join("levels/meadow.tiles.csv"), tiles).unwrap();
+    fs::write(dir.join("library/Hero.clip.yaml"), scene("levels/hill.map.yaml")).unwrap();
+    let (l, wrong) = read();
+    assert!(wrong.len() == 1 && wrong[0].ends_with(" is inside itself"), "{wrong:?}");
+    assert!(corners(&l) <= whole);
+    assert!(check(&p).iter().any(|f| f.path == "library/Hero.clip.yaml" && f.says == "is inside itself"));
+    fs::write(dir.join("scenes/shown.scene.yaml"), scene("levels/gone.map.yaml")).unwrap();
+    assert!(check(&p).iter().any(|f| f.path == "scenes/shown.scene.yaml" && f.says == "uses levels/gone.map.yaml, which does not exist"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn broken_files_get_a_sentence() {
     let json = read_map(HILL).unwrap().to_value().to_string();
     // 20,000 of them, in four parts beside each other.

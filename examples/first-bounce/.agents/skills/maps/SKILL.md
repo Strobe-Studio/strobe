@@ -111,8 +111,29 @@ Only `tile` has to be there. An empty cell means not set.
 
 Every other column is the game's own, such as `walk` and `cost` here. `yes` and `no` become true and false.
 
+## Showing it in a scene
+
+A map is seen through a shape of kind `map`, in a scene or a clip:
+
+`{id: shape-1, kind: map, name: map, x: 0, y: 0, w: 1280, h: 720, src: levels/hill.map.yaml, look: [4, 2], zoom: 1.5}`
+
+- The box is a window onto the map and cuts off the rest. It has no `fill`, `stroke` or `inside`: put a `rect` behind it for a background. `opacity`, `blend` and `tint` work on all of it.
+- `look`: the column and row in the middle of the box. `zoom`: 1 shows tiles at their own size. Left out: the middle of the map, and 1.
+- **Between two keys with a `tween`, `look` and `zoom` move along**, so a camera move over a map needs only two keys.
+- What is in front is worked out from columns, rows and heights. The order of the objects does not matter.
+
+How tiles have to be drawn:
+
+- A tile's picture is shown at its own size. Its lower middle stands on the front corner of its cells in an `iso` view, and on the middle of their lower edge in a `square` one. `dx` and `dy` move it from there.
+- So a flat `iso` tile for a `size` of `[64, 32]` is a diamond of 64 by 32 that touches all four edges of its picture. Leave no margin, or gaps show.
+- **Give everything that stands up a `high`**, such as trees and houses. Without it a tile counts as ground, and whoever stands on its cell is drawn over it.
+- A cell that is higher than the one before it shows its side, in a darker color of its lowest tile. For drawn sides add two tiles to the set, `grass-side-left` and `grass-side-right` for `grass`. They are repeated for each step and placed like any tile. A `square` view uses only the left one.
+- An object with a `clip` stands with its lower middle on its place. With `covers` it stands on those cells as a tile does.
+- Clips as tiles play in step with each other, so water moves as one.
+
 ## Changing one
 
 1. Read the file just before you change it, and change only what you were asked to. Comments stay.
 2. For another tile, add it to the tile set and to the legend of the layer, then use its character.
 3. Count the characters of each row you changed, then run `strobe check`. It also finds tiles that are not in the tile set, missing files, objects outside the map, links to nothing, and two tiles on one cell.
+4. Look at it: `strobe picture` of a scene that shows the map.

@@ -16,7 +16,7 @@ pub enum Side { North, East, South, West }
 
 impl Side {
     /// How much higher a sloping tile is at a place on it than at its low side. 0, 0 is its north-west corner.
-    pub(crate) fn part(self, x: f64, y: f64) -> f64 { match self { Side::North => 1.0 - y, Side::East => x, Side::South => y, Side::West => 1.0 - x } }
+    pub fn part(self, x: f64, y: f64) -> f64 { match self { Side::North => 1.0 - y, Side::East => x, Side::South => y, Side::West => 1.0 - x } }
 }
 
 #[derive(Clone, Debug, PartialEq)]

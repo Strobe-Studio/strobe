@@ -8,6 +8,7 @@ fn ends(path: &str, end: &str) -> bool { path.len().checked_sub(end.len()).is_so
 
 pub fn is_scene(path: &str) -> bool { ENDS[..2].iter().any(|e| ends(path, e)) }
 pub fn is_clip(path: &str) -> bool { ENDS[2..].iter().any(|e| ends(path, e)) }
+pub fn is_map(path: &str) -> bool { ends(path, ".map.yaml") }
 pub fn is_yaml(path: &str) -> bool { ends(path, ".yaml") }
 
 /// The path without its ending: "library/hero/Arm.clip.yaml" gives "library/hero/Arm".
@@ -24,6 +25,7 @@ mod tests {
     fn endings_are_known_in_one_place() {
         assert!(is_scene("scenes/a.scene.yaml") && is_scene("a.SCENE.Json") && !is_scene("a.clip.yaml") && !is_scene("scene.yaml") && !is_scene("a.scene.yml"));
         assert!(is_clip("library/é.clip.json") && is_clip("A.Clip.YAML") && !is_clip("a.scene.json") && !is_clip("é"));
+        assert!(is_map("levels/A.Map.yaml") && !is_map("a.map.json") && !is_map("a.clip.yaml"));
         assert!(is_yaml("a.scene.yaml") && !is_yaml("a.scene.json"));
         assert_eq!(["library/hero/Arm.clip.yaml", "a.b.scene.JSON", "a.json", "é"].map(stem), ["library/hero/Arm", "a.b", "a.json", "é"]);
         assert_eq!(both("library/A", "clip"), ["library/A.clip.yaml", "library/A.clip.json"]);

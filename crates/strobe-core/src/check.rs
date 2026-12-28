@@ -45,7 +45,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
     for (path, (_, scene)) in &scenes {
         let (wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
         for e in wrong.into_iter().chain(names(path, scene)) { say(path, None, e); }
-        for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.sounds()).filter(|n| !words.contains(n)).collect::<BTreeSet<_>>() {
+        for name in scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.maps()).chain(scene.sounds()).filter(|n| !words.contains(n)).collect::<BTreeSet<_>>() {
             if let Some(e) = missing(name) { say(path, None, e); }
         }
         art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
@@ -55,7 +55,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
     let mut shown = |scene: &Scene| -> BTreeSet<String> {
         let (mut wrong, words) = fillings(scene, |clip| scenes.get(clip).map(|(_, s)| s));
         let who = scene.name.as_str();
-        wrong.extend(scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.sounds()).filter(|n| !words.contains(n)).filter_map(|n| Some(format!("{who} {}", missing(n)?))));
+        wrong.extend(scene.art().chain(scene.pictures()).chain(scene.clips()).chain(scene.maps()).chain(scene.sounds()).filter(|n| !words.contains(n)).filter_map(|n| Some(format!("{who} {}", missing(n)?))));
         art.extend(scene.art().filter(|n| missing(n).is_none()).map(str::to_owned));
         pictures.extend(scene.pictures().filter(|n| missing(n).is_none()).map(str::to_owned));
         wrong
@@ -67,6 +67,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
             Err(e) => say(&f.path, None, e),
         }
     }
+    let mut casts = HashMap::new();
     for f in files.iter().filter(|f| f.kind == "map") {
         let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
         match maps::open(&text) {
@@ -74,10 +75,11 @@ pub fn check(project: &Project) -> Vec<Finding> {
             Ok((map, tree)) => {
                 if let Some(e) = missing(&map.tiles) { say(&f.path, maps::line(&text, &tree, &["tiles"]), e); }
                 for (line, e) in maps::wrong(&map, sets.get(map.tiles.as_str()), &text, &tree, &mut shown) { say(&f.path, line, e); }
+                casts.insert(f.path.as_str(), maps::cast(&map, sets.get(map.tiles.as_str())));
             }
         }
     }
-    let within = within(&scenes.iter().map(|(path, (_, s))| (*path, s)).collect());
+    let within = within(&scenes.iter().map(|(path, (_, s))| (*path, s)).chain(casts.iter().map(|(path, s)| (*path, s))).collect());
     for name in scenes.iter().filter(|(_, (kind, _))| *kind == "clip").map(|(path, _)| *path) {
         let (mut left, mut seen) = (vec![name], HashSet::new());
         while let Some(n) = left.pop() { left.extend(within.get(n).into_iter().flatten().map(String::as_str).filter(|n| seen.insert(*n))); }

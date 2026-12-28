@@ -7,10 +7,12 @@ use lyon::math::{Point, Transform, point};
 use lyon::path::{Event, FillRule, Path};
 use std::collections::HashMap;
 use std::sync::Arc;
+use strobe_map::{Map, TileSet};
 
 /// The files a scene and its clips use, by the name the scene gives them.
 #[derive(Clone, Default)]
-pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>>, pub clips: HashMap<String, Arc<Scene>> }
+pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>>, pub clips: HashMap<String, Arc<Scene>>,
+    pub maps: HashMap<String, Arc<Map>>, pub tiles: HashMap<String, Arc<TileSet>> }
 
 #[derive(Clone, Debug)]
 pub struct Art { pub size: [f32; 2], pub parts: Vec<Part> }

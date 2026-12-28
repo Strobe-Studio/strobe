@@ -82,7 +82,7 @@ pub fn tile_at(map: &Map, tiles: &TileSet, p: [f32; 2]) -> Option<(i32, i32)> {
 pub(crate) const MOST_HIGH: f64 = 35.0;
 
 /// The slope of a cell: that of the uppermost layer with one. A tile over several cells slopes at its first one only.
-fn slope(map: &Map, tiles: &TileSet, col: i32, row: i32) -> Option<Side> {
+pub fn slope(map: &Map, tiles: &TileSet, col: i32, row: i32) -> Option<Side> {
     (0..map.layers.len()).rev().find_map(|l| tiles.get(map.get(l, col, row)?)?.slope)
 }
 

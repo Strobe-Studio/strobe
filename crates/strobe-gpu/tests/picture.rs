@@ -1,48 +1,13 @@
 //! Clips, layers and blend modes, as they come out of the graphics card. Without one these tests fail.
-use strobe_gpu::{Board, wgpu};
+mod common;
+use common::{SIZE, Shot, draw};
 use strobe_player::format::color;
 use std::sync::Arc;
 use strobe_player::{Blend, Kind, Library, Painter, Picture, Scene, Shape, Step};
 
-const SIZE: u32 = 64;
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 const GREY: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
-
-struct Shot(Vec<u8>);
-impl Shot {
-    #[track_caller]
-    fn has(&self, x: u32, y: u32, want: [u8; 3]) {
-        let i = ((y * SIZE + x) * 4) as usize;
-        let got = &self.0[i..i + 4];
-        assert!(got[3] == 255 && got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1), "({x}, {y}) is {got:?}, not {want:?}");
-    }
-}
-
-/// Draws on white, one picture after another with the same board.
-fn draw<const N: usize>(paints: [&dyn Fn(&mut Painter); N]) -> [Shot; N] {
-    let adapter = pollster::block_on(wgpu::Instance::default().request_adapter(&Default::default())).expect("a graphics card");
-    let (d, q) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let extent = wgpu::Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 };
-    let target = d.create_texture(&wgpu::TextureDescriptor { label: None, size: extent, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
-    // 64 pixels of 4 bytes are the 256 a row has to be a multiple of.
-    let out = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (SIZE * SIZE * 4) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-    let (mut board, mut painter) = (Board::new(&d, FORMAT), Painter::new());
-    paints.map(|paint| {
-        painter.begin([0.0, 0.0], 1.0);
-        paint(&mut painter);
-        let mut e = d.create_command_encoder(&Default::default());
-        board.draw(&d, &q, &mut e, &target.create_view(&Default::default()), (SIZE, SIZE), [1.0; 3], &mut painter);
-        e.copy_texture_to_buffer(target.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &out, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(SIZE * 4), rows_per_image: None } }, extent);
-        q.submit([e.finish()]);
-        out.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let pixels = out.slice(..).get_mapped_range().unwrap().to_vec();
-        out.unmap();
-        Shot(pixels)
-    })
-}
 
 /// Fills the square from a to b, both ways.
 fn square(p: &mut Painter, a: f32, b: f32, c: [f32; 4]) { p.fill(&Shape::new("s", Kind::Rect, a, a, b - a, b - a).path(), c); }

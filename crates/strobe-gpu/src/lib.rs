@@ -134,21 +134,25 @@ impl Board {
         for p in &painter.pictures { self.held.entry(Arc::as_ptr(p) as usize).or_insert_with(|| Held { _of: p.clone(), view: upload(d, q, p), last: 0 }).last = self.turn; }
         self.held.retain(|_, h| self.turn - h.last < KEEP);
         // The numbers of the layers and pictures, and how many are inside one another at most.
+        // Pictures that look the same share a slot: a map can have thousands.
         let (mut looks, mut deep, mut most) = (vec![], 0, 0);
+        let (mut slots, mut same) = (vec![], HashMap::new());
         for s in steps {
             match s {
                 Step::Push { opacity, blend } => {
                     let mut slot = [0u8; SLOT];
                     slot[..4].copy_from_slice(&opacity.to_ne_bytes());
                     slot[4..8].copy_from_slice(&(*blend as u32).to_ne_bytes());
+                    slots.push((looks.len() / SLOT) as u64);
                     looks.extend(slot);
                     deep += 1;
                     most = deep.max(most);
                 }
                 Step::Picture { opacity, tone: [r, g, b, more @ ..], .. } => {
                     let mut slot = [0u8; SLOT];
-                    slot[..28].copy_from_slice(bytemuck::bytes_of(&[*r, *g, *b, *opacity, more[0], more[1], more[2]]));
-                    looks.extend(slot);
+                    let look = [*r, *g, *b, *opacity, more[0], more[1], more[2]];
+                    slot[..28].copy_from_slice(bytemuck::bytes_of(&look));
+                    slots.push(*same.entry(look.map(f32::to_bits)).or_insert_with(|| { looks.extend(slot); (looks.len() / SLOT - 1) as u64 }));
                 }
                 Step::Pop => deep -= 1,
                 _ => {}
@@ -159,7 +163,8 @@ impl Board {
         while self.levels.len() <= most { self.levels.push(Level::new(d, self.format, self.size)); }
 
         // One pass runs until a layer begins or ends. `open` has the slots of the layers that are not finished,
-        // `depths` how many clips each level is inside, `n` the next slot.
+        // `depths` how many clips each level is inside, `n` the next in `slots`.
+        let mut dressed: HashMap<(usize, bool, u64), wgpu::BindGroup> = HashMap::new();
         let (mut open, mut depths, mut fresh, mut i, mut n) = (vec![], vec![0u32], true, 0, 0);
         loop {
             let level = depths.len() - 1;
@@ -177,6 +182,7 @@ impl Board {
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
                 let depth = &mut depths[level];
+                let mut last = None;
                 for s in &steps[i..end] {
                     let mut own = None;
                     let (pipeline, range, at) = match s {
@@ -184,21 +190,28 @@ impl Board {
                         Step::Clip(r) => { *depth += 1; (&self.clip, r, *depth - 1) }
                         Step::Unclip(r) => { *depth -= 1; (&self.unclip, r, *depth + 1) }
                         Step::Picture { range, picture, crisp, .. } => {
-                            own = Some(self.dress(d, &painter.pictures[*picture], *crisp, n));
+                            let key = (*picture, *crisp, slots[n]);
+                            dressed.entry(key).or_insert_with(|| self.dress(d, &painter.pictures[*picture], *crisp, slots[n]));
+                            own = Some(key);
                             n += 1;
                             (&self.picture, range, *depth)
                         }
                         _ => continue,
                     };
-                    pass.set_pipeline(pipeline);
-                    pass.set_bind_group(0, own.as_ref().unwrap_or(&self.bind), &[]);
-                    pass.set_stencil_reference(at);
+                    // Nothing is said again that is so already.
+                    let now = (std::ptr::from_ref(pipeline), own, at);
+                    if last != Some(now) {
+                        if last.is_none_or(|l| l.0 != now.0) { pass.set_pipeline(pipeline); }
+                        pass.set_bind_group(0, own.map_or(&self.bind, |k| &dressed[&k]), &[]);
+                        pass.set_stencil_reference(at);
+                        last = Some(now);
+                    }
                     pass.draw_indexed(range.clone(), 0, 0..1);
                 }
             }
             match steps.get(end) {
                 None => break,
-                Some(Step::Push { .. }) => { open.push(n); n += 1; depths.push(0); fresh = true; }
+                Some(Step::Push { .. }) => { open.push(slots[n]); n += 1; depths.push(0); fresh = true; }
                 Some(_) => {
                     depths.pop();
                     if let Some(slot) = open.pop() { self.lay(d, encoder, level, slot, depths[level - 1]); }

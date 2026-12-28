@@ -131,6 +131,16 @@ fn stand_in(who: &str, show: &str, set: &Values<String, Value>) -> Scene {
     scene
 }
 
+/// Everything a map can show, as a scene, so that what a scene needs is found the same way for both: each tile of its
+/// set, and the clips of its objects.
+pub(crate) fn cast(map: &Map, tiles: Option<&TileSet>) -> Scene {
+    let mut all = Scene::new(map.name.as_str());
+    let of_tiles = tiles.into_iter().flat_map(TileSet::iter).filter_map(|t| Some(stand_in(&t.name, t.show.as_ref()?, &t.set)));
+    let of_objects = map.objects.iter().filter_map(|o| Some(stand_in(&o.id, o.clip.as_ref()?, &o.set)));
+    all.layers[0].keys[0].shapes = of_tiles.chain(of_objects).flat_map(|mut s| std::mem::take(&mut s.layers[0].keys[0].shapes)).collect();
+    all
+}
+
 /// Says what is wrong with the files and settings in a `stand_in`.
 type Shown<'a> = &'a mut dyn FnMut(&Scene) -> BTreeSet<String>;
 

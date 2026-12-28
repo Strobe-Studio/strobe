@@ -24,7 +24,7 @@
 | `crates/strobe-gpu` | Draws a scene with the graphics card. |
 | `crates/strobe-sound` | Reads, mixes and plays sound, for the speaker and for videos alike. No system packages needed. |
 | `crates/strobe-table` | Reads tables: a CSV's text in, cells out. Depends on nothing. |
-| `crates/strobe-map` | Maps made of tiles and their tile sets, and where a tile is on the screen. `maps.rs` of `strobe-core` reads and writes their YAML. |
+| `crates/strobe-map` | Maps made of tiles and their tile sets, where a tile is on the screen and what is in front. `map.rs` of `strobe-player` draws them. `maps.rs` of `strobe-core` reads and writes their YAML. |
 | `crates/strobe-game` | A running game: clips that play, stop and move on their own. With the feature `quick` also their TypeScript, through `js/strobe.js`. |
 | `crates/strobe-core` | The editor without a window: projects, commands, undo, saving. |
 | `crates/strobe-code` | A project's TypeScript as JavaScript modules, with mistakes at their line and column, and opened as a game or played by a script. It also runs a project's tests. Never part of a finished game. |

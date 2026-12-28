@@ -57,6 +57,11 @@ impl Shelf {
             let own = files.library(&file);
             all.art.extend(own.art.iter().map(|(n, a)| (n.clone(), a.clone())));
             all.pictures.extend(own.pictures.iter().map(|(n, a)| (n.clone(), a.clone())));
+            // A map shows its tiles as a film does, with the clips of the library.
+            if own.maps.is_empty() { continue }
+            all.maps.extend(own.maps.iter().map(|(n, a)| (n.clone(), a.clone())));
+            all.tiles.extend(own.tiles.iter().map(|(n, a)| (n.clone(), a.clone())));
+            all.clips.extend(own.clips.iter().map(|(n, a)| (n.clone(), a.clone())));
         }
         Cow::Owned(all)
     }

@@ -26,7 +26,7 @@ fn pair(a: &[Shape], b: &[Shape], t: f32) -> Vec<Shape> {
     let same = |s: &Shape, at: usize, list: &[Shape]| if list.get(at).is_some_and(|o| o.id == s.id) { Some(at) } else { list.iter().position(|o| o.id == s.id) };
     // The same id is the same thing. What is left pairs up in order, so a new
     // drawing on the end frame grows out of the one on the start frame. A group or a clip does not: it fades.
-    let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip);
+    let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip | Kind::Map);
     let mut free = (0..b.len()).filter(|i| !fades(&b[*i]) && same(&b[*i], *i, a).is_none());
     let mut met = vec![false; b.len()];
     let mut out: Vec<Shape> = a.iter().enumerate().map(|(i, s)| match same(s, i, b).or_else(|| if fades(s) { None } else { free.next() }) {
@@ -53,9 +53,9 @@ fn mix_color(a: &Option<String>, b: &Option<String>, t: f32) -> Option<String> {
 /// The shape part of the way from a to b.
 pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     let holds = !a.inside.is_empty() || !b.inside.is_empty();
-    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip);
-    // One picture or clip stays until the next key, but moves on the way there.
-    let steady = a.kind == b.kind && matches!(a.kind, Kind::Pixels | Kind::Clip);
+    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map);
+    // One picture, clip or map stays until the next key, but moves on the way there.
+    let steady = a.kind == b.kind && matches!(a.kind, Kind::Pixels | Kind::Clip | Kind::Map);
     // Different drawings, a group and something else, or a thing that turns round, change on the last frame.
     if (whole(a) || whole(b)) && !steady && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
     if a.flip != b.flip && (a.kind == b.kind || holds) { return a.clone() }
@@ -96,6 +96,8 @@ fn steer(s: &mut Shape, a: &Shape, b: &Shape, t: f32) {
     (s.rot, s.skew) = (mix(a.rot, b.rot, t), mix(a.skew, b.skew, t));
     s.view = (a.view.is_some() || b.view.is_some()).then(|| both(a.view.unwrap_or([a.w, a.h]), b.view.unwrap_or([b.w, b.h])));
     s.pivot = (a.pivot.is_some() || b.pivot.is_some()).then(|| both(a.pivot.unwrap_or([0.5; 2]), b.pivot.unwrap_or([0.5; 2])));
+    s.zoom = mix(a.zoom, b.zoom, t);
+    (s.look, s.homeward) = match (a.look, b.look) { (Some(p), Some(q)) => (Some(both(p, q)), 0.0), (Some(p), None) => (Some(p), t), (None, q) => (q, if q.is_some() { 1.0 - t } else { 0.0 }) };
     s.inside = pair(&a.inside, &b.inside, t);
 }
 
@@ -164,6 +166,17 @@ mod tests {
         assert_eq!(shapes_at(&l, 6)[0].fill.as_deref(), Some("#808080"));
         assert_eq!(shapes_at(&l, 11)[0].x, 100.0);
         assert_eq!(shapes_at(&l, 40)[0].x, 100.0);
+    }
+
+    #[test]
+    fn a_camera_moves_over_a_map() {
+        let map = |look, zoom| Shape { src: Some("levels/a.map.yaml".into()), look, zoom, ..Shape::new("m", Kind::Map, 0.0, 0.0, 100.0, 50.0) };
+        let half = |a, b| { let s = shapes_at(&layer(a, b, Some(Ease::Linear)), 6)[0].clone(); (s.look, s.zoom, s.homeward) };
+        assert_eq!(half(map(Some([0.0, 2.0]), 1.0), map(Some([8.0, 4.0]), 2.0)), (Some([4.0, 3.0]), 1.5, 0.0));
+        // One of them looks at the middle of the map, which only the drawing knows.
+        assert_eq!(half(map(None, 1.0), map(Some([8.0, 4.0]), 1.0)), (Some([8.0, 4.0]), 1.0, 0.5));
+        assert_eq!(half(map(Some([8.0, 4.0]), 1.0), map(None, 1.0)), (Some([8.0, 4.0]), 1.0, 0.5));
+        assert_eq!(half(map(None, 1.0), map(None, 3.0)), (None, 2.0, 0.0));
     }
 
     #[test]

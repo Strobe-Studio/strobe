@@ -197,7 +197,9 @@ pub enum Kind { Rect, Ellipse, Path,
     /// Only holds the shapes inside it.
     Group,
     /// An instance of a clip: a drawing with its own timeline, stretched to the box.
-    Clip }
+    Clip,
+    /// A window onto a map made of tiles.
+    Map }
 
 /// How an instance of a clip plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -259,6 +261,15 @@ pub struct Shape {
     /// A picture keeps hard pixel edges when it is enlarged, for pixel art.
     #[serde(default, skip_serializing_if = "is_false")]
     pub crisp: bool,
+    /// The column and row of a map that is in the middle of the box, at height 0. None: the middle of the map.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<[f32; 2]>,
+    /// How large a map shows its tiles. 1 is their own size.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub zoom: f32,
+    /// On the way between a key with `look` and one without: how much of the way it is to the middle of the map.
+    #[serde(skip)]
+    pub homeward: f32,
     #[serde(default, skip_serializing_if = "is_own")]
     pub play: Play,
     /// The clip's frame to start from, or to hold. Past the end is the last one.
@@ -362,7 +373,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), press: None, says: None, off: false, pin: vec![], inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, look: None, zoom: 1.0, homeward: 0.0, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), press: None, says: None, off: false, pin: vec![], inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -478,7 +489,7 @@ impl Shape {
         let [x, y] = if still { [self.x, self.y] } else { [0.0; 2] };
         let mut b = Path::builder();
         match self.kind {
-            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
+            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
             Kind::Ellipse => b.add_ellipse(point(x + self.w / 2.0, y + self.h / 2.0), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive),
             Kind::Path if self.points.len() > 1 => {
                 let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + x, p[1] + y)).collect();
@@ -513,7 +524,7 @@ impl Shape {
 
     fn check(&self, depth: usize, settings: &[Setting], labels: &[Label]) -> Result<(), String> {
         let bad = |what: &str| Err(format!("shape \"{}\": {what}", self.id));
-        if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted].iter().chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).chain(self.view.iter().flatten()).chain(self.pivot.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
+        if [self.x, self.y, self.w, self.h, self.rot, self.width, self.opacity, self.mix, self.skew, self.tinted, self.zoom].iter().chain(self.look.iter().flatten()).chain(self.tone.iter().flatten()).chain(self.points.iter().flatten()).chain(self.view.iter().flatten()).chain(self.pivot.iter().flatten()).any(|n| !n.is_finite() || n.abs() > 1e6) { return bad("a number is out of range") }
         if self.w < 0.0 || self.h < 0.0 || self.width < 0.0 { return bad("sizes cannot be negative") }
         if !(0.0..=1.0).contains(&self.opacity) { return bad("opacity goes from 0 to 1") }
         if self.kind == Kind::Path && self.points.len() < 2 { return bad("a path needs at least 2 points") }
@@ -526,6 +537,11 @@ impl Shape {
             if !self.src.as_ref().is_some_and(|s| names::is_clip(s)) { return bad("a clip needs a .clip.yaml file: \"src\"") }
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a clip has no fill, stroke, points or shapes inside: change them in its own file, or colour it with \"tint\"") }
         }
+        if self.kind == Kind::Map {
+            if !self.src.as_ref().is_some_and(|s| names::is_map(s)) { return bad("a map needs a .map.yaml file: \"src\"") }
+            if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a map has no fill, stroke, points or shapes inside: put a shape behind it, or colour it with \"tint\"") }
+            if !(0.01..=100.0).contains(&self.zoom) { return bad("zoom goes from 0.01 to 100") }
+        } else if self.look.is_some() || self.zoom != 1.0 { return bad("only a map has \"look\" and \"zoom\"") }
         if self.kind != Kind::Clip && (self.press.is_some() || self.says.is_some() || self.off) { return bad("only an instance of a clip has \"press\", \"says\" and \"off\": make a clip of it") }
         if let Some(Err(e)) = self.press.as_ref().map(|a| a.check(labels)) { return bad(&e) }
         if self.first < 1 { return bad("first counts frames from 1") }
@@ -554,7 +570,8 @@ impl Shape {
         let fine = |n: f32| (n * 1000.0).round() / 1000.0;
         let mut s = self.bare();
         for n in [&mut s.x, &mut s.y, &mut s.w, &mut s.h, &mut s.rot, &mut s.width, &mut s.opacity, &mut s.skew] { *n = r(*n); }
-        for n in [&mut s.mix, &mut s.tinted] { *n = fine(*n); }
+        for n in [&mut s.mix, &mut s.tinted, &mut s.zoom] { *n = fine(*n); }
+        s.look = s.look.map(|l| l.map(fine));
         s.tone = s.tone.map(|t| t.map(fine));
         s.view = s.view.map(|v| v.map(|n| r(n).max(0.01)));
         s.pivot = s.pivot.map(|p| p.map(fine));
@@ -651,6 +668,9 @@ impl Scene {
 
     /// Every clip file it shows or gives to a setting, not those that are only inside these clips.
     pub fn clips(&self) -> impl Iterator<Item = &str> { self.instances().filter_map(|s| s.src.as_deref()).chain(self.named(Type::Clip)) }
+
+    /// Every map it shows, not what is on them.
+    pub fn maps(&self) -> impl Iterator<Item = &str> { self.all(Kind::Map).filter_map(|s| s.src.as_deref()) }
 
     /// Every sound file it uses, also through settings.
     pub fn sounds(&self) -> impl Iterator<Item = &str> { self.audio.iter().map(|s| s.src.as_str()).chain(self.named(Type::Sound)) }
@@ -859,6 +879,22 @@ mod tests {
             let e = Scene::parse(&CLIP.replace(from, to)).unwrap_err();
             assert!(e.contains(says), "{e}");
         }
+    }
+
+    #[test]
+    fn a_map_survives_a_round_trip() {
+        let line = r#"{"id":"shape-1","kind":"map","name":"map","x":0.0,"y":0.0,"w":1280.0,"h":720.0,"src":"levels/hill.map.yaml","look":[4.0,2.125],"zoom":1.5}"#;
+        let s = scene(vec![shape(line)]);
+        assert!(s.to_text().contains(line), "{}", s.to_text());
+        assert_eq!((Scene::parse(&s.to_text()).unwrap(), s.maps().collect::<Vec<_>>()), (s.clone(), vec!["levels/hill.map.yaml"]));
+        let plain = Shape { look: None, zoom: 1.0, ..shape(line) };
+        assert!(!scene(vec![plain]).to_text().contains("zoom"));
+        let map = |more: &str| wrong(vec![shape(&format!(r##"{{"id":"m","kind":"map","x":0,"y":0,"w":9,"h":9{more}}}"##))]);
+        for (more, says) in [("", ".map.yaml"), (r#","src":"levels/a.csv""#, ".map.yaml"), (r##","src":"a.map.yaml","fill":"#ff0000""##, "a map has no fill"), (r##","src":"a.map.yaml","stroke":"#ff0000""##, "a map has no"), (r#","src":"a.map.yaml","inside":[{"id":"in","kind":"rect","x":0,"y":0,"w":1,"h":1}]"#, "a map has no"), (r#","src":"a.map.yaml","zoom":0"#, "zoom goes from")] {
+            let e = map(more);
+            assert!(e.contains("\"m\"") && e.contains(says), "{e}");
+        }
+        assert!(wrong(vec![Shape { zoom: 2.0, ..Shape::new("r", Kind::Rect, 0.0, 0.0, 9.0, 9.0) }]).contains("only a map has"));
     }
 
     const CALLS: &str = r#""calls": [

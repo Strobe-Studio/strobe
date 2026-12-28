@@ -2505,6 +2505,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "pollster",
+ "serde_json",
  "strobe-player",
  "wgpu",
 ]
@@ -2529,6 +2530,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "strobe-map",
 ]
 
 [[package]]

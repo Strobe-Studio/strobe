@@ -114,6 +114,7 @@ All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degr
 - `art`: a drawing from an SVG file, stretched to the box: `src: library/hero/hero-idle.svg`. Keep w and h in the proportions of its viewBox. `flip: true` mirrors it, `skew` slants it in degrees, `tint: "#ff0000", tinted: 0.5` colors it halfway.
 - `pixels`: a picture from a PNG file in the project, stretched to the box: `src: library/hero/blush.png`. It turns, mirrors and is colored like `art`, and has no `fill`, `stroke`, `points` or `inside`. `crisp: true` keeps hard pixel edges when it is enlarged, for pixel art. A picture has a set resolution, so make it at least as large as it will be shown. Put it `inside` another shape to cut it off with a clean edge.
 - `clip`: shows a clip from `library/`, a drawing with a timeline of its own: `src: library/Ball.clip.yaml`. Use one for anything that is there twice, moves inside itself or can be pressed. How: `.agents/skills/clips/SKILL.md`.
+- `map`: a window onto a map made of tiles: `src: levels/hill.map.yaml, look: [4, 2], zoom: 1.5`. How: `.agents/skills/maps/SKILL.md`.
 
 There are no text shapes or cameras yet. Do not invent fields for them. Lettering is drawn as paths.
 

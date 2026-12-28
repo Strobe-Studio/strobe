@@ -1,9 +1,10 @@
 //! Turns shapes into triangles for the graphics card.
 use crate::art::{Art, Library, Paint};
 use crate::format::{Blend, Kind, Scene, Shape, color};
+use crate::map::{Kept, Mark, Placed};
 use crate::picture::Picture;
 use crate::play::{self, Now, Open, Place};
-use crate::settings::{Values, tied};
+use crate::settings::{self, Values, tied};
 use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
@@ -13,7 +14,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     pub pos: [f32; 2],
     pub color: [f32; 4],
@@ -29,7 +30,8 @@ pub type Ramp = [[u8; 4]; 256];
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Draw(Range<u32>),
-    /// One of the painter's pictures. The vertices' grad says which part of it goes where, from 0 to 1.
+    /// One of the painter's pictures. The vertices' grad says which part of it goes where, from 0 to 1. With a third
+    /// number it is the tile of a map: where it lies there and the zoom, and the color says where the map begins.
     Picture { range: Range<u32>, picture: usize, crisp: bool, opacity: f32, tone: [f32; 6] },
     /// From here on, only what is within these triangles shows. Unclip has the same range and ends it.
     Clip(Range<u32>), Unclip(Range<u32>),
@@ -38,8 +40,8 @@ pub enum Step {
 }
 
 /// Art as triangles in its own coordinates, for one size on screen. Kept, since most art shows on many frames.
-struct Mesh { of: Arc<Art>, points: Vec<Dot>, indices: Vec<u32>, paints: Vec<Paint> }
-struct Dot { at: Point, push: Vector, paint: u32 }
+pub(crate) struct Mesh { of: Arc<Art>, pub points: Vec<Dot>, pub indices: Vec<u32>, pub paints: Vec<Paint> }
+pub(crate) struct Dot { pub at: Point, pub push: Vector, pub paint: u32 }
 const KEEP: usize = 2000;
 
 pub struct Painter {
@@ -48,21 +50,24 @@ pub struct Painter {
     pub steps: Vec<Step>,
     /// The pictures that the steps use, each one once.
     pub pictures: Vec<Arc<Picture>>,
+    /// What a running game has on its maps, and cells it colours. Both are given for each picture, after `begin`.
+    pub placed: Vec<Placed>, pub marks: Vec<Mark>,
+    pub(crate) maps: Kept,
     /// How many indices are in a step already.
-    drawn: u32,
+    pub(crate) drawn: u32,
     /// The clips that have not ended.
-    clips: Vec<Range<u32>>,
+    pub(crate) clips: Vec<Range<u32>>,
     known: HashMap<Vec<u8>, usize>,
     art: HashMap<(String, Option<String>, u16, i8), Arc<Mesh>>,
     fill: FillTessellator,
     stroke: StrokeTessellator,
     /// From the scene to the view's pixels.
-    view: Transform,
-    scale: f32,
+    pub(crate) view: Transform,
+    pub(crate) scale: f32,
     /// Half a hairline, in the view's pixels. The same inside a holder that stretches.
-    hair: f32,
+    pub(crate) hair: f32,
     /// What every colour is multiplied by, then what is added to it.
-    tone: [f32; 6],
+    pub(crate) tone: [f32; 6],
 }
 
 /// Says what an instance shows, in place of the clock worked out from the frame: a game that runs.
@@ -108,7 +113,7 @@ impl<'a> At<'a> {
     }
 }
 
-const PLAIN: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+pub(crate) const PLAIN: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
 
 /// One tone over another.
 fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
@@ -118,7 +123,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], placed: vec![], marks: vec![], maps: Kept::default(), drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -127,6 +132,8 @@ impl Painter {
         self.known.clear();
         self.steps.clear();
         self.pictures.clear();
+        self.placed.clear();
+        self.marks.clear();
         self.drawn = 0;
         self.clips.clear();
         self.scale = scale;
@@ -140,7 +147,7 @@ impl Painter {
     pub fn finish(&mut self) { let r = self.fresh(); if !r.is_empty() { self.steps.push(Step::Draw(r)); } }
 
     /// The indices that are in no step yet, which from now on count as in one.
-    fn fresh(&mut self) -> Range<u32> {
+    pub(crate) fn fresh(&mut self) -> Range<u32> {
         let from = std::mem::replace(&mut self.drawn, self.mesh.indices.len() as u32);
         from..self.drawn
     }
@@ -189,6 +196,14 @@ impl Painter {
         // On a hidden layer only the instances that code shows are drawn. A film leaves such layers out before this.
         let hidden = at.living.is_some() && at.place.layer.is_some_and(|(l, _)| l.hidden);
         if hidden && s.inside.is_empty() { return }
+        if s.kind == Kind::Map {
+            // Tiles overlap, so what is seen through is seen through as one.
+            let layer = s.opacity < 1.0 || s.blend != Blend::Normal;
+            if layer { self.push(s.opacity, s.blend); }
+            self.map(s, at);
+            if layer { self.pop(); }
+            return
+        }
         // What holds shapes is seen through as one picture, without its own overlaps.
         if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, hidden, at) }
         self.push(s.opacity, s.blend);
@@ -208,6 +223,18 @@ impl Painter {
         let Some(Open { size, values, shapes }) = play::open(s, at.library, at.place, at.values) else { return };
         self.contents(s, size, shapes, At { values: &values, ..at });
     }
+
+    /// The same for something that a map shows: it plays from the clock of what holds the map, all of them in step.
+    pub(crate) fn standing(&mut self, s: &Shape, clip: &Scene, at: At) {
+        if s.opacity <= 0.0 || at.place.deep >= play::DEPTH { return }
+        let values = settings::values(clip, s, &NONE);
+        let now = play::beat(s, clip, play::Since::Always, &at.place.now.into()).now;
+        let (size, shapes) = play::lay(clip, s, now, at.place.deep + 1, &values, false);
+        self.contents(s, size, shapes, At { values: &values, living: None, ..at });
+    }
+
+    /// Draws an instance of a running game that is on no layer.
+    pub(crate) fn shape_at(&mut self, s: &Shape, at: At) { self.placed(s, At { place: Place { layer: None, ..at.place }, ..at }); }
 
     /// Draws the shapes of a clip in the place of its instance. Films and games both come here.
     fn contents(&mut self, s: &Shape, size: [f32; 2], mut shapes: Vec<(Shape, Place)>, at: At) {
@@ -232,13 +259,13 @@ impl Painter {
     }
 
     /// Goes on in the coordinates of something, given the way from there to where we are.
-    fn enter(&mut self, place: Transform) {
+    pub(crate) fn enter(&mut self, place: Transform) {
         self.view = place.then(&self.view);
         self.scale = self.view.m11.hypot(self.view.m12).max(self.view.m21.hypot(self.view.m22));
     }
 
     /// Lays a shape's tone and tint over what follows.
-    fn tint(&mut self, s: &Shape) {
+    pub(crate) fn tint(&mut self, s: &Shape) {
         if let Some(t) = s.tone { self.tone = over(self.tone, t); }
         if let Some(c) = s.tint.as_deref().and_then(color).filter(|_| s.tinted > 0.0) {
             let k = 1.0 - s.tinted;
@@ -293,10 +320,13 @@ impl Painter {
         self.layers(&at.lay(scene, &whole, now, 0).1, at);
     }
 
+    /// Its place among the pictures that the steps use.
+    pub(crate) fn picture_number(&mut self, p: &Arc<Picture>) -> usize { self.pictures.iter().position(|o| Arc::ptr_eq(o, p)).unwrap_or_else(|| { self.pictures.push(p.clone()); self.pictures.len() - 1 }) }
+
     fn picture(&mut self, s: &Shape, opacity: f32, library: &Library) {
         let Some(p) = s.src.as_ref().and_then(|n| library.pictures.get(n)) else { return };
         self.finish();
-        let picture = self.pictures.iter().position(|o| Arc::ptr_eq(o, p)).unwrap_or_else(|| { self.pictures.push(p.clone()); self.pictures.len() - 1 });
+        let picture = self.picture_number(p);
         let place = s.placing([1.0, 1.0]).then(&self.view);
         let first = self.mesh.vertices.len() as u32;
         self.mesh.vertices.extend([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]].map(|[u, v]| Vertex { pos: place.transform_point(point(u, v)).to_array(), color: [1.0; 4], grad: [u, v, 0.0] }));
@@ -305,7 +335,7 @@ impl Painter {
         self.steps.push(Step::Picture { range, picture, crisp: s.crisp, opacity, tone: self.tone });
     }
 
-    fn art(&mut self, s: &Shape, opacity: f32, library: &Library) {
+    pub(crate) fn art(&mut self, s: &Shape, opacity: f32, library: &Library) {
         let Some((src, art)) = s.src.as_ref().and_then(|n| library.art.get_key_value(n)) else { return };
         let to = s.to.as_ref().and_then(|n| library.art.get_key_value(n));
         let mix = (s.mix * 512.0).round() / 512.0;
@@ -315,18 +345,7 @@ impl Painter {
         if zoom <= 0.0 { return }
         // Curves are cut finely enough for this size; the next step up is cut again.
         let step = zoom.log2().ceil().clamp(-20.0, 20.0) as i8;
-        let key = (src.clone(), to.map(|t| t.0.clone()), (mix * 512.0) as u16, step);
-        let mesh = match self.art.get(&key) {
-            // A changed file is a new Art, and is cut again.
-            Some(m) if Arc::ptr_eq(&m.of, art) => m.clone(),
-            _ => {
-                if self.art.len() >= KEEP { self.art.clear(); }
-                let tolerance = 0.2 / (step as f32).exp2();
-                let m = Arc::new(match to { Some((_, b)) => self.cut(art, &art.mix(b, mix), tolerance), None => self.cut(art, art, tolerance) });
-                self.art.insert(key, m.clone());
-                m
-            }
-        };
+        let mesh = self.cut_for(src, art, to, mix, step);
         let tone = self.tone;
         let ink = |c| toned(c, tone, opacity);
         let looks: Vec<([f32; 4], Option<(Transform, bool, f32)>)> = mesh.paints.iter().map(|p| match p {
@@ -346,6 +365,18 @@ impl Painter {
             Vertex { pos: pos.to_array(), color: *color, grad }
         }));
         self.mesh.indices.extend(mesh.indices.iter().map(|i| i + first));
+    }
+
+    /// Art as triangles for a step of zoom, from what is kept or cut now.
+    pub(crate) fn cut_for(&mut self, src: &str, art: &Arc<Art>, to: Option<(&String, &Arc<Art>)>, mix: f32, step: i8) -> Arc<Mesh> {
+        let key = (src.to_owned(), to.map(|t| t.0.clone()), (mix * 512.0) as u16, step);
+        // A changed file is a new Art, and is cut again.
+        if let Some(m) = self.art.get(&key).filter(|m| Arc::ptr_eq(&m.of, art)) { return m.clone() }
+        if self.art.len() >= KEEP { self.art.clear(); }
+        let tolerance = 0.2 / (step as f32).exp2();
+        let m = Arc::new(match to { Some((_, b)) => self.cut(art, &art.mix(b, mix), tolerance), None => self.cut(art, art, tolerance) });
+        self.art.insert(key, m.clone());
+        m
     }
 
     fn cut(&mut self, of: &Arc<Art>, art: &Art, tolerance: f32) -> Mesh {
@@ -368,7 +399,7 @@ impl Painter {
     }
 
     /// The row of a gradient's colours in this picture.
-    fn ramp(&mut self, stops: &[(f32, [f32; 4])]) -> usize {
+    pub(crate) fn ramp(&mut self, stops: &[(f32, [f32; 4])]) -> usize {
         let key: Vec<u8> = stops.iter().flat_map(|(at, c)| [(at * 255.0) as u8, (c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8]).collect();
         if let Some(i) = self.known.get(&key) { return *i }
         let ramp: Ramp = std::array::from_fn(|i| {
@@ -385,7 +416,7 @@ impl Painter {
 }
 
 /// A colour as it is drawn. Kept between 0 and 1 only here, at the end.
-fn toned(c: [f32; 4], tone: [f32; 6], opacity: f32) -> [f32; 4] {
+pub(crate) fn toned(c: [f32; 4], tone: [f32; 6], opacity: f32) -> [f32; 4] {
     std::array::from_fn(|i| if i < 3 { (c[i] * tone[i] + tone[i + 3]).clamp(0.0, 1.0) } else { c[3] * opacity })
 }
 

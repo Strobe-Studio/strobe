@@ -10,6 +10,7 @@ use strobe_core::Project;
 use strobe_game::quick::{Game, Out, Trouble};
 use strobe_game::{Files, Finger, Id, Input, Prop, Value};
 use strobe_player::format::Label;
+use strobe_player::strobe_map::TileSet;
 use strobe_player::{names, Action, FrameCall, Key, Kind, Layer, Library, Scene, Setting, Shape};
 
 pub const MAIN: &str = "scenes/main.scene.json";
@@ -40,8 +41,8 @@ pub fn calling(mut c: Scene, at: u32, action: Action) -> Scene { c.calls.push(Fr
 pub fn ball() -> Scene { labelled(plain(6), &[(1, "idle"), (4, "squash")]) }
 pub fn with_settings(mut c: Scene, settings: Value) -> Scene { c.settings = serde_json::from_value::<Vec<Setting>>(settings).unwrap(); c }
 
-/// Opens a game of clips, scenes and code. Names without a folder are clips. What is no .ts among the
-/// code is a table or other data, or in audio/ and music/ how many seconds a sound is long.
+/// Opens a game of clips, scenes and code. Names without a folder are clips. Maps and tile sets are among the code. What else is no .ts
+/// there is a table or other data, or in audio/ and music/ how many seconds a sound is long.
 pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trouble> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     struct Temp(PathBuf);
@@ -57,7 +58,7 @@ pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trou
         if file.starts_with("library/") { memory.library.clips.insert(file.clone(), Arc::new(scene.clone())); }
         memory.files.insert(file, Arc::new(scene.clone()));
     }
-    for (path, text) in code { if path.ends_with(".ts") { put(path, text); } else if path.starts_with("audio/") || path.starts_with("music/") { memory.sounds.insert((*path).into(), text.parse().unwrap()); } else { memory.texts.insert((*path).into(), (*text).into()); } }
+    for (path, text) in code { if path.ends_with(".map.yaml") { memory.library.maps.insert((*path).into(), Arc::new(strobe_core::maps::read_map(text).unwrap())); } else if path.ends_with(".tiles.csv") { memory.library.tiles.insert((*path).into(), Arc::new(TileSet::parse(text).unwrap())); } else if path.ends_with(".ts") { put(path, text); } else if path.starts_with("audio/") || path.starts_with("music/") { memory.sounds.insert((*path).into(), text.parse().unwrap()); } else { memory.texts.insert((*path).into(), (*text).into()); } }
     let p = program(&Project::open(dir.0.to_str().unwrap()).unwrap());
     assert_eq!(p.wrong, []);
     Game::open(Box::new(memory), p.modules.into_iter().map(|m| (m.name, m.code)).collect(), p.classes, MAIN, 60)

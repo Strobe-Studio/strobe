@@ -1,6 +1,7 @@
 //! What is under a point: in the editor, and in a running game.
 use crate::art::Library;
 use crate::format::{Kind, Scene, Shape};
+use crate::map::{ranks, window};
 use crate::paint::{At, Living, Shown};
 use crate::play::{self, Now, Open, Place};
 use crate::settings::{Values, tied};
@@ -49,6 +50,8 @@ fn touch(s: &Shape, p: P, slack: f32, whole: bool, at: At) -> bool {
         let Some(Open { size, values, shapes }) = play::open(s, at.library, at.place, at.values) else { return false };
         return any(s, size, &shapes, At { values: &values, ..at })
     }
+    // A map's box counts as painted all over.
+    if s.kind == Kind::Map && at.living.is_some() { return at.node(s).filter(|n| n.shape.opacity > 0.0).is_some_and(|n| within(p, &n.shape.outline().0)) }
     // On a hidden layer of a game only the instances that code shows are there.
     let hidden = at.living.is_some() && at.place.layer.is_some_and(|(l, _)| l.hidden);
     if !hidden && own(s, p, slack, whole, at.library) { return true }
@@ -117,9 +120,28 @@ fn look(s: &Shape, p: P, cut: bool, at: At, is: &mut dyn FnMut(&Spot) -> bool) -
         let (point, cut) = back(p, shape.placing(size)).map_or((p, true), |q| (q, cut));
         return layers(&shapes, point, cut, at, is).or_else(|| is(&Spot { id, point, cut, clip, now, size, shapes: &shapes, at }).then_some(id))
     }
+    if s.kind == Kind::Map { return on_map(s, p, cut, at, is) }
     if s.inside.is_empty() || s.opacity <= 0.0 { return None }
     let cut = cut || s.kind != Kind::Group && !within(p, &s.outline().0);
     let (p, cut) = back(p, s.content()).map_or((p, true), |q| (q, cut));
     let shapes: Vec<Cow<Shape>> = s.inside.iter().filter_map(|s| tied(s, at.values)).collect();
     at.order(shapes.iter().map(|s| (&**s, at.place))).into_iter().rev().find_map(|i| look(&shapes[i], p, cut, at, is))
+}
+
+/// What stands on a map, from the front one to the back, then the map itself, which is hit all over its box.
+fn on_map(s: &Shape, p: P, cut: bool, at: At, is: &mut dyn FnMut(&Spot) -> bool) -> Option<u32> {
+    let Shown { id, now, shape, clip, values, .. } = at.node(s).filter(|n| n.shape.opacity > 0.0)?;
+    let (living, _) = at.living?;
+    let place = Place { now, layer: None, deep: at.place.deep + 1 };
+    let at = At { place, values, living: Some((living, id)), ..at };
+    let size = [shape.w, shape.h];
+    let cut = cut || !within(p, &shape.outline().0);
+    let (point, cut) = back(p, shape.placing(size)).map_or((p, true), |q| (q, cut));
+    if let Some((map, set)) = shape.src.as_ref().and_then(|n| at.library.maps.get(n)).and_then(|m| Some((m, at.library.tiles.get(&m.tiles)?))) {
+        let (q, cut) = back(point, window(&shape, map)).map_or((point, true), |q| (q, cut));
+        let placed = living.placed(id);
+        if let Some(found) = ranks(map, set, &placed).into_iter().rev().find_map(|i| look(&placed[i].clip, q, cut, at, is)) { return Some(found) }
+    }
+    let whole = [(Shape { fill: Some("#000000".into()), ..Shape::new("", Kind::Rect, 0.0, 0.0, size[0], size[1]) }, place)];
+    is(&Spot { id, point, cut, clip, now, size, shapes: &whole, at }).then_some(id)
 }

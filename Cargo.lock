@@ -2668,6 +2668,7 @@ dependencies = [
  "serde_json",
  "strobe-code",
  "strobe-core",
+ "strobe-map",
  "strobe-player",
  "strobe-table",
 ]

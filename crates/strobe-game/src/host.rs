@@ -1,6 +1,7 @@
 //! What a game's code can ask of the world. js/strobe.js calls this, in whichever engine it runs.
 use crate::input::{Input, Key};
 use crate::node::{Node, Prop};
+use crate::maps;
 use crate::sounds::Wish;
 use crate::tables;
 use crate::world::{From, How, Id, News, World};
@@ -35,12 +36,23 @@ enum Ask {
     All { id: Id, clip: Option<String> },
     /// A new instance of a clip, whose name has no folder and ending. "nums" are numbers of Prop with what they are to
     /// be. Answers with it and all that is in it, outer before inner.
-    Add { id: Id, clip: String, name: Option<String>, pivot: Option<[f32; 2]>, #[serde(default)] set: BTreeMap<String, Value>, #[serde(default)] nums: Vec<(u32, f64)> },
+    Add { id: Id, clip: String, name: Option<String>, pivot: Option<[f32; 2]>, #[serde(default)] set: BTreeMap<String, Value>, #[serde(default)] nums: Vec<(u32, f64)>,
+        /// On a map: column, row and steps above the ground.
+        at: Option<[f64; 3]> },
     /// Answers with all that went, inner before outer.
     Remove { id: Id },
     /// Among those that were added, in front of the others or behind them.
     Restack { id: Id, front: bool },
     ClearDepth { id: Id },
+    /// What a map knows.
+    Map { id: Id, #[serde(flatten)] ask: maps::Ask },
+    /// Puts it on a map, or takes it off, which answers with who holds it then.
+    Stand { id: Id, map: Id, col: f64, row: f64 },
+    Leave { id: Id, map: Id },
+    /// Sends it along tiles of a map, so many of them in a second. Answers with the number of the walk.
+    Walk { id: Id, map: Id, way: Vec<[i32; 2]>, speed: f64 },
+    /// Ends its walk on the next tile, or now.
+    Halt { id: Id, now: bool },
     /// The way from its own coordinates to the scene's as six numbers, and its middle.
     Way { id: Id },
     Value { id: Id, name: String },
@@ -119,15 +131,22 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::Child { id, name } => return Ok(json!(world.child(id, &name))),
         Ask::Children { id } => return Ok(json!(world.children(id))),
         Ask::All { id, clip } => { let file = clip.map(|c| world.path_of(&c, "clip")); return Ok(json!(world.all(id, file.as_deref()))) }
-        Ask::Add { id, clip, name, pivot, set, nums } => {
+        Ask::Add { id, clip, name, pivot, set, nums, at } => {
             let file = world.path_of(&clip, "clip");
-            let new = world.add(id, &file, Shape { name, pivot, set, ..Shape::new("", Kind::Clip, 0.0, 0.0, 0.0, 0.0) })?;
+            let shape = Shape { name, pivot, set, ..Shape::new("", Kind::Clip, 0.0, 0.0, 0.0, 0.0) };
+            let new = match at { None => world.add(id, &file, shape), Some(at) => world.add_on(id, &file, shape, at) }?;
             for (prop, value) in nums { world.set(new, prop_of(prop).ok_or("There is no such number.")?, value)?; }
             return Ok(json!(world.tree(new)))
         }
         Ask::Remove { id } => return Ok(json!(world.remove(id)?)),
         Ask::Restack { id, front } => world.restack(id, front)?,
         Ask::ClearDepth { id } => world.clear_depth(id),
+        Ask::Map { id, ask } => return maps::answer(world, id, ask),
+        Ask::Stand { id, map, .. } | Ask::Leave { id, map } | Ask::Walk { id, map, .. } if gone(world, id) || gone(world, map) => {}
+        Ask::Stand { id, map, col, row } => world.stand(id, map, [col, row])?,
+        Ask::Leave { id, map } => return Ok(world.leave(id, map)?.into()),
+        Ask::Walk { id, map, way, speed } => return Ok(world.walk_along(id, map, way, speed)?.into()),
+        Ask::Halt { id, now } => world.halt(id, now),
         Ask::Way { id } => return Ok(way(world, id)),
         Ask::Value { id, name } => return Ok(world.recall(id).and_then(|n| n.values.get(&name)).cloned().unwrap_or(Value::Null)),
         Ask::SetValue { id, name, value } => world.set_value(id, &name, value)?,
@@ -169,6 +188,9 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+/// Two numbers with their names.
+pub(crate) fn numbers(names: [&str; 2], [a, b]: [f64; 2]) -> Value { json!({ names[0]: a, names[1]: b }) }
+
 fn way(world: &World, id: Id) -> Value {
     let middle = world.recall(id).map_or([0.0; 2], |n| n.inner().map(|v| v / 2.0));
     json!({ "way": world.matrix(id).to_array(), "middle": middle })
@@ -179,6 +201,7 @@ fn about(world: &World, id: Id, n: &Node) -> Value {
     json!({
         "name": n.shape.name, "file": n.file, "holder": (id != 0).then_some(n.holder), "names": names, "settings": n.values,
         "labels": n.clip.scene.labels.iter().map(|l| &l.name).collect::<Vec<_>>(),
+        "map": n.ground.is_some(), "stands": n.stand.is_some(), "data": n.stand.as_ref().and_then(|s| s.data.as_ref()),
     })
 }
 

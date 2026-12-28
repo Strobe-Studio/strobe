@@ -78,6 +78,8 @@ pub trait Living {
     fn arranged(&self, holder: u32) -> bool;
     /// The instances that code has put in this holder, back to front. They are on no layer, in front of all of them.
     fn added(&self, holder: u32) -> Vec<Shape>;
+    /// What stands on a map, by the number of the instance that shows it. All of it is held by that instance and on no layer.
+    fn placed(&self, map: u32) -> Vec<Placed>;
 }
 
 /// What an instance shows now. "shape" is as it is to be drawn.
@@ -109,7 +111,7 @@ impl<'a> At<'a> {
     /// The order to draw shapes in that are beside each other.
     pub fn order<'b>(&self, shapes: impl ExactSizeIterator<Item = (&'b Shape, Place<'a>)>) -> Vec<usize> {
         if !self.arranged() { return (0..shapes.len()).collect() }
-        play::order(&shapes.map(|(s, place)| if s.kind == Kind::Clip { At { place, ..*self }.node(s)?.depth } else { None }).collect::<Vec<_>>())
+        play::order(&shapes.map(|(s, place)| if matches!(s.kind, Kind::Clip | Kind::Map) { At { place, ..*self }.node(s)?.depth } else { None }).collect::<Vec<_>>())
     }
 }
 
@@ -193,23 +195,29 @@ impl Painter {
 
     fn placed(&mut self, s: &Shape, at: At) {
         if s.kind == Kind::Clip { return self.instance(s, at) }
+        if s.kind == Kind::Map && let Some((living, _)) = at.living {
+            let Some(Shown { id, shape, .. }) = at.node(s) else { return };
+            return self.whole_map(&shape, At { living: Some((living, id)), ..at })
+        }
         if s.opacity <= 0.0 { return }
         // On a hidden layer only the instances that code shows are drawn. A film leaves such layers out before this.
         let hidden = at.living.is_some() && at.place.layer.is_some_and(|(l, _)| l.hidden);
         if hidden && s.inside.is_empty() { return }
-        if s.kind == Kind::Map {
-            // Tiles overlap, so what is seen through is seen through as one.
-            let layer = s.opacity < 1.0 || s.blend != Blend::Normal;
-            if layer { self.push(s.opacity, s.blend); }
-            self.map(s, at);
-            if layer { self.pop(); }
-            return
-        }
+        if s.kind == Kind::Map { return self.whole_map(s, at) }
         // What holds shapes is seen through as one picture, without its own overlaps.
         if s.blend == Blend::Normal && (s.inside.is_empty() || s.opacity >= 1.0) { return self.solid(s, s.opacity, hidden, at) }
         self.push(s.opacity, s.blend);
         self.solid(s, 1.0, hidden, at);
         self.pop();
+    }
+
+    /// Draws a map. Tiles overlap, so what is seen through is seen through as one.
+    fn whole_map(&mut self, s: &Shape, at: At) {
+        if s.opacity <= 0.0 { return }
+        let layer = s.opacity < 1.0 || s.blend != Blend::Normal;
+        if layer { self.push(s.opacity, s.blend); }
+        self.map(s, at);
+        if layer { self.pop(); }
     }
 
     /// Draws what the clip of an instance shows at this moment.

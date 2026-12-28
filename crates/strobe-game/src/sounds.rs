@@ -161,7 +161,11 @@ impl World {
         while let Some(file) = left.pop() {
             let Ok(scene): Result<Arc<Scene>, _> = self.files.scene(&file) else { continue };
             called.extend(scene.calls.iter().map(|c| &c.action).chain(scene.instances().filter_map(|s| s.press.as_ref())).filter_map(|a| if let Action::Sound(n) = a { Some(n.clone()) } else { None }));
-            for clip in scene.clips() { if seen.insert(clip.into()) { left.push(clip.into()); } }
+            let maps: Vec<String> = scene.maps().map(str::to_owned).collect();
+            let library = (!maps.is_empty()).then(|| self.files.library(&file));
+            // Those that stand on a map are not in the scene's file.
+            let on_maps: Vec<String> = maps.iter().filter_map(|m| library?.maps.get(m)).flat_map(|m| m.objects.iter().filter_map(|o| o.clip.clone())).collect();
+            for clip in scene.clips().chain(on_maps.iter().map(String::as_str)) { if seen.insert(clip.into()) { left.push(clip.into()); } }
         }
         let mut out: Vec<String> = self.sounds.names(&mut *self.files).iter().filter(|(name, _)| words.contains(*name) || called.contains(*name)).map(|(_, path)| path.clone()).collect();
         out.sort();

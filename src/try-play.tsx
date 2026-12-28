@@ -1,7 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
 // game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, one
-// with a sound, and one that is YAML.
+// with a sound, one with a map whose hero goes where one presses, and one that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -57,6 +57,22 @@ const files: Record<string, string> = {
   "library/Hum.clip.json": JSON.stringify(square("Hum", "#f59e0b")),
   "scenes/noisy.scene.json": JSON.stringify(scene("Noisy", [put("Hum", 590, 310)])),
   "library/Hum.ts": clipCode("Hum", '  onPress() {\n    if (this.hum?.playing) this.hum.stop();\n    else this.hum = this.sound("bounce", { loop: true, pan: "place" });\n  }'),
+  "scenes/walk.scene.json": JSON.stringify(scene("Walk", [{ ...box("map", 0, 0, 1280, 720, { zoom: 2.5 }), kind: "map", src: "levels/hill.map.yaml", name: "ground" }])),
+  "scenes/walk.ts": `import { Scene, pointer } from "strobe";
+
+export default class Walk extends Scene {
+  async update() {
+    const m = this.ground, hero = m.start;
+    const to = pointer.hit && m.toTile(pointer.x, pointer.y);
+    if (!to || to.row !== Math.round(hero.row)) return;
+    const way = [];
+    let col = Math.round(hero.col);
+    do way.push([(col += Math.sign(to.col - col)), to.row]); while (col !== to.col);
+    hero.onStep = (col, row) => console.log("step", col, row);
+    if (await hero.walk(m, way, { speed: 3 })) console.log("there", hero.col, hero.row, hero.facing);
+  }
+}
+`,
   [WORDS]: 'export const words: string[] = ["saved"];\n',
   "library/Ball.ts": clipCode("Ball", '  jumps = 0;\n  start() { console.log("words:", words.join(" "), globalThis.typed ?? "nothing typed"); }\n  onPress() {\n    this.x += 300;\n    console.log("ball at", this.x);\n  }', 'import { words } from "../logic/words";'),
   "library/Oops.ts": clipCode("Oops", '  speed = 3;\n  onPress() {\n    console.warn("now it comes");\n    this.x += speeed;\n  }'),

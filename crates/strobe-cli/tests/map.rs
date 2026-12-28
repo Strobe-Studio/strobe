@@ -113,3 +113,57 @@ fn a_scene_shows_nothing_of_it() {
     let (with, without) = (with.unwrap(), draw().unwrap());
     assert!(!with.0.contains("Left out") && with == without && with.1.iter().any(|n| *n > 200), "{}", with.0);
 }
+
+/// The scene of the guide, with the map in it.
+const SCENE: &str = "strobe: 1\nname: Hill\nsize: [640, 360]\nfps: 24\nlength: 1\nbackground: \"#dbeafe\"\nlayers:\n  - id: layer-1\n    name: Map\n    keys:\n      - at: 1\n        shapes:\n          - {id: shape-1, kind: map, name: ground, x: 0, y: 0, w: 640, h: 360, src: levels/hill.map.yaml, zoom: 1.5}\n";
+
+/// Plays a script in a project. Gives the exit code and the answer.
+fn play(r: &Room, script: &str) -> (i32, serde_json::Value) {
+    fs::write(r.at("tests/map.play.yaml"), script).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_strobe")).current_dir(r.at("")).args(["play", "--script", "tests/map.play.yaml", "--json"]).output().unwrap();
+    (out.status.code().unwrap(), serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr))))
+}
+
+#[test]
+fn the_code_of_the_guide_runs() {
+    let r = Room::new("guide");
+    let guide = include_str!("../../strobe-core/template/.agents/skills/maps/SKILL.md");
+    let code = |path: &str| guide.split_once(&format!("`{path}`:\n\n```ts\n")).unwrap().1.split("```").next().unwrap();
+    assert!(code("scenes/hill.ts").trim_end().split_once("extends").unwrap().1.lines().count() <= 12);
+    let door = guide.lines().find_map(|l| l.strip_prefix("`door1: ")).unwrap().trim_end_matches('`');
+    r.change(HILL, "objects:\n", &format!("objects:\n  door1: {door}\n"));
+    fs::write(r.at("scenes/hill.scene.yaml"), SCENE).unwrap();
+    fs::write(r.at("library/Door.clip.yaml"), "strobe: 1\nname: Door\nsize: [32, 40]\nfps: 24\nlength: 2\nlabels:\n  - {at: 1, name: shut}\n  - {at: 2, name: open}\nlayers:\n  - id: l\n    name: l\n    keys:\n      - at: 1\n        shapes:\n          - {id: a, kind: rect, x: 0, y: 0, w: 32, h: 40, fill: \"#92400e\"}\n").unwrap();
+    for path in ["scenes/hill.ts", "library/Door.ts"] { fs::write(r.at(path), code(path)).unwrap(); }
+    // The tile 3, 2, a little to the left of its middle, where the higher 4, 2 begins. Then a tile in another row.
+    let script = "scene: hill\nsteps:\n  - wait: 2\n  - expect: ground.door1.locked == true\n  - press: [284, 144]\n  - wait: 5\n  - expect: ground.start.walking == true\n  - expect: ground.start.facing == east\n  - wait: 60\n  - expect: ground.start.col == 3\n  - expect: ground.start.row == 2\n  - press: [392, 120]\n  - wait: 60\n  - expect: ground.start.row == 2\n";
+    let (code, answer) = play(&r, script);
+    assert_eq!(code, 0, "{answer:#}");
+    let (code, check) = { let o = std::process::Command::new(env!("CARGO_BIN_EXE_strobe")).args(["check", r.at("").to_str().unwrap()]).output().unwrap(); (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned()) };
+    assert_eq!(code, Some(0), "{check}");
+}
+
+/// The body of the hero in a color that no roof has.
+const BODY: [u8; 3] = [0x7c, 0x3a, 0xed];
+
+#[test]
+fn a_hero_goes_behind_a_house_and_in_front_of_it() {
+    for (view, name) in [("kind: iso, size: [64, 32], up: 16", "iso"), ("kind: square, size: [64, 32], up: 16", "square")] {
+        let r = Room::new(&format!("house-{name}"));
+        fs::write(r.at("scenes/hill.scene.yaml"), SCENE).unwrap();
+        r.change(HILL, "kind: iso, size: [64, 32], up: 16", view);
+        r.change("library/Hero.clip.yaml", "#ef4444", "#7c3aed");
+        // One more row, before the house.
+        r.change(HILL, "size: [8, 5]", "size: [8, 6]");
+        fs::write(r.at("scenes/hill.ts"), "import { Scene } from \"strobe\";\nexport default class Hill extends Scene<\"hill\"> {\n  async start() {\n    const m = this.ground;\n    m.stand(m.start, 1, 1);\n    await m.start.walk(m, [[1, 2]], { speed: 4 });\n    m.stand(m.start, 1, 4.8);\n  }\n}\n").unwrap();
+        let picture = |n: u32| r.0.join(format!("{name}-{n}.png"));
+        let script = format!("scene: hill\nsteps:\n  - wait: 1\n  - picture: {:?}\n  - wait: 15\n  - expect: ground.start.row == 4.8\n  - picture: {:?}\n", picture(1), picture(2));
+        let (code, answer) = play(&r, &script);
+        if answer.to_string().contains("graphics card") { eprintln!("skipped: no graphics card"); return }
+        assert_eq!(code, 0, "{answer:#}");
+        if let Some(to) = std::env::var_os("STROBE_SHOTS") { for n in [1, 2] { fs::copy(picture(n), Path::new(&to).join(format!("map-{name}-{n}.png"))).unwrap(); } }
+        let [behind, before] = [1, 2].map(|n| shot(&picture(n)).many(BODY));
+        // All of the body is 16 by 24, half as large again.
+        assert!(before > 600 && behind < before / 2, "{name}: {behind} behind, {before} in front");
+    }
+}

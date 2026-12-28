@@ -3,10 +3,14 @@
 // objects, and in them what the game's own code keeps.
 
 // The numbers of Prop in src/node.rs, in its order.
-const PROPS = ["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "depth", "frame", "playing", "off"];
-const YES_NO = ["visible", "playing", "off"];
+const PROPS = ["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "depth", "frame", "playing", "off", "col", "row", "high", "facing", "walking"];
+const YES_NO = ["visible", "playing", "off", "walking"];
+// Those that only a clip on a map has.
+const ON_MAP = ["col", "row", "high", "facing", "walking"];
+// The numbers of "facing".
+const SIDES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 // Setting these changes nothing about what is inside or beside a clip.
-const QUIET = ["x", "y", "turn", "alpha"];
+const QUIET = ["x", "y", "turn", "alpha", "col", "row", "high"];
 // Those that come from the pointer. A clip reacts to it while its code wants one of them.
 const POINTER = ["over", "out", "release", "press"];
 /** The method for an event: "press" and onPress. */
@@ -201,6 +205,21 @@ export function strobe(host) {
   const instance = (name) => shared(instances, name, () => ({
     get() { const m = mine(this), id = m.last ? null : known(m, "child", name); return id === null ? undefined : objectOf(id); },
   }));
+  /** Its place on the map that it stands on. Each has these for as long as it stands there. */
+  const standing = new Map();
+  for (const name of ON_MAP) {
+    const prop = PROPS.indexOf(name), num = (o) => { const m = mine(o); return m.last ? m.last.nums[prop] : host.num(m.id, prop); };
+    shared(standing, name, () => {
+      if (name === "facing") return {
+        get() { return SIDES[num(this)]; },
+        set(value) {
+          if (!SIDES.includes(value)) throw new Error(`facing takes ${SIDES.join(", ")}, not ${show(value)}.`);
+          set(mine(this), name, prop, SIDES.indexOf(value));
+        },
+      };
+      return { get() { return name === "walking" ? num(this) !== 0 : num(this); }, set(value) { set(mine(this), name, prop, value); } };
+    });
+  }
   /** What to send of a value for a setting. */
   function plain(name, value) {
     if (typeof value === "number" && !Number.isFinite(value)) wrongNumber(name, value);
@@ -229,7 +248,7 @@ export function strobe(host) {
   const wayOf = (m) => (m.last ? m.last.place : ask({ do: "way", id: m.id }));
   const two = (call, x, y) => { for (const v of [x, y]) if (!Number.isFinite(v)) throw new Error(`${call} takes two numbers, not ${show(v)}.`); };
 
-  function addTo(o, clip, options) {
+  function addTo(o, clip, options, at) {
     const m = mine(o);
     if (m.last) throw new Error("This clip is gone, so nothing can be added to it.");
     if (typeof clip !== "string") throw new Error(`add takes the name of a clip, not ${show(clip)}.`);
@@ -253,7 +272,7 @@ export function strobe(host) {
       const how = Object.getOwnPropertyDescriptor(o, name), was = how?.get && how.get === instances.get(name)?.get;
       if (was ? o[name] !== undefined : !isFree(o, name)) throw new Error(`${whoIs(m)} has something called ${name} already. Choose another name.`);
     }
-    const ids = act(m, { do: "add", clip, name, pivot, set: Object.fromEntries(Object.entries(set).map(([n, v]) => [n, plain(n, v)])), nums });
+    const ids = act(m, { do: "add", clip, name, pivot, set: Object.fromEntries(Object.entries(set).map(([n, v]) => [n, plain(n, v)])), nums, at });
     const [made] = ids.map((id) => objectOf(id));
     ids.forEach(start);
     return made;
@@ -332,7 +351,7 @@ export function strobe(host) {
   }
 
   /** What to call a clip in a sentence. */
-  const whoIs = (m) => (m.id === 0 ? "The scene" : m.file.replace(/^.*\/|\.clip\.(yaml|json)$/gi, ""));
+  const whoIs = (m) => (m.id === 0 ? "The scene" : m.map ? "The map" : m.file.replace(/^.*\/|\.clip\.(yaml|json)$/gi, ""));
 
   // Over time. A move is { o, m, by, resolve, parts, whole, at, wait, long, curve, short }: "at" are the steps since it was
   // asked for, "wait" those before it begins and "long" those that it takes. "by" is the clip whose code asked, if another
@@ -573,8 +592,27 @@ export function strobe(host) {
     }
     /** Ends its moves where they are, or only that of one number. */
     halt(name) {
-      if (name !== undefined && typeof name !== "string") throw new Error(`halt takes the name of a number such as "x", not ${show(name)}.`);
+      if (name !== undefined && name !== true && typeof name !== "string") throw new Error(`halt takes the name of a number such as "x", not ${show(name)}.`);
+      // A walk goes on to the next tile, but with halt(true) it ends here.
+      if (typeof name !== "string" && this.#me.walk) act(this.#me, { do: "halt", now: name === true });
+      if (name === true) { endWalk(this.#me, false); name = undefined; }
       for (const j of [...(this.#me.moves ?? [])]) if (name === undefined) finish(j, false); else take(j, name);
+    }
+    /** Goes along a list of cells of the map that it stands on, so many tiles in a second. Its promise gives whether it
+     * got there: another walk may take over. */
+    walk(map, way, options = {}) {
+      const m = this.#me;
+      if (!(map instanceof Ground)) throw new Error(`walk takes a map first, such as this.scene.ground, not ${show(map)}.`);
+      if (!Array.isArray(way) || !way.every((c) => Array.isArray(c) && c.length === 2 && c.every(isCell))) throw new Error(`walk takes a list of cells, such as [[1, 2], [2, 2]], not ${Array.isArray(way) ? "this one" : show(way)}.`);
+      if (typeof options !== "object" || options === null) throw new Error(`walk takes { speed } after the cells, not ${show(options)}.`);
+      for (const key of Object.keys(options)) if (key !== "speed") throw new Error(`walk does not take ${key}. It takes speed.`);
+      const { speed = 3 } = options;
+      if (typeof speed !== "number" || !Number.isFinite(speed) || speed <= 0) throw new Error(`speed takes a number above 0, such as 3 for three tiles in a second, not ${show(speed)}.`);
+      if (m.last || mine(map).last) return new Promise(() => {});
+      const number = act(m, { do: "walk", map: mine(map).id, way, speed });
+      endWalk(m, false);
+      m.walk = { number, waits: waiter(this) };
+      return m.walk.waits.promise;
     }
     /** Every clip inside, or those of a name or a class. */
     all(what) {
@@ -604,6 +642,7 @@ export function strobe(host) {
     static {
       mine = (o) => o.#me;
       PROPS.forEach((name, prop) => {
+        if (ON_MAP.includes(name)) return;
         const yesNo = YES_NO.includes(name);
         // Only a depth can be none, which is no number.
         const num = name === "depth" ? (m) => { const v = m.last ? m.last.nums[prop] : host.num(m.id, prop); return Number.isNaN(v) ? null : v; }
@@ -625,6 +664,127 @@ export function strobe(host) {
       act(m, { do: "restart" });
       pending = { name: game.scene, data: m.data };
     }
+  }
+
+  // Maps. Which tile is where, and how one walks, is in src/maps.rs.
+
+  /** A whole number that a cell can have. The lists of cells go to Rust as they are. */
+  const isCell = (n) => Number.isInteger(n) && Math.abs(n) < 2 ** 31;
+  /** The place of a walk is empty again, and who waited for it goes on. */
+  function endWalk(m, value) {
+    const w = m.walk;
+    m.walk = null;
+    if (w) comes(w.waits, value);
+  }
+  /** A column and a row. Any numbers will do: outside of the map there is nothing. */
+  function cellFor(call, col, row, high = 0) {
+    for (const n of [col, row]) if (typeof n !== "number" || !Number.isFinite(n)) throw new Error(`${call} takes a column and a row, such as 3, 2, not ${show(n)}.`);
+    if (typeof high !== "number" || !Number.isFinite(high)) throw new Error(`high takes a number of steps, not ${show(high)}.`);
+  }
+  const word = (call, what, value) => { if (typeof value !== "string" || !value) throw new Error(`${call} takes ${what}, not ${show(value)}.`); return value; };
+
+  /** An instance that shows a map. What stands on the map is inside it. */
+  class Ground extends Clip {
+    get cols() { return mine(this).map.cols; }
+    get rows() { return mine(this).map.rows; }
+    /** The name in the map's file, and the map's own values. */
+    get name() { return mine(this).map.name; }
+    get data() { return mine(this).map.data; }
+    /** The name of a tile: on a layer, or else the top one. */
+    tile(col, row, layer) {
+      cellFor("tile", col, row);
+      return asked(this, { ask: "tile", col, row, layer: layer === undefined ? undefined : word("tile", "the id of a layer after the cell", layer) }, null);
+    }
+    /** The row of that tile in the tile set. */
+    about(col, row, layer) {
+      const tile = this.tile(col, row, layer), known = mine(this).tiles;
+      if (tile === null) return null;
+      if (!known.has(tile)) known.set(tile, freeze(asked(this, { ask: "row", tile }, null)));
+      return known.get(tile);
+    }
+    /** Whether a column of the top tile says yes. */
+    is(column, col, row) {
+      word("is", 'the name of a column of the tile set, such as "walk"', column);
+      cellFor("is", col, row);
+      return asked(this, { ask: "is", column, col, row }, false);
+    }
+    height(col, row) { cellFor("height", col, row); return asked(this, { ask: "height", col, row }, null); }
+    /** All cells that a tile is on. */
+    find(tile) { return asked(this, { ask: "find", tile: word("find", "the name of a tile", tile) }, []); }
+    /** The clips that the map's objects made, or those of one clip. */
+    objects(clip) { return asked(this, { ask: "objects", clip: clip === undefined ? undefined : word("objects", "the name of a clip", clip) }, []).map((id) => objectOf(id)); }
+    /** The one with this name or id. */
+    object(name) {
+      const id = asked(this, { ask: "object", name: word("object", "the name or the id of an object", name) }, null);
+      return id === null ? null : objectOf(id);
+    }
+    /** The objects without a clip: starts, goals, traps. */
+    places(kind) {
+      const all = mine(this).map.places;
+      return kind === undefined ? all : all.filter((p) => p.kind === word("places", "a kind of place", kind));
+    }
+    /** Where a cell is in the scene: on the ground there, or so many steps high. */
+    toScene(col, row, high) { cellFor("toScene", col, row, high); return asked(this, { ask: "to_scene", col, row, high }, null); }
+    /** The tile that one sees at a point of the scene. */
+    toTile(x, y) { two("toTile", x, y); return asked(this, { ask: "to_tile", x, y }, null); }
+    /** The same with fractions, on the ground. */
+    toPlace(x, y) { two("toPlace", x, y); return asked(this, { ask: "to_place", x, y }, null); }
+    /** Puts a new clip on the map: { col, row }, and what add takes elsewhere. */
+    add(clip, options = {}) {
+      if (typeof options !== "object" || options === null) throw new Error(`add takes { col, row } after the name, not ${show(options)}.`);
+      const { col, row, high = 0, ...rest } = options;
+      for (const key of ["x", "y", "depth"]) if (key in rest) throw new Error(`On a map a clip has a column and a row and no ${key}: add(${show(clip)}, { col, row }).`);
+      cellFor("add", col, row, high);
+      return addTo(this, clip, rest, [col, row, high]);
+    }
+    /** Puts a clip of the scene on the map. */
+    stand(clip, col, row) {
+      const m = clipOf("stand", clip);
+      cellFor("stand", col, row);
+      if (m.last || mine(this).last) return;
+      act(m, { do: "stand", map: mine(this).id, col, row });
+      endWalk(m, false);
+      for (const j of [...(m.moves ?? [])]) for (const name of ["x", "y"]) take(j, name);
+      m.parent = this;
+      stands(clip);
+    }
+    /** Takes a clip off the map. It stays where it is in the scene. */
+    leave(clip) {
+      const m = clipOf("leave", clip);
+      if (m.last || mine(this).last) return;
+      m.parent = objectOf(act(m, { do: "leave", map: mine(this).id }));
+      endWalk(m, false);
+      for (const [name, how] of standing) if (Object.getOwnPropertyDescriptor(clip, name)?.get === how.get) delete clip[name];
+    }
+  }
+  /** Asks a map. One that is gone answers with what there is outside. */
+  function asked(o, what, none) { const m = mine(o); return m.last ? none : ask({ do: "map", id: m.id, ...what }) ?? none; }
+  function clipOf(call, clip) {
+    if (!(clip instanceof Clip)) throw new Error(`${call} takes a clip first, such as this.hero, not ${show(clip)}.`);
+    return mine(clip);
+  }
+  /** Gives a clip that was put on a map its column, row and the others. */
+  function stands(o) {
+    const m = mine(o);
+    for (const [name, how] of standing) {
+      const own = Object.getOwnPropertyDescriptor(o, name);
+      if (own && "value" in own) {
+        delete o[name];
+        if (own.value !== undefined) tell(`${m.owner} sets ${name} as a field, but each clip on a map has that already. Choose another name.`, m.owner);
+      }
+      give(o, name, how);
+    }
+  }
+  /** What the news tells of a walk. */
+  function stroll({ kind, what }) {
+    const o = objects.get(what.id);
+    if (!isThere(o)) return;
+    const m = mine(o);
+    if (kind === "step") { emit(o, "step", [what.col, what.row]); return; }
+    // Another one has begun meanwhile.
+    if (m.walk?.number !== what.number) return;
+    endWalk(m, kind === "arrive");
+    if (kind === "arrive") emit(o, "arrive", []);
   }
 
   // Sounds. Which file is meant, how many there are at once and when one is over is in src/sounds.rs.
@@ -804,14 +964,16 @@ export function strobe(host) {
     const parent = info.holder === null ? null : objectOf(info.holder);
     // Its holder's own code may just have asked for it.
     if (objects.has(id)) return objects.get(id);
-    const given = [...Object.keys(info.settings).map((n) => [n, setting(n)]), ...info.names.map((n) => [n, instance(n)])];
+    const given = [...(info.stands ? standing : []), ...Object.keys(info.settings).map((n) => [n, setting(n)]), ...info.names.map((n) => [n, instance(n)])];
     const m = {
       id, owner, file: info.file, name: info.name, parent, scene: id === 0 ? null : objectOf(0), started: false, away: false, last: null,
       data: id === 0 ? data : undefined, heard: null, given: new Set(), attends: false,
-      moves: null, played: -1, late: 0, lateAt: -1,
+      moves: null, played: -1, late: 0, lateAt: -1, walk: null,
+      // Of a map: what stays the same, and the rows of its tiles. Of what a map's object made: the object's data.
+      map: info.map ? freeze(ask({ do: "map", id, ask: "about" })) : null, tiles: info.map ? new Map() : null, object: info.data ?? null,
       stamp: -1, child: null, value: null, give: (o) => { for (const [name, how] of given) give(o, name, how); },
     };
-    const Base = id === 0 ? Scene : Clip;
+    const Base = id === 0 ? Scene : info.map ? Ground : Clip;
     let Class = host.classOf(info.file) ?? Base;
     if (Class !== Base && !(Class.prototype instanceof Base)) {
       tell(`${owner} needs: export default class ${Class.name || "Name"} extends ${Base.name}`, owner);
@@ -879,7 +1041,7 @@ export function strobe(host) {
 
   // A step: these lists one after the other. A call that the engine stops ends step() as well, and the next step() goes
   // on behind it.
-  const buttons = [], gone = [], fresh = [], late = [], calls = [], noises = [], ends = [], all = [], leaving = [], once = [0];
+  const buttons = [], gone = [], fresh = [], late = [], calls = [], noises = [], ends = [], walks = [], all = [], leaving = [], once = [0];
   let list = 0, at = 0;
   /** Not all clips are in "all", but those in a menu, or without some that have no object yet. */
   let some = false;
@@ -893,6 +1055,7 @@ export function strobe(host) {
     [calls, answer],
     [noises, noise],
     [ends, ({ id, label }) => { const o = objects.get(id); if (isThere(o)) emit(o, "end", [label ?? undefined]); }],
+    [walks, stroll],
     // What is added from here on is updated in the next step.
     [once, gather],
     [once, sweep],
@@ -909,7 +1072,7 @@ export function strobe(host) {
     const o = objects.get(id);
     if (!isThere(o) || mine(o).started) return;
     mine(o).started = true;
-    run(o, "start", id === 0 ? [mine(o).data] : []);
+    run(o, "start", id === 0 ? [mine(o).data] : mine(o).object ? [mine(o).object] : []);
   }
 
   function button({ id, kind, point }) { const o = objects.get(id); if (isThere(o) && mine(o).started) emit(o, kind, point ? [{ x: point[0], y: point[1] }] : []); }
@@ -956,7 +1119,7 @@ export function strobe(host) {
     if (!still) steps++;
     const { news, points, input } = JSON.parse(host.step());
     takeIn(input);
-    for (const l of [buttons, gone, fresh, late, calls, noises, ends, leaving]) l.length = 0;
+    for (const l of [buttons, gone, fresh, late, calls, noises, ends, walks, leaving]) l.length = 0;
     const come = new Set();
     for (const one of news) {
       const kind = Object.keys(one)[0], what = one[kind];
@@ -965,6 +1128,7 @@ export function strobe(host) {
       else if (kind === "call") calls.push(what);
       else if (kind === "sound") noises.push(what);
       else if (kind === "end") ends.push(what);
+      else if (kind === "step" || kind === "arrive" || kind === "halted") walks.push({ kind, what });
       else if (POINTER.includes(kind)) buttons.push({ kind, id: what, point: kind === "press" || kind === "release" ? points.shift() : null });
     }
     fresh.push(...come);
@@ -996,7 +1160,7 @@ export function strobe(host) {
   /** Gives the objects the classes that classOf has now. Their values stay. */
   function reload() {
     for (const o of objects.values()) {
-      const Base = mine(o).id === 0 ? Scene : Clip, Class = host.classOf(mine(o).file) ?? Base;
+      const Base = mine(o).id === 0 ? Scene : o instanceof Ground ? Ground : Clip, Class = host.classOf(mine(o).file) ?? Base;
       if (Class === Base || Class.prototype instanceof Base) Object.setPrototypeOf(o, Class.prototype);
       attend(o);
     }
@@ -1091,7 +1255,7 @@ export function strobe(host) {
   });
   const readData = (name) => readOnce(datas, "data", name, (text) => freeze(JSON.parse(text)));
 
-  for (const one of [Clip, Scene, Sound]) { Object.freeze(one.prototype); Object.freeze(one); }
+  for (const one of [Clip, Scene, Ground, Sound]) { Object.freeze(one.prototype); Object.freeze(one); }
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 

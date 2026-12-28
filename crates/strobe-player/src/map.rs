@@ -4,7 +4,7 @@ use crate::art::{Art, Library, Paint};
 use crate::format::{Kind, Scene, Shape};
 use crate::paint::{At, Painter, Step, Vertex, toned};
 use crate::picture::Picture;
-use crate::play::DEPTH;
+use crate::play::{DEPTH, Place};
 use lyon::math::{Transform, point, vector};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -13,7 +13,7 @@ use strobe_map::{Item, Look, Map, TileSet, ground, order, slope, weave};
 
 type P = [f32; 2];
 
-/// Something that moves on a map, handed over by a running game before it draws. It is never in a file.
+/// Something that moves on a map, handed over by a running game for each picture. It is never in a file.
 #[derive(Clone, Debug)]
 pub struct Placed {
     /// The id of the shape that shows the map.
@@ -22,7 +22,8 @@ pub struct Placed {
     pub at: [f32; 3],
     /// How many columns and rows it takes, around its place.
     pub covers: P,
-    /// An instance of a clip. Its place is not used, its size is.
+    /// An instance of a clip. Its place is not used, its size is. Only one that `Living` gives is where its place says, in
+    /// the map's own coordinates.
     pub clip: Shape,
 }
 
@@ -177,9 +178,38 @@ impl Known {
 }
 
 /// Where the foot of something stands that covers these cells: their front corner, or in the square view the middle of their lower edge.
-pub fn foot(map: &Map, [c, r]: [i32; 2], [w, h]: [i32; 2], high: f32) -> P {
-    let front = r as f32 + h as f32 - 0.5;
-    match map.view.kind { Look::Iso => map.view.to_screen(c as f32 + w as f32 - 0.5, front, high), Look::Square => map.view.to_screen(c as f32 + (w - 1) as f32 / 2.0, front, high) }
+pub fn foot(map: &Map, cell: [i32; 2], covers: [i32; 2], high: f32) -> P { foot_at(map, cell.map(|n| n as f32), covers, high) }
+
+/// The same for something on its way from one cell to another.
+pub fn foot_at(map: &Map, [c, r]: P, [w, h]: [i32; 2], high: f32) -> P {
+    let front = r + h as f32 - 0.5;
+    match map.view.kind { Look::Iso => map.view.to_screen(c + w as f32 - 0.5, front, high), Look::Square => map.view.to_screen(c + (w - 1) as f32 / 2.0, front, high) }
+}
+
+/// The point of the map that is in the middle of the box of a shape, in the map's own coordinates: those of its view.
+fn middle(s: &Shape, map: &Map) -> P {
+    let home = map.size.map(|n| (n as f32 - 1.0) / 2.0);
+    let look = s.look.map_or(home, |l| [0, 1].map(|i| l[i] + (home[i] - l[i]) * s.homeward));
+    map.view.to_screen(look[0], look[1], 0.0)
+}
+
+/// From the map's own coordinates to those of the box that shows it, whose upper left corner is 0, 0.
+pub fn window(s: &Shape, map: &Map) -> Transform {
+    let [x, y] = middle(s, map);
+    Transform::translation(-x, -y).then_scale(s.zoom, s.zoom).then_translate(vector(s.w / 2.0, s.h / 2.0))
+}
+
+/// The ground that something of a game takes.
+fn item(map: &Map, set: &TileSet, p: &Placed) -> Item {
+    let [c, r, high] = p.at;
+    standing([c, r], p.covers, ground(map, set, c, r) + high, 1)
+}
+
+/// The order in which things of a game are drawn on a map, back to front, as their places in the list.
+pub(crate) fn ranks(map: &Map, set: &TileSet, placed: &[Placed]) -> Vec<usize> {
+    let mut items: Vec<Item> = placed.iter().zip(0..).map(|(p, what)| Item { what, ..item(map, set, p) }).collect();
+    order(&map.view, &mut items);
+    items.iter().map(|i| i.what as usize).collect()
 }
 
 fn darker(c: [f32; 4]) -> [[f32; 4]; 2] { [0.8, 0.6].map(|k| [c[0] * k, c[1] * k, c[2] * k, 1.0]) }
@@ -208,20 +238,20 @@ impl Painter {
         if s.w <= 0.0 || s.h <= 0.0 || at.place.deep >= DEPTH { return }
         // A map inside of what stands on this one is another one.
         let (placed, marks, signs) = (std::mem::take(&mut self.placed), std::mem::take(&mut self.marks), std::mem::take(&mut self.signs));
+        // A running game says itself what stands on its map, also of the map's own objects.
+        let given = at.living.map(|(l, id)| l.placed(id));
         let before = (self.view, self.scale, self.tone);
         let outline = s.path();
         self.clip(|p| p.fill(&outline, [1.0; 4]));
         self.tint(s);
         let known = self.know(src, map, set, at);
-        let home = map.size.map(|n| (n as f32 - 1.0) / 2.0);
-        let look = s.look.map_or(home, |l| [0, 1].map(|i| l[i] + (home[i] - l[i]) * s.homeward));
-        let middle = map.view.to_screen(look[0], look[1], 0.0);
-        self.enter(Transform::translation(-middle[0], -middle[1]).then_scale(s.zoom, s.zoom).then_translate(vector(s.w / 2.0, s.h / 2.0)).then(&s.placing([s.w, s.h])));
+        let middle = middle(s, map);
+        self.enter(window(s, map).then(&s.placing([s.w, s.h])));
         if known.pixels { self.settle(middle); }
         // A little more than the box, since the zoom may have been rounded.
         let half = [s.w, s.h].map(|n| n / s.zoom * 0.52);
         let seen = [middle[0] - half[0], middle[1] - half[1], middle[0] + half[0], middle[1] + half[1]];
-        self.seen(&known, seen, s, Extra { placed: &placed, marks: &marks, signs: &signs }, at);
+        self.seen(&known, seen, s, Extra { placed: given.as_ref().unwrap_or(&placed), marks: &marks, signs: &signs }, at);
         (self.view, self.scale, self.tone) = before;
         self.unclip();
         (self.placed, self.marks, self.signs) = (placed, marks, signs);
@@ -391,11 +421,12 @@ impl Painter {
         let (mut more, mut items, mut marked) = (vec![], vec![], HashMap::new());
         let mut add = |m: More, item: Item| { items.push(Item { what: more.len() as u32, ..item }); more.push(m); };
         for (b, block) in blocks.iter().enumerate() { for (i, (item, _)) in block.loose.iter().enumerate() { add(More::Loose(b, i), *item); } }
-        for (i, o) in known.objects.iter().enumerate() { let s = &o.shape; if meets([s.x, s.y, s.x + s.w, s.y + s.h], seen) { add(More::Object(i), o.item); } }
+        for (i, o) in known.objects.iter().enumerate().filter(|_| at.living.is_none()) { let s = &o.shape; if meets([s.x, s.y, s.x + s.w, s.y + s.h], seen) { add(More::Object(i), o.item); } }
         for (i, p) in placed.iter().enumerate().filter(|(_, p)| p.map == s.id) {
-            let high = ground(map, &known.set, p.at[0], p.at[1]) + p.at[2];
-            let ([x, y], [w, h]) = (view.to_screen(p.at[0], p.at[1], high), [p.clip.w, p.clip.h]);
-            if meets([x - w, y - h * 2.0, x + w, y + h], seen) { add(More::Placed(i), standing([p.at[0], p.at[1]], p.covers, high, 1)); }
+            let item = item(map, &known.set, p);
+            let [w, h] = [p.clip.w, p.clip.h];
+            let [x, y] = if at.living.is_some() { [p.clip.x + w / 2.0, p.clip.y + h] } else { view.to_screen(p.at[0], p.at[1], item.from[2] - STANDS) };
+            if meets([x - w, y - h * 2.0, x + w, y + h], seen) { add(More::Placed(i), item); }
         }
         let mut cells: Vec<[i32; 2]> = colors.keys().copied().collect();
         cells.sort_unstable();
@@ -444,12 +475,13 @@ impl Painter {
 
     /// Something a game has put on the map.
     fn stand(&mut self, p: &Placed, known: &Known, at: At) {
+        // The game has worked out where it is, since it asks for that as well.
+        if at.living.is_some() { return self.shape_at(&p.clip, At { place: Place { deep: at.place.deep + 1, ..at.place }, ..at }) }
         let [c, r, high] = p.at;
         let [x, y] = known.map.view.to_screen(c, r, ground(&known.map, &known.set, c, r) + high);
         let before = (self.view, self.scale);
         self.enter(Transform::translation(x - p.clip.x - p.clip.w / 2.0, y - p.clip.y - p.clip.h));
-        if at.living.is_some() { self.shape_at(&p.clip, at); }
-        else if let Some(c) = p.clip.src.as_ref().and_then(|n| at.library.clips.get(n)) { self.standing(&p.clip, c, at); }
+        if let Some(c) = p.clip.src.as_ref().and_then(|n| at.library.clips.get(n)) { self.standing(&p.clip, c, at); }
         (self.view, self.scale) = before;
     }
 

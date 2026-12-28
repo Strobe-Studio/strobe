@@ -398,6 +398,22 @@ for (const size of [large, small]) {
   }, 60000);
 }
 
+for (const size of [large, small]) {
+  test(`a hero goes over a map to the tile that is pressed at ${size.width}`, async () => {
+    const app = await start(size, "walk");
+    await app.keyboard.press("mod+enter");
+    await app.waitUntil(() => step(app) > 2);
+    // The tile in column 3, row 2, two from the hero.
+    await pressAt(app, 580, 300);
+    await reads(app, "there 3 2");
+    expect(said(app, "step ")).toEqual(["step 2 2", "step 3 2"]);
+    expect(said(app, "there ")).toEqual(["there 3 2 east"]);
+    expect(app.count("role:alert")).toBe(0);
+    await app.wait(200);
+    await app.screenshot(`.nsh/shots/play-map-${size.width}.png`);
+  }, 60000);
+}
+
 test("a key that is held moves the ball, and no longer", async () => {
   const app = await start(small, "keyboard");
   await app.keyboard.press("mod+enter");

@@ -10,6 +10,7 @@ license = "Apache-2.0"
 quick = ["dep:rquickjs"]
 
 [dependencies]
+strobe-map = { path = "../strobe-map" }
 strobe-player = { path = "../strobe-player" }
 strobe-table = { path = "../strobe-table" }
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +42,10 @@ required-features = ["quick"]
 
 [[test]]
 name = "values"
+required-features = ["quick"]
+
+[[test]]
+name = "maps"
 required-features = ["quick"]
 
 [[test]]

@@ -4,6 +4,7 @@
 use crate::actions::{Due, Ear};
 use crate::buttons::Hand;
 use crate::input::Input;
+use crate::maps::Stand;
 use crate::node::{Clip, Clock, Node, Prop, Shelf, listed};
 use crate::sounds::Sounds;
 use crate::words::hint;
@@ -13,7 +14,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use strobe_player::play::{self, DEPTH, Since};
-use strobe_player::{Kind, Layer, Library, Living, Painter, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, names, point, settings};
+use strobe_player::{Kind, Layer, Library, Living, Painter, Placed, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, names, point, settings};
 
 /// An instance that is on the stage. 0 is the scene itself. Numbers are not used again while a scene is open.
 pub type Id = u32;
@@ -66,6 +67,10 @@ pub enum News {
     Press(Id),
     /// An action asks for a method of an instance. "by" is the button that was pressed.
     Call { id: Id, name: String, by: Option<Id> },
+    /// It came to the middle of a tile on its walk.
+    Step { id: Id, col: i32, row: i32 },
+    /// Its walk with this number is over: it is there, or it was to halt before.
+    Arrive { id: Id, number: u32 }, Halted { id: Id, number: u32 },
     /// Another scene, without folder and ending, opens at the end of the step.
     Scene(String),
     /// A frame or a button asks for a sound, by its file's name without folder and ending, in audio/ or else in music/. With
@@ -96,9 +101,9 @@ pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pu
     /// Those that went since the news was taken, and those that this news told of. Code may still ask how they were.
     gone: HashMap<Id, Box<Node>>, told_gone: HashMap<Id, Box<Node>>,
     /// For code that asks in the middle of a step.
-    went: Vec<Id>, came: Vec<(Id, String)>,
+    went: Vec<Id>, pub(crate) came: Vec<(Id, String)>,
     /// Other instances are there than when it was last asked, or in another order.
-    mixed: bool }
+    pub(crate) mixed: bool }
 
 /// The instances by number. Never walked in the order of the map.
 pub(crate) struct Stage(pub HashMap<Id, Box<Node>>);
@@ -112,7 +117,7 @@ impl Stage {
 
 /// How many instances there may be in a scene.
 const MOST: usize = 20_000;
-const GONE: &str = "This clip is gone. It is not on the stage any more.";
+pub(crate) const GONE: &str = "This clip is gone. It is not on the stage any more.";
 static NONE: Values = Values::new();
 
 /// An instance found on a layer of its holder.
@@ -120,7 +125,7 @@ struct Found<'a> { shape: Shape, layer: &'a Layer, key: usize, list: u32, way: T
 
 /// Finds the instances in shapes that lie beside each other, also those in groups. "way" leads from there to the holder.
 fn gather<'a>(s: Cow<Shape>, layer: &'a Layer, key: usize, list: u32, way: Transform, lists: &mut u32, values: &Values, out: &mut Vec<Found<'a>>) {
-    if s.kind == Kind::Clip { out.push(Found { shape: s.into_owned(), layer, key, list, way }); return }
+    if matches!(s.kind, Kind::Clip | Kind::Map) { out.push(Found { shape: s.into_owned(), layer, key, list, way }); return }
     if s.inside.is_empty() { return }
     *lists += 1;
     let (list, way) = (*lists, s.content().then(&way));
@@ -311,6 +316,9 @@ impl World {
     /// What to call an instance in a sentence: its name, or else that of its clip.
     pub fn called(&self, id: Id) -> String { self.recall(id).map_or("Something".into(), |n| n.shape.name.clone().unwrap_or_else(|| stem(&n.file).into())) }
 
+    /// The same at the beginning of a sentence.
+    pub(crate) fn sentence(&self, id: Id) -> String { match self.recall(id).and_then(|n| n.shape.name.as_ref()) { Some(name) => format!("The {name}"), None => self.called(id) } }
+
     pub(crate) fn rate(&self) -> u32 { self.step }
 
     /// Draws the scene as large as fits into w by h, in the middle, without its background.
@@ -333,6 +341,18 @@ impl World {
     /// The same, also of one that has just gone.
     pub(crate) fn last(&self, id: Id, what: Prop) -> f64 {
         let Some(n) = self.recall(id) else { return 0.0 };
+        if let Some(on) = &n.stand {
+            match what {
+                Prop::X => return on.foot[0] as f64 + n.size()[0] * (n.shape.pivot.unwrap_or([0.5; 2])[0] as f64 - 0.5),
+                Prop::Y => return on.foot[1] as f64 + n.size()[1] * (n.shape.pivot.unwrap_or([0.5; 2])[1] as f64 - 1.0),
+                Prop::Col => return on.at[0],
+                Prop::Row => return on.at[1],
+                Prop::High => return on.at[2],
+                Prop::Facing => return on.facing as f64,
+                Prop::Walking => return on.walk.is_some() as u8 as f64,
+                _ => {}
+            }
+        }
         if let Some(v) = n.kept(what) { return v }
         let (s, yes) = (&n.shape, |b: bool| if b { 1.0 } else { 0.0 });
         let [px, py] = s.pivot.unwrap_or([0.5; 2]).map(f64::from);
@@ -350,6 +370,7 @@ impl World {
             Prop::Off => yes(n.off()),
             Prop::Frame => n.beat.now.frame as f64,
             Prop::Playing => yes(self.plays(id)),
+            Prop::Col | Prop::Row | Prop::High | Prop::Facing | Prop::Walking => 0.0,
         }
     }
 
@@ -369,7 +390,23 @@ impl World {
         let n = self.stage.0.get_mut(&id).ok_or(GONE)?;
         if id == 0 && matches!(what, Prop::X | Prop::Y | Prop::W | Prop::H | Prop::Scale | Prop::Turn | Prop::Depth) { return Err("A scene cannot be moved. Put the things in a clip and move that.".into()) }
         let holder = n.holder;
+        if n.stand.is_some() {
+            match what {
+                Prop::X | Prop::Y => return Err(format!("{} stands on a map. Set col and row.", self.sentence(id))),
+                Prop::Depth => return Err(format!("{} stands on a map, where its place says what is in front.", self.sentence(id))),
+                _ => {}
+            }
+        }
         match what {
+            Prop::Col | Prop::Row | Prop::High | Prop::Facing | Prop::Walking => {
+                let Some(on) = &mut n.stand else { return Err(format!("{} stands on no map, so it has no {}.", self.sentence(id), what.word())) };
+                match what {
+                    Prop::Facing => on.facing = to.clamp(0.0, 7.0) as u8,
+                    Prop::Walking => return Err("walking only tells. Use walk and halt.".into()),
+                    _ => { on.at[what as usize - Prop::Col as usize] = to; self.settle_on_map(id); }
+                }
+                return Ok(())
+            }
             Prop::Frame => return self.play(id, From::Frame(to.clamp(1.0, u32::MAX as f64) as u32), How { run: playing, ..Default::default() }),
             Prop::Playing if to == 0.0 => { self.stop(id); return Ok(()) }
             Prop::Playing => return if playing { Ok(()) } else { self.play(id, From::Here, How { run: true, ..Default::default() }) },
@@ -394,7 +431,18 @@ impl World {
 
     /// Puts a new instance of a clip into another one or the scene, in front of all layers, where it stays whatever the
     /// timeline does. "shape" says its place, size, name and settings. A size of 0 is the clip's own.
-    pub fn add(&mut self, holder: Id, file: &str, mut shape: Shape) -> Result<Id, String> {
+    pub fn add(&mut self, holder: Id, file: &str, shape: Shape) -> Result<Id, String> {
+        if self.stage.0.get(&holder).is_some_and(|h| h.ground.is_some()) { return Err(format!("What stands on a map has a column and a row: add(\"{}\", {{ col, row }}).", called(file))) }
+        self.put(holder, file, shape, None)
+    }
+
+    /// The same on a map: at a column and a row, and so many steps above the ground.
+    pub fn add_on(&mut self, map: Id, file: &str, shape: Shape, at: [f64; 3]) -> Result<Id, String> { let stand = self.stand_on(map, at)?; self.put(map, file, shape, Some(stand)) }
+
+    /// A number that nothing on the stage has.
+    pub(crate) fn number(&mut self) -> Id { let n = self.next; self.next += 1; n }
+
+    fn put(&mut self, holder: Id, file: &str, mut shape: Shape, stand: Option<Box<Stand>>) -> Result<Id, String> {
         let deep = self.stage.0.get(&holder).ok_or(GONE)?.deep + 1;
         if self.stage.0.len() > MOST { return Err("There are more than 20,000 clips in this scene. Is something added in every step?".into()) }
         if deep > DEPTH { return Err(format!("{} would be in more than {DEPTH} clips. Does it add itself?", called(file))) }
@@ -402,8 +450,7 @@ impl World {
         let clean = !file.split('/').any(|p| matches!(p, "" | "." | ".."));
         let Some(clip) = clean.then(|| self.shelf.get(&mut *self.files, file).ok()).flatten() else { return Err(self.missing(file)) };
         for (name, to) in &shape.set { refused(stem(file), &clip.scene.settings, name, to)?; }
-        let id = self.next;
-        self.next += 1;
+        let id = self.number();
         // Of no layer, so it is never taken for a shape in a file.
         (shape.id, shape.kind, shape.src) = (format!("+{id}"), Kind::Clip, Some(file.into()));
         let [px, py] = shape.pivot.unwrap_or([0.5; 2]);
@@ -414,7 +461,9 @@ impl World {
         // It counts from now on, by itself.
         (n.clock, n.since) = (Clock::Free { steps: 0, had: 0.0 }, Since::Always);
         n.fill(&NONE);
+        n.stand = stand;
         if let Some(h) = self.stage.0.get_mut(&holder) {
+            n.way = h.window().unwrap_or_default();
             h.children.push(id);
             h.added.push(id);
             h.by.insert(n.shape.id.clone(), vec![id]);
@@ -439,7 +488,17 @@ impl World {
     /// has taken it away and brings it again. Gives all that went, inner before outer.
     pub fn remove(&mut self, id: Id) -> Result<Vec<Id>, String> {
         if id == 0 { return Err("A scene cannot be removed. Use goto to leave a scene.".into()) }
-        let Some(n) = self.stage.0.get(&id) else { return Ok(vec![]) };
+        if !self.stage.0.contains_key(&id) { return Ok(vec![]) }
+        self.unlink(id);
+        let from = self.went.len();
+        self.take_away(id);
+        self.mixed = true;
+        Ok(self.went[from..].to_vec())
+    }
+
+    /// Takes an instance out of the lists of its holder. A timeline that shows it goes without it from now on.
+    pub(crate) fn unlink(&mut self, id: Id) {
+        let Some(n) = self.stage.0.get(&id) else { return };
         let (holder, what) = (n.holder, [n.shape.id.clone(), n.layer.clone(), n.file.clone()]);
         if let Some(h) = self.stage.0.get_mut(&holder) {
             h.children.retain(|c| *c != id);
@@ -448,10 +507,6 @@ impl World {
             h.added.retain(|c| *c != id);
             if h.added.len() == count { h.barred.push(what); }
         }
-        let from = self.went.len();
-        self.take_away(id);
-        self.mixed = true;
-        Ok(self.went[from..].to_vec())
     }
 
     /// Puts one that code has added in front of all others that code has added to the same holder, or behind them.
@@ -480,9 +535,10 @@ impl World {
     /// Stands still on the frame it is on. What is inside plays on.
     pub fn stop(&mut self, id: Id) { let _ = self.play(id, From::Here, How::default()); }
 
-    /// The instance with this name in another one. Of two, the one in front.
+    /// The instance with this name in another one, or one that went from there to a map. Of two, the one in front.
     pub fn child(&self, id: Id, name: &str) -> Option<Id> {
-        self.children(id).into_iter().rev().find(|c| self.stage.0.get(c).is_some_and(|n| n.shape.name.as_deref() == Some(name)))
+        let lent = self.stage.0.get(&id).into_iter().flat_map(|n| n.lent.iter().rev().copied());
+        self.children(id).into_iter().rev().chain(lent).find(|c| self.stage.0.get(c).is_some_and(|n| n.shape.name.as_deref() == Some(name)))
     }
 
     /// The instances in another one, as drawn, back to front.
@@ -522,7 +578,7 @@ impl World {
     fn walk(&mut self, id: Id, go: bool) {
         // It is out of the map meanwhile, so what is in it can be changed beside it.
         let Some(mut n) = self.stage.0.remove(&id) else { return };
-        if !n.clip.holds && n.added.is_empty() { n.stale = false; self.stage.0.insert(id, n); return }
+        if !n.clip.holds && n.added.is_empty() && n.ground.is_none() { n.stale = false; self.stage.0.insert(id, n); return }
         if std::mem::take(&mut n.stale) { self.look(id, &mut n); }
         for &c in &n.children { self.visit(&n, c, go); }
         self.stage.0.insert(id, n);
@@ -532,6 +588,7 @@ impl World {
     fn visit(&mut self, holder: &Node, id: Id, go: bool) {
         let Some(n) = self.stage.0.get_mut(&id) else { return };
         n.tick(Some(holder), go, self.step, &mut Ear { id, news: &mut self.news, due: &mut self.due, jumps: 0 });
+        if go { World::stroll(id, n, holder, &mut self.news); }
         if n.fresh {
             if let Some(name) = &n.shape.name { self.came.push((n.holder, name.clone())); }
             self.news.push(News::New { id, file: n.file.clone(), holder: n.holder, name: n.shape.name.clone() });
@@ -550,6 +607,7 @@ impl World {
 
     /// Compares what the layers of a node show with the instances it has.
     fn look(&mut self, id: Id, n: &mut Node) {
+        if n.ground.is_some() { return self.look_at_map(id, n) }
         self.looks += 1;
         let clip = n.clip.scene.clone();
         let mut found = vec![];
@@ -573,19 +631,23 @@ impl World {
             if let Some(c) = known && let Some(child) = self.stage.0.get_mut(&c) {
                 // While it fades from one group to another it is there twice, and is still one thing.
                 if child.seen == self.looks { continue }
-                let (size, off) = (child.size(), child.off());
+                let (size, off, window) = (child.size(), child.off(), child.window());
                 if child.key != key { (child.key, child.since) = (key, Since::of(&shape, Some((layer, key)))); }
                 (child.shape, child.list, child.seen, child.way) = (shape, list, self.looks, way);
                 child.placed.set(None);
                 if child.fill(&around) || child.clip.scene.resize == Resize::Pins && child.size() != size { child.stale = true; }
+                // It looks at another place of the map, or from nearer.
+                if child.window() != window { child.stale = true; }
                 if child.off() != off { self.switched(c); }
                 n.children.push(c);
                 continue
             }
-            let inner: Clip = match self.shelf.get(&mut *self.files, &file) { Ok(c) => c, Err(e) => { self.news.extend(e.map(News::Trouble)); continue } };
-            let c = self.next;
-            self.next += 1;
-            let mut child = Node::new(file, id, inner, n.deep + 1, shape);
+            let deep = n.deep + 1;
+            if shape.kind == Kind::Map && self.told.contains(&file) { continue }
+            let made = if shape.kind == Kind::Map { self.ground(&n.file, file.clone(), id, deep, shape).map_err(|e| self.told.insert(file).then_some(e)) }
+                else { self.shelf.get(&mut *self.files, &file).map(|inner| Node::new(file, id, inner, deep, shape)) };
+            let mut child = match made { Ok(c) => c, Err(e) => { self.news.extend(e.map(News::Trouble)); continue } };
+            let c = self.number();
             child.since = Since::of(&child.shape, Some((layer, key)));
             (child.layer, child.hidden, child.key, child.list, child.seen, child.way) = (layer.id.clone(), layer.hidden, key, list, self.looks, way);
             child.fill(&around);
@@ -611,6 +673,7 @@ impl World {
     fn take_away(&mut self, id: Id) {
         let Some(n) = self.stage.0.remove(&id) else { return };
         for c in &n.children { self.take_away(*c); }
+        if let Some(l) = n.stand.as_ref().and_then(|s| s.lender).and_then(|l| self.stage.0.get_mut(&l)) { l.lent.retain(|c| *c != id); }
         self.sounds.leave(id);
         self.gone.insert(id, n);
         self.went.push(id);
@@ -628,4 +691,6 @@ impl Living for Stage {
     fn arranged(&self, holder: u32) -> bool { self.0.get(&holder).is_some_and(|n| n.arranged) }
 
     fn added(&self, holder: u32) -> Vec<Shape> { self.0.get(&holder).iter().flat_map(|n| &n.added).filter_map(|c| Some(self.0.get(c)?.shape.clone())).collect() }
+
+    fn placed(&self, map: u32) -> Vec<Placed> { self.0.get(&map).map_or(vec![], |m| m.placed(m.children.iter().filter_map(|c| self.0.get(c).map(|n| &**n)))) }
 }

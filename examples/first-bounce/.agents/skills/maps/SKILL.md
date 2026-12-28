@@ -1,6 +1,6 @@
 ---
 name: maps
-description: Use when making or changing a map made of tiles (levels/*.map.yaml) or a tile set (levels/*.tiles.csv) of a Strobe project - ground, heights, trees and houses, start places, traps, goals.
+description: Use when making or changing a map made of tiles (levels/*.map.yaml) or a tile set (levels/*.tiles.csv) of a Strobe project - ground, heights, trees and houses, start places, traps, goals - and when game code asks a map, puts clips on it or lets them walk.
 ---
 
 # Maps
@@ -150,6 +150,62 @@ How tiles have to be drawn:
 - An object with a `clip` stands with its lower middle on its place. With `covers` it stands on those cells as a tile does.
 - Clips as tiles play in step with each other, so water moves as one.
 - **A tile needs no picture yet.** Leave `show` empty, as for `rock` above, or name a file that comes later. The editor shows a plain cell with the first letters of its name, or a box as high as `high`. A game shows nothing.
+
+## In game code
+
+A scene that shows a map with `name: ground` has it as `this.ground`. **Count in columns and rows, never in x and y:** then the same code is right for a square and an isometric map. Here one presses a tile in the hero's row, and it goes there.
+
+`scenes/hill.ts`:
+
+```ts
+import { Scene, pointer } from "strobe";
+
+export default class Hill extends Scene<"hill"> {
+  update() {
+    const m = this.ground, hero = m.start;           // the object with the id start
+    const to = pointer.hit && m.toTile(pointer.x, pointer.y);
+    if (!to || to.row !== Math.round(hero.row)) return;
+    const way = [];
+    let col = Math.round(hero.col);
+    do way.push([(col += Math.sign(to.col - col)), to.row]); while (col !== to.col);
+    if (way.every(([col, row]) => m.is("walk", col, row))) hero.walk(m, way, { speed: 3 });
+  }
+}
+```
+
+| | |
+|---|---|
+| The map | `cols` `rows` `name` `data` |
+| A tile | `tile(col, row, layer?)` its name, `about(col, row, layer?)` its row in the tile set, `is("walk", col, row)`, `height(col, row)`, `find("water")` all cells with it. Without a layer the top tile counts, a wide one on each cell it covers. |
+| Objects | `m.start` by name, `m.object("coin-1")` by name or id, `m.objects("Coin")` by clip, `m.places("start")` those without a clip: `{ id, name, kind, col, row, covers, data }` |
+| On the screen | `toScene(col, row, high?)` gives `{ x, y }`; `toTile(x, y)` gives the `{ col, row }` that one sees there, `toPlace(x, y)` the same with fractions |
+| Who stands on it | `m.add("Coin", { col, row })`, `m.stand(this.hero, col, row)` for a clip of the scene, `m.leave(clip)` |
+
+Outside of the map the answer is `null` or `false`.
+
+A clip on a map has `col`, `row`, `high` (steps above the ground), `facing` and `walking`. Set `col` and `row` to move it; `x` and `y` follow and cannot be set. The map puts it in front or behind by itself.
+
+- `hero.walk(m, way, { speed: 3 })` goes along a list of cells `[[2, 2], [3, 2]]`, three tiles in a second. `await` gives `true` when it got there and `false` when another walk or `halt()` ended it. `halt()` stops on the next tile, `halt(true)` now.
+- `onStep(col, row)` is called on the middle of each tile and `onArrive()` at the end; `on("step", …)` and `on("arrive", …)` as well.
+- `facing` is `"south"` at first, then where it goes: `north`, `east` and so on, and `north-east` for a step across. ``this.play(`walk-${this.facing}`)`` chooses a label.
+
+**A door** is an object with a clip. Its `data` comes to `start`:
+
+`door1: {clip: library/Door.clip.yaml, at: [3, 2], data: {locked: true}}`
+
+`library/Door.ts`:
+
+```ts
+import { Clip } from "strobe";
+
+export default class Door extends Clip<"Door"> {
+  locked = false;
+  start(data: { locked: boolean }) { this.locked = data.locked; }
+  open() { if (!this.locked) this.play("open", { once: true }); }
+}
+```
+
+The scene opens it with `this.ground.door1.open()`.
 
 ## Changing one
 

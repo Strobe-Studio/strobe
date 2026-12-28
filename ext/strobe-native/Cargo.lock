@@ -3433,6 +3433,7 @@ dependencies = [
  "quickjs-jit",
  "serde",
  "serde_json",
+ "strobe-map",
  "strobe-player",
  "strobe-table",
 ]

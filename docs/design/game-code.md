@@ -195,10 +195,12 @@ It is read through `yaml.rs`, so a script from the pipe may be JSON as well.
 Maps are data; game code asks and moves. The work is done by `strobe-map`.
 
 - `const m = this.scene.ground`: an instance that shows a map (a shape of kind `map`) has these calls. `map("cave")` reads `levels/cave` without showing it.
-- Asking: `m.cols`, `m.rows`, `m.tile(col, row)` gives the tile's name and its table row, `m.height(col, row)`, `m.objects("door")`, `m.is("walk", col, row)`.
-- Places: `m.toScene(col, row)` gives x and y, `m.toTile(x, y)` the way back, slopes and heights included. The same calls for square and isometric maps.
+- Asking: `m.cols`, `m.rows`, `m.name`, `m.data`, `m.tile(col, row, layer?)` gives the tile's name and `m.about(col, row, layer?)` its table row, `m.height(col, row)`, `m.is("walk", col, row)`, `m.find("water")`. Without a layer the top tile counts, on every cell that it covers. Outside of the map: `null` or `false`.
+- Its objects with a clip are instances inside it, by their names; `start(data)` gets their data. `m.objects("Door")` by clip, `m.object("gate-1")` by name or id, `m.places("start")` those without a clip.
+- Places: `m.toScene(col, row)` gives x and y, `m.toTile(x, y)` the way back, slopes and heights included, and `m.toPlace(x, y)` with fractions. The same calls for square and isometric maps.
 - `m.path(from, to, { corners: false })` gives the tiles to walk, or `null`.
-- `hero.walk(m, path, { speed: 3 })` moves tile by tile, sorts it in front of and behind things, and tells `arrive`. `m.stand(hero, col, row)` puts something on a tile.
+- `hero.walk(m, path, { speed: 3 })` moves tile by tile, sorts it in front of and behind things, and tells `step` in the middle of each tile and `arrive`. Its promise is like that of `to`. `halt()` ends it on the next tile, `halt(true)` now. It moves in point 3 of the step.
+- `m.stand(hero, col, row)` puts a clip of the scene on a tile, `m.add("Coin", { col, row })` a new one, `m.leave(hero)` takes it off. While it stands there it has `col`, `row`, `high`, `facing` and `walking`; `x` and `y` follow and cannot be set. It is inside the map then, and who held it before still finds it by its name.
 - `m.change(col, row, "rubble")` changes a tile while the game runs: a wall that falls. It is not saved.
 - Players making maps of their own is not planned.
 

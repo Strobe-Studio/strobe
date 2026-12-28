@@ -4,6 +4,7 @@ mod actions;
 mod buttons;
 pub mod host;
 mod input;
+mod maps;
 mod node;
 #[cfg(feature = "quick")]
 pub mod quick;

@@ -1,5 +1,6 @@
 //! One instance on the stage: its clock, its place, and what code has set.
 use crate::actions::Ear;
+use crate::maps::{Ground, Stand};
 use crate::world::{Files, From, How, Id, News};
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -12,13 +13,16 @@ use strobe_player::{Library, Now, Play, Resize, Scene, Shape, Transform, Values,
 /// What code reads and sets as a number. The order counts: code passes the number.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Prop { X, Y, W, H, Scale, Turn, Alpha, Visible, Depth, Frame, Playing, Off }
+pub enum Prop { X, Y, W, H, Scale, Turn, Alpha, Visible, Depth, Frame, Playing, Off,
+    /// These are only of what stands on a map: its place there, how high it is above the ground, where it looks and whether it walks.
+    Col, Row, High, Facing, Walking }
 
 impl Prop {
-    pub(crate) const COUNT: usize = 12;
-    pub const ALL: [Prop; Prop::COUNT] = [Prop::X, Prop::Y, Prop::W, Prop::H, Prop::Scale, Prop::Turn, Prop::Alpha, Prop::Visible, Prop::Depth, Prop::Frame, Prop::Playing, Prop::Off];
+    /// How many of them code can set in place of the timeline. They come first.
+    pub(crate) const KEPT: usize = 12;
+    pub const ALL: [Prop; 17] = [Prop::X, Prop::Y, Prop::W, Prop::H, Prop::Scale, Prop::Turn, Prop::Alpha, Prop::Visible, Prop::Depth, Prop::Frame, Prop::Playing, Prop::Off, Prop::Col, Prop::Row, Prop::High, Prop::Facing, Prop::Walking];
     /// As people write it.
-    pub fn word(self) -> &'static str { ["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "depth", "frame", "playing", "off"][self as usize] }
+    pub fn word(self) -> &'static str { ["x", "y", "w", "h", "scale", "turn", "alpha", "visible", "depth", "frame", "playing", "off", "col", "row", "high", "facing", "walking"][self as usize] }
 }
 
 /// A scene or clip that was read, and whether there are instances in it.
@@ -33,7 +37,7 @@ impl Shelf {
     /// A clip, and what is wrong the first time it cannot be read.
     pub fn get(&mut self, files: &mut dyn Files, path: &str) -> Result<Clip, Option<String>> {
         if let Some(known) = self.0.get(path) { return known.clone().map_err(|_| None) }
-        let read = files.scene(path).map(|scene| { let holds = scene.instances().next().is_some(); Clip { scene, holds } });
+        let read = files.scene(path).map(|scene| { let holds = scene.instances().next().is_some() || scene.maps().next().is_some(); Clip { scene, holds } });
         self.0.insert(path.into(), read.clone());
         read.map_err(Some)
     }
@@ -148,7 +152,7 @@ pub(crate) struct Node {
     pub jumped: bool,
     /// What code has set: one bit for each Prop, and the numbers.
     pub bits: u16,
-    pub kept: [f64; Prop::COUNT],
+    pub kept: [f64; Prop::KEPT],
     /// The settings that code has set, and all of them as they are.
     pub own: Values,
     pub values: Values,
@@ -172,13 +176,19 @@ pub(crate) struct Node {
     pub listens: bool,
     /// The last time it was found on a layer of its holder.
     pub seen: u64,
+    /// The map it shows, if it is no clip.
+    pub ground: Option<Box<Ground>>,
+    /// Where it is on the map that holds it.
+    pub stand: Option<Box<Stand>>,
+    /// Those that were its children and stand on a map now. They still go by their names here.
+    pub lent: Vec<Id>,
 }
 
 impl Node {
     pub fn new(file: String, holder: Id, clip: Clip, deep: usize, shape: Shape) -> Node {
         let now = Now { frame: 1, passed: 0, fps: clip.scene.fps };
         let button = deep > 0 && clip.scene.labels.iter().any(|l| l.name == "up");
-        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, way: Transform::identity(), placed: Cell::new(None), key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, jumped: false, bits: 0, kept: [0.0; Prop::COUNT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), added: vec![], barred: vec![], arranged: false, fresh: true, stale: true, button, shows: "up", listens: false, seen: 0 }
+        Node { file, holder, clip, deep, shape, layer: String::new(), hidden: false, way: Transform::identity(), placed: Cell::new(None), key: 0, since: Since::Still, list: 0, clock: Clock::Holder, beat: now.into(), moved: 0, leapt: false, jumped: false, bits: 0, kept: [0.0; Prop::KEPT], own: Values::new(), values: Values::new(), children: vec![], by: HashMap::new(), added: vec![], barred: vec![], arranged: false, fresh: true, stale: true, button, shows: "up", listens: false, seen: 0, ground: None, stand: None, lent: vec![] }
     }
 
     pub fn is_coded(&self) -> bool { matches!(self.clock, Clock::Code(_)) }
@@ -186,7 +196,7 @@ impl Node {
     pub fn keep(&mut self, what: Prop, to: f64) { self.bits |= 1 << what as u8; self.kept[what as usize] = to; self.placed.set(None); }
     /// Gives a number back to the timeline.
     pub fn let_be(&mut self, what: Prop) { self.bits &= !(1 << what as u8); self.placed.set(None); }
-    pub fn kept(&self, what: Prop) -> Option<f64> { (self.bits & 1 << what as u8 != 0).then(|| self.kept[what as usize]) }
+    pub fn kept(&self, what: Prop) -> Option<f64> { self.kept.get(what as usize).copied().filter(|_| self.bits & 1 << what as u8 != 0) }
     pub fn visible(&self) -> bool { self.kept(Prop::Visible).map_or(!self.hidden, |v| v != 0.0) }
 
     pub fn off(&self) -> bool { self.kept(Prop::Off).map_or(self.shape.off, |v| v != 0.0) }
@@ -199,9 +209,16 @@ impl Node {
         s
     }
 
-    fn set_over(&self, s: &Shape) -> Shape {
+    /// The same without what a button shows.
+    pub fn set_over(&self, s: &Shape) -> Shape {
         let mut s = s.clone();
-        if self.bits == 0 { return s }
+        if self.bits != 0 { self.put_over(&mut s); }
+        // Its feet stay where they are, whatever its size.
+        if let Some(on) = &self.stand { (s.x, s.y) = (on.foot[0] - s.w / 2.0, on.foot[1] - s.h); }
+        s
+    }
+
+    fn put_over(&self, s: &mut Shape) {
         let [px, py] = s.pivot.unwrap_or([0.5; 2]).map(f64::from);
         // The pivot stays where it is when only the size is set.
         let (x, y) = (s.x as f64 + s.w as f64 * px, s.y as f64 + s.h as f64 * py);
@@ -210,7 +227,6 @@ impl Node {
         (s.x, s.y, s.w, s.h) = ((x - w * px) as f32, (y - h * py) as f32, w as f32, h as f32);
         if let Some(t) = self.kept(Prop::Turn) { s.rot = t as f32; }
         if let Some(a) = self.kept(Prop::Alpha) { s.opacity = a as f32; }
-        s
     }
 
     /// Its size now, which a clip with pins is laid out for.

@@ -12,7 +12,7 @@ strobe-sound = { path = "../strobe-sound", default-features = false }
 serde = { version = "1", features = ["derive"] }
 # With preserve_order, what stands first in a file stays first. With float_roundtrip, a number read and written again
 # stays the same to its last digit.
-serde_json = { version = "1", features = ["raw_value", "preserve_order", "float_roundtrip"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Reads YAML, for yaml.rs only.
 saphyr-parser = "=0.5.0"
 

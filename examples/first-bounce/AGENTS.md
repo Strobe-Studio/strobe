@@ -19,7 +19,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
 | `levels/` | Levels, as text or tables. |
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |
-| `tests/` | Play scripts, as `name.play.json`. |
+| `tests/` | Play scripts, as `name.play.yaml`. |
 
 - Make a folder when its first file needs it. Do not add other folders at the top. `art/` exists only in projects imported from Flash, and holds their drawings.
 - In the top folder lie only `strobe.yaml` (what makes it a project: its name and settings), `README.md`, these guides and finished films. Trial pictures and videos go outside the project.

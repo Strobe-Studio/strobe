@@ -391,16 +391,16 @@ fn play_scripts_are_part_of_it() {
     let scene = "{\"strobe\":1,\"name\":\"T\",\"size\":[9,9],\"fps\":60,\"length\":1,\"layers\":[{\"id\":\"l\",\"name\":\"l\",\"keys\":[{\"at\":1,\"shapes\":[]}]}]}";
     let t = Temp::new(&[
         ("scenes/main.scene.json", scene), ("tests/a.test.ts", &format!("{HEAD}test(\"good\", () => {{}});")),
-        ("tests/good.play.json", "{\"scene\": \"main\", \"steps\": [{\"wait\": 2}]}"),
-        ("tests/bad.play.json", "{\"scene\": \"main\", \"steps\": [\n{\"wait\": 2},\n{\"expect\": \"step == 5\"}]}"),
-        ("tests/seen.play.json", "{\"scene\": \"main\", \"steps\": [\n{\"picture\": \"a.png\"}]}"),
+        ("tests/good.play.yaml", "scene: main\nsteps:\n  - wait: 2\n"),
+        ("tests/bad.play.yaml", "scene: main\nsteps:\n  - wait: 2\n  - expect: step == 5\n"),
+        ("tests/seen.play.yaml", "scene: main\nsteps:\n  - picture: a.png\n"),
     ]);
     fn none(_: &mut World, _: &Path) -> Result<(), String> { Err(format!("{NO_CARD}: none")) }
     let mut told = vec![];
     let r = run(&t.project(), &What { draw: none, ..Default::default() }, &mut |p| told.push(*p));
     let play = r.play.as_ref().unwrap();
     let says: Vec<_> = play.failed.iter().flat_map(|p| &p.wrong).map(|w| format!("{}:{} {:?} {}", w.path, w.line, w.step, w.says)).collect();
-    assert_eq!((play.count, says), (3, vec!["tests/bad.play.json:3 Some(2) expect step == 5   it is 2".to_owned(), "tests/seen.play.json:2 Some(1) was not run to its end. No graphics card to draw with: none".into()]));
+    assert_eq!((play.count, says), (3, vec!["tests/bad.play.yaml:4 Some(2) expect step == 5   it is 2".to_owned(), "tests/seen.play.yaml:3 Some(1) was not run to its end. No graphics card to draw with: none".into()]));
     assert_eq!((r.check.as_deref(), r.count(), r.to_mend(), r.ok), (Some(&[][..]), 4, 2, false));
     assert_eq!(told.iter().map(|p| (p.part, p.done, p.of)).collect::<Vec<_>>(), [(Part::Check, 1, 1), (Part::Rules, 1, 1), (Part::Play, 1, 3), (Part::Play, 2, 3), (Part::Play, 3, 3)]);
 }

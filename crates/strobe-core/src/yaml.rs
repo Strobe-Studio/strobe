@@ -39,13 +39,17 @@ pub fn as_json(text: &str) -> Result<String, Wrong> {
 /// The line a name stands on. "3" is also the fourth entry of a list.
 pub fn line(text: &str, path: &[&str]) -> Option<usize> {
     let text = ended(text);
-    let tree = tree(&text).ok()?;
-    let (mut node, mut at) = (&tree, 0);
+    line_in(&text, &tree(&text).ok()?, path)
+}
+
+/// The same for a text that was read already.
+pub(crate) fn line_in(text: &str, tree: &Node, path: &[&str]) -> Option<usize> {
+    let (mut node, mut at) = (tree, 0);
     for name in path {
         let e = &node.entries()[node.find(name)?];
         (node, at) = (&e.node, e.start);
     }
-    Some(line_at(&text, at))
+    Some(line_at(text, at))
 }
 
 /// Changes one value, or takes it out. Every other line stays as it is.

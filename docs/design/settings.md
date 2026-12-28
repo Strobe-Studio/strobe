@@ -24,7 +24,7 @@ They are YAML too (056 to 058), so that there is one format to learn, with room 
 So the reason is not size, speed or fewer mistakes.
 
 - Layers and keys are lists, **each shape is one line** in `{ }`, a shape that holds others is written over several. Colours need quotes, since `#` begins a comment. An empty list is `[]`. The whole form is in plan 057.
-- Old `.scene.json` and `.clip.json` files work for good and are saved as they were. `strobe to-yaml` changes a project over.
+- Old `.scene.json` and `.clip.json` files work for good and are saved as they were. `strobe to-yaml` changes a project over, its old `.play.json` scripts too: those are still played, but `strobe check` says once that they are YAML now.
 - `strobe-player` reads JSON only. `strobe-core` turns YAML into JSON with each value on its old line, so mistakes name the right one.
 - **Plans written before this show shapes as JSON.** That is what the reader gets, and JSON in `{ }` is also YAML; the files themselves have the form of 057.
 

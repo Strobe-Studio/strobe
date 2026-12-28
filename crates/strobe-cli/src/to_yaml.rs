@@ -1,9 +1,9 @@
-//! strobe to-yaml: makes the scenes and clips of a project YAML files, and changes everything that names them.
+//! strobe to-yaml: makes the scenes, clips and play scripts of a project YAML files, and changes everything that names them.
 use crate::tools::Answer;
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
-use strobe_core::{Project, project::Together};
+use strobe_core::{Project, project::Together, script};
 
 /// The files in which people and agents name others.
 const TEXTS: [&str; 5] = [".ts", ".md", ".csv", ".json", ".yaml"];
@@ -20,6 +20,11 @@ pub fn run(folder: &str, tries: bool) -> Result<Answer, String> {
     let (mut paths, mut unread) = (guides(&project), vec![]);
     paths.extend(project.list(usize::MAX).into_iter().filter(|f| !matches!(f.kind, "scene" | "clip")).map(|f| f.path));
     for path in paths.into_iter().filter(|p| TEXTS.iter().any(|e| p.to_lowercase().ends_with(e))) {
+        // A play script that changes over is read already.
+        if let Some(to) = moves.get(&path) {
+            if let Some(text) = all.texts.get_mut(to) { *text = names.changed(text).0; }
+            continue
+        }
         // One that is no text, or too large, is nothing that this changes.
         let Ok(Some(text)) = all.text(&path) else { unread.push(path); continue };
         let (new, n) = names.changed(&text);
@@ -39,12 +44,15 @@ pub fn run(folder: &str, tries: bool) -> Result<Answer, String> {
 
 fn many(n: usize, one: &str) -> String { format!("{n} {one}{}", if n == 1 { "" } else { "s" }) }
 
-/// "41 clips and 3 scenes to YAML, and 12 mentions in 5 other files"
+/// "41 clips, 3 scenes and 1 play script to YAML, and 12 mentions in 5 other files"
 fn said(moves: &BTreeMap<String, String>, others: &BTreeMap<String, usize>) -> String {
-    let clips = moves.keys().filter(|p| strobe_player::names::is_clip(p)).count();
-    let kinds: Vec<String> = [(clips, "clip"), (moves.len() - clips, "scene")].into_iter().filter(|k| k.0 > 0).map(|(n, one)| many(n, one)).collect();
+    let count = |is: fn(&str) -> bool| moves.keys().filter(|p| is(p)).count();
+    let kinds = [(count(strobe_player::names::is_clip), "clip"), (count(strobe_player::names::is_scene), "scene"), (count(script::is), "play script")];
+    let mut kinds: Vec<String> = kinds.into_iter().filter(|k| k.0 > 0).map(|(n, one)| many(n, one)).collect();
+    let last = kinds.pop().unwrap_or_default();
+    let kinds = if kinds.is_empty() { last } else { format!("{} and {last}", kinds.join(", ")) };
     let more = if others.is_empty() { String::new() } else { format!(", and {} in {}", many(others.values().sum(), "mention"), many(others.len(), "other file")) };
-    format!("{} to YAML{more}", kinds.join(" and "))
+    format!("{kinds} to YAML{more}")
 }
 
 /// The files in .agents/, which the list of a project's files goes without. Links are left out, as they are there.
@@ -79,7 +87,7 @@ impl Names {
         let (mut out, mut done, mut n) = (String::new(), 0, 0);
         for (dot, _) in small.match_indices(".json") {
             let end = dot + 1 + OLD.len();
-            if !(small[..dot].ends_with(".scene") || small[..dot].ends_with(".clip")) || !self.named(&text[done..end]) { continue }
+            if ![".scene", ".clip", ".play"].iter().any(|e| small[..dot].ends_with(e)) || !self.named(&text[done..end]) { continue }
             // A longer ending is another file.
             let mut after = text[end..].chars();
             let next = after.next();
@@ -121,12 +129,12 @@ mod tests {
 
     #[test]
     fn only_names_of_these_files_change() {
-        let files = ["library/Ball.clip.json", "library/hero/Arm.clip.json", "library/Play button.clip.json", "library/é.clip.json", "scenes/a.scene.json"].map(String::from);
+        let files = ["library/Ball.clip.json", "library/hero/Arm.clip.json", "library/Play button.clip.json", "library/é.clip.json", "scenes/a.scene.json", "tests/a.play.json"].map(String::from);
         let names = Names::new(files.iter());
-        for yes in ["library/Ball.clip.json", "Ball.clip.json", "../library/Ball.clip.json", "./Ball.clip.json", "\"hero/Arm.clip.json\"", "[ball](../library/hero/Arm.clip.json#top)", "the Play button.clip.json.", "[p](../library/Play%20button.clip.json)", "[[a.scene.json]]", "1,Ball,library/é.clip.json,2", "it is Ball.clip.json. Then"] {
+        for yes in ["library/Ball.clip.json", "Ball.clip.json", "../library/Ball.clip.json", "./Ball.clip.json", "\"hero/Arm.clip.json\"", "[ball](../library/hero/Arm.clip.json#top)", "the Play button.clip.json.", "[p](../library/Play%20button.clip.json)", "[[a.scene.json]]", "strobe play --script tests/a.play.json", "1,Ball,library/é.clip.json,2", "it is Ball.clip.json. Then"] {
             assert_eq!(names.changed(yes), (yes.replace(".json", ".yaml"), 1), "{yes}");
         }
-        for no in ["BigBall.clip.json", "Ball.clip.jsonl", "Ball.clip.json.bak", "other/Ball.clip.json", "library/Hat.clip.json", "Ball.json", "Ball.scene.json", "my-Ball.clip.json", ".clip.json", "library/<name>.clip.json"] {
+        for no in ["BigBall.clip.json", "Ball.clip.jsonl", "Ball.clip.json.bak", "other/Ball.clip.json", "library/Hat.clip.json", "Ball.json", "b.play.json", "Ball.scene.json", "my-Ball.clip.json", ".clip.json", "library/<name>.clip.json"] {
             assert_eq!(names.changed(no), (no.to_owned(), 0), "{no}");
         }
         assert_eq!(names.changed("Ball.clip.json, Hat.clip.json and a.scene.json, é"), ("Ball.clip.yaml, Hat.clip.json and a.scene.yaml, é".into(), 2));

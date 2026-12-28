@@ -2,7 +2,7 @@
 use crate::check::Finding;
 use crate::scene_text::{self, Notes};
 use crate::settings::{Settings, blank, understood};
-use crate::yaml;
+use crate::{script, yaml};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -380,7 +380,9 @@ pub struct Together { project: Project, was: BTreeMap<String, Was>, before: BTre
     /// Other files, such as a list. Only those that were read with `text`.
     pub texts: BTreeMap<String, String>,
     /// What the files with a new name were called.
-    from: BTreeMap<String, String> }
+    from: BTreeMap<String, String>,
+    /// Other files that go, since their text is in a new one.
+    gone: BTreeSet<String> }
 
 /// A file as it is told apart from others: capital letters do not count, nor does the form of a scene or a clip.
 fn place(path: &str) -> String { match kind(path) { what @ ("scene" | "clip") => format!("{}.{what}", names::stem(path)), _ => path.to_owned() }.to_lowercase() }
@@ -388,7 +390,7 @@ fn place(path: &str) -> String { match kind(path) { what @ ("scene" | "clip") =>
 impl Together {
     /// Reads them all. One that cannot be read may name what is about to change, so it stops everything.
     pub fn read(project: &Project) -> Result<Together, String> {
-        let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new(), from: BTreeMap::new() };
+        let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new(), from: BTreeMap::new(), gone: BTreeSet::new() };
         for f in project.list(usize::MAX).into_iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
             let (text, stamp) = project.read(&f.path)?;
             t.scenes.insert(f.path.clone(), scene_text::read(&f.path, &text).map_err(|e| format!("{}: {}. Nothing was changed.", f.path, e.trim_end_matches('.')))?);
@@ -426,7 +428,7 @@ impl Together {
         Ok(())
     }
 
-    /// Makes every scene and clip that is still JSON a YAML file. Everything that names them in a scene or a clip follows.
+    /// Makes every scene, clip and play script that is still JSON a YAML file. Everything that names them in a scene or a clip follows.
     /// Gives from which file to which, and in how many places each file names one.
     pub fn to_yaml(&mut self) -> Result<(BTreeMap<String, String>, BTreeMap<String, usize>), String> {
         let mut moves = BTreeMap::new();
@@ -437,7 +439,29 @@ impl Together {
             moves.insert(from.clone(), to);
         }
         let named = self.move_all(&moves);
+        moves.extend(self.scripts_to_yaml()?);
         Ok((moves, named))
+    }
+
+    /// The play scripts. Each new one is read again and has to say the same as the old one.
+    fn scripts_to_yaml(&mut self) -> Result<BTreeMap<String, String>, String> {
+        let mut moves = BTreeMap::new();
+        let files = self.project.list(usize::MAX);
+        for from in files.iter().map(|f| &f.path).filter(|p| p.starts_with("tests/")) {
+            let Some(name) = from.strip_suffix(script::OLD) else { continue };
+            let to = format!("{name}{}", script::END);
+            if let Some(o) = files.iter().find(|f| f.path.to_lowercase() == to.to_lowercase()) { return Err(format!("{from} and {} are the same play script twice. Keep one. Nothing was changed.", o.path)) }
+            let old = self.text(from)?.unwrap_or_default();
+            // As JSON first: there 1e3 is a number.
+            let says = serde_json::from_str(old.trim_start_matches('\u{feff}')).or_else(|_| yaml::read(&old)).map_err(|w| format!("{from}:{}: {} Nothing was changed.", w.line, w.says))?;
+            let new = yaml::text(&says);
+            if yaml::read(&new).ok() != Some(says) { return Err(format!("{from} would not say the same as YAML. Nothing was changed. Write it anew by hand.")) }
+            self.texts.remove(from);
+            self.texts.insert(to.clone(), new);
+            self.gone.insert(from.clone());
+            moves.insert(from.clone(), to);
+        }
+        Ok(moves)
     }
 
     /// Gives files other names, and changes every shape and setting that names them. Says in how many places of each file,
@@ -484,7 +508,7 @@ impl Together {
             new.push((path.clone(), self.text_of(path, s)?));
         }
         new.extend(self.texts.iter().filter(|(p, t)| self.was.get(*p).is_none_or(|w| w.text != **t)).map(|(p, t)| (p.clone(), t.clone())));
-        let gone: Vec<&String> = self.before.keys().filter(|p| !self.scenes.contains_key(*p)).collect();
+        let gone: Vec<&String> = self.before.keys().filter(|p| !self.scenes.contains_key(*p)).chain(&self.gone).collect();
         let stamp = |p: &str| self.was.get(p).map_or("", |w| w.stamp.as_str());
         let changed = |p: &str| format!("{p} was changed by someone else just now. Nothing was changed here. Try again.");
         for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()) { if self.project.stamp(p)? != stamp(p) { return Err(changed(p)) } }

@@ -52,15 +52,15 @@ fn the_template_is_whole_and_its_examples_work() {
     assert_eq!(files, known, "every file in template/ is listed in project.rs");
     let (mut scenes, mut drawings) = (0, 0);
     for (path, text) in GUIDES {
-        // The settings in their own guide are read in settings.rs. Play scripts, the only JSON, are played by a test of the command.
-        for b in blocks(text, "yaml").into_iter().filter(|_| !path.contains("/settings/")) {
+        // The settings in their own guide are read in settings.rs. Play scripts are played by a test of the command.
+        for b in blocks(text, "yaml").into_iter().filter(|b| !path.contains("/settings/") && !b.contains("\nsteps:\n")) {
             // The settings of a sound, in the guide to where files go.
             if path.contains("/project-layout/") { assert!(!strobe_sound::Tuning::from_value(&strobe_core::yaml::read(b).unwrap()).unwrap().is_plain()); continue }
             scenes += 1;
             let text = whole(b);
             assert_eq!(tidy(&text).unwrap_or_else(|e| panic!("{path}: {e}\n{text}")), text, "{path}: not in the form that Strobe writes");
         }
-        for b in blocks(text, "json") { assert!(b.contains("\"steps\""), "{path}: scenes are YAML\n{b}"); }
+        assert_eq!(blocks(text, "json"), [""; 0], "{path}: what people write is YAML");
         for b in blocks(text, "svg") { drawings += 1; if let Err(e) = Art::parse(b) { panic!("{path}: {e}") } }
         if path.ends_with("SKILL.md") {
             let name = path.split('/').nth(2).unwrap();

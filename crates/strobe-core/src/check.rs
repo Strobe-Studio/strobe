@@ -63,9 +63,11 @@ pub fn check(project: &Project) -> Vec<Finding> {
         let text = match project.read(&f.path) { Ok((t, _)) => t, Err(e) => { say(&f.path, None, e); continue } };
         for (line, name) in links(&text) { if !leads(&files, &name) { say(&f.path, Some(line), format!("[[{name}]] leads nowhere")); } }
     }
-    for f in files.iter().filter(|f| f.path.starts_with("tests/") && f.path.ends_with(script::END)) {
+    for f in files.iter().filter(|f| f.path.starts_with("tests/") && script::is(&f.path)) {
         match project.read(&f.path) { Ok((text, _)) => for w in script::read(&text, &files).err().into_iter().flatten() { say(&f.path, Some(w.line), w.says); }, Err(e) => say(&f.path, None, e) }
     }
+    // Once for all of them.
+    if let Some(f) = files.iter().find(|f| f.path.starts_with("tests/") && f.path.ends_with(script::OLD)) { say(&f.path, None, "play scripts are YAML now. strobe to-yaml changes them over.".into()); }
     // Settings beside a sound or a song. In references/ anything may lie.
     for f in files.iter().filter(|f| !f.path.starts_with("references/")) {
         let Some(of) = f.path.strip_suffix(".yaml").filter(|of| Project::beside(of).is_some()) else { continue };
@@ -269,7 +271,7 @@ fn misplaced(f: &Entry, there: &HashSet<&str>) -> Option<String> {
     if folder == "references" { return None }
     let stem = name.split('.').next().unwrap_or("");
     let (what, home): (_, &[&str]) = match f.kind {
-        _ if name.ends_with(script::END) => ("play scripts belong", &["tests"]),
+        _ if script::is(name) => ("play scripts belong", &["tests"]),
         // README.md, AGENTS.md, LICENSE.md and such explain the folder they are in.
         "doc" if stem.chars().all(|c| !c.is_lowercase()) => return None,
         "doc" => ("documents belong", &["docs", "boards"]),

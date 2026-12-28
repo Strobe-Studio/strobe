@@ -241,7 +241,7 @@ fn failure(file: &str, line: u32, name: &str, fault: Fault, mut printed: Vec<Str
 
 /// The play scripts of a project.
 pub fn scripts(project: &Project) -> Vec<String> {
-    project.list(usize::MAX).into_iter().map(|f| f.path).filter(|p| p.starts_with("tests/") && p.ends_with(script::END)).collect()
+    project.list(usize::MAX).into_iter().map(|f| f.path).filter(|p| p.starts_with("tests/") && script::is(p)).collect()
 }
 
 fn plays(project: &Project, what: &What, clock: &Clock, not_run: &mut BTreeSet<String>, told: &mut dyn FnMut(&Progress)) -> Plays {

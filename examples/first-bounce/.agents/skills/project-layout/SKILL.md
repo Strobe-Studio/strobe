@@ -14,7 +14,7 @@ The table of folders and the rules for names are in `AGENTS.md`. Folders inside 
 | Something used twice, or that moves inside itself | `library/Ball.clip.yaml` |
 | A shot | `scenes/forest-chase.scene.yaml` |
 | Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.yaml`, `logic/score.ts` |
-| A script that plays a level and checks it | `tests/level-1.play.json` |
+| A script that plays a level and checks it | `tests/level-1.play.yaml` |
 | A jump sound | `audio/jump.wav` |
 | How that sound is cut, how loud and how high it is | `audio/jump.wav.yaml`, see below |
 | The project's name, and settings for everyone in it | `strobe.yaml` in the top folder |

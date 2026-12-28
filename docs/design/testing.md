@@ -9,7 +9,7 @@ How a Strobe project is tested, by an agent or a person. Built by plans 565, 566
 | Kind | File | For |
 |---|---|---|
 | **Rules** | `*.test.ts` in `tests/` or in `logic/` | Sums, turns, who wins, tables, levels. No scene and no picture |
-| **Play** | `tests/*.play.json` | A level or a screen: press, walk, wait, expect |
+| **Play** | `tests/*.play.yaml` | A level or a screen: press, walk, wait, expect |
 | **Pictures** | `tests/pictures/` | What must not move. A kept picture and a small tolerance |
 
 `strobe check` runs first, as part of it.

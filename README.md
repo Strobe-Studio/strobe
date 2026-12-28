@@ -58,9 +58,9 @@ target/release/strobe import-swf --again my-game                  # follow the n
 target/release/strobe look my-film/scenes/main.scene.yaml --frame 13                # what is on a frame, in words
 target/release/strobe picture my-film/scenes/main.scene.yaml --frames 11-16         # these frames in one picture
 target/release/strobe render my-film/scenes/main.scene.yaml film.mp4 --width 1920
-target/release/strobe to-yaml my-old-film                         # scenes and clips of an older project as YAML files
+target/release/strobe to-yaml my-old-film                         # scenes, clips and play scripts of an older project as YAML files
 target/release/strobe test my-game                                    # check it, run its rule tests and play its scripts
-target/release/strobe play my-game --script tests/level-1.play.json   # play a game by a script, without a screen
+target/release/strobe play my-game --script tests/level-1.play.yaml   # play a game by a script, without a screen
 target/release/strobe play my-game --all                              # every script in tests/
 ```
 

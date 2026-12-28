@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use strobe_core::{Project, check};
+use strobe_core::{Project, check, project::Entry, script, yaml};
 
 const EXAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce");
 const SKILL: &str = include_str!("../../strobe-core/template/.agents/skills/game-code/SKILL.md");
@@ -26,7 +26,7 @@ impl Temp {
     fn at(&self) -> &str { self.0.to_str().unwrap() }
     fn found(&self) -> Vec<String> { check(&Project::open(self.at()).unwrap()).iter().map(|f| f.to_string()).collect() }
     /// Plays these steps in the scene "main", from the pipe. Gives the exit code and the answer.
-    fn play(&self, steps: Value) -> (i32, Value) { self.script(&json!({ "scene": "main", "steps": steps }).to_string()) }
+    fn play(&self, steps: Value) -> (i32, Value) { self.script(&yaml::text(&json!({ "scene": "main", "steps": steps }))) }
     fn script(&self, script: &str) -> (i32, Value) {
         let mut c = Command::new(env!("CARGO_BIN_EXE_strobe")).args(["play", self.at(), "--script", "-", "--json"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         c.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
@@ -76,7 +76,7 @@ fn sounds_are_written_down() {
 
 #[test]
 fn the_ball_of_the_example_is_on_the_ground() {
-    let r = strobe(&["play", EXAMPLE, "--script", "tests/bounce.play.json"]);
+    let r = strobe(&["play", EXAMPLE, "--script", "tests/bounce.play.yaml"]);
     assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
     // The same in a picture: the ball is flat and touches the ground, and is not where it began.
     let t = Temp::new(&[]);
@@ -108,12 +108,12 @@ fn every_kind_of_step() {
         { "press": "hero" }, { "expect": "hero.pressed == 1" }, { "press": [360, 50] }, { "expect": "hero.pressed == 2" }, { "press": [10, 10] }, { "expect": "hero.pressed == 2" },
         { "until": "step == 100" }, { "say": "step" }, { "say": "hero.label" }, { "say": "hero.target" },
     ]));
-    assert_eq!(r["said"], json!([{ "step": 26, "line": 1, "what": "step", "value": 100 }, { "step": 27, "line": 1, "what": "hero.label", "value": "Well done, Ada" }, { "step": 28, "line": 1, "what": "hero.target", "value": null }]));
+    assert_eq!(r["said"], json!([{ "step": 26, "line": 31, "what": "step", "value": 100 }, { "step": 27, "line": 32, "what": "hero.label", "value": "Well done, Ada" }, { "step": 28, "line": 33, "what": "hero.target", "value": null }]));
     assert_eq!((&r["steps"], &r["seconds"]), (&json!(100), &json!(100.0 / 60.0)));
     t.well(json!([{ "type": "Aa b" }, { "wait": 1 }, { "expect": "heard == 'A[a]a[a] [space]b'" }]));
     t.well(json!([{ "drag": [[100, 300], [400, 300]], "for": 3 }, { "expect": "way == '100 200 300 400 '" }]));
     t.well(json!([{ "goto": "other" }, { "expect": "scene == other" }, { "expect": "count(Hero) == 0" }]));
-    let (code, _) = t.script(r#"{ "scene": "main", "data": { "lives": 7 }, "steps": [ { "wait": 1 }, { "expect": "given == 7" } ] }"#);
+    let (code, _) = t.script("scene: main\ndata: {lives: 7}\nsteps:\n  - wait: 1\n  - expect: given == 7\n");
     assert_eq!(code, 0);
 }
 
@@ -130,7 +130,7 @@ fn comparisons_look_names_up() {
     ] { assert_eq!(t.fails(json!([{ "wait": 1 }, { "expect": expect }])), format!("expect {expect}   {says}")); }
     // A failed "expect" does not end the play, and another failure does.
     let (_, r) = t.play(json!([{ "expect": "1 == 2" }, { "until": "hero.x > 60", "most": 5 }, { "wait": 50 }]));
-    assert_eq!(r["failed"], json!([{ "step": 1, "line": 1, "says": "expect 1 == 2   it is never true" }, { "step": 2, "line": 1, "says": "until hero.x > 60   not true after 5 steps: it is 50" }]));
+    assert_eq!(r["failed"], json!([{ "step": 1, "line": 3, "says": "expect 1 == 2   it is never true" }, { "step": 2, "line": 4, "says": "until hero.x > 60   not true after 5 steps: it is 50" }]));
     assert_eq!(r["steps"], 5);
     assert_eq!(t.fails(json!([{ "until": "dialog.x > 60" }])), "until dialog.x > 60   not true after 600 steps: The scene has no dialog.");
 }
@@ -159,25 +159,25 @@ fn a_press_that_cannot_be_says_why() {
 #[test]
 fn a_failure_has_the_line_of_its_step() {
     let t = hero();
-    t.put("tests/first.play.json", "{ \"scene\": \"main\",\n  \"steps\": [\n    { \"wait\": 1 },\n    { \"expect\": \"hero.x > 400\" },\n\n    {\n      \"expect\":\n        \"hero.x > 500\"\n    }, { \"wait\": 1 },\n    { \"press\": \"nobody\" }\n  ] }\n");
-    let r = strobe(&["play", t.at(), "--script", t.0.join("tests/first.play.json").to_str().unwrap()]);
+    t.put("tests/first.play.yaml", "scene: main\nsteps:\n  - wait: 1\n  - expect: hero.x > 400\n\n  -\n    expect:\n      hero.x > 500\n  - wait: 1\n  - press: nobody\n");
+    let r = strobe(&["play", t.at(), "--script", t.0.join("tests/first.play.yaml").to_str().unwrap()]);
     let out = text(&r.stdout);
     assert_eq!(r.status.code(), Some(1));
     let (first, rest) = out.split_once('\n').unwrap();
     assert!(first.starts_with("main, 2 steps, 0.0 seconds of play in "), "{first}");
-    assert_eq!(rest, "  tests/first.play.json:4  step 2  expect hero.x > 400   it is 50\n  tests/first.play.json:6  step 3  expect hero.x > 500   it is 50\n  tests/first.play.json:10  step 5  press nobody   nobody was not pressed: there is no nobody in main now.\n");
+    assert_eq!(rest, "  tests/first.play.yaml:4  step 2  expect hero.x > 400   it is 50\n  tests/first.play.yaml:6  step 3  expect hero.x > 500   it is 50\n  tests/first.play.yaml:10  step 5  press nobody   nobody was not pressed: there is no nobody in main now.\n");
 }
 
 #[test]
 fn a_script_with_mistakes_does_not_start_and_the_check_says_the_same() {
     let t = hero();
-    t.put("tests/sub/bad.play.json", "{ \"scene\": \"main\", \"steps\": [\n  { \"wait\": 1 },\n  { \"pres\": \"hero\" },\n  { \"goto\": \"othr\" } ] }");
-    let says = ["tests/sub/bad.play.json:3", "Step 2 has \"pres\". Did you mean press?", "tests/sub/bad.play.json:4", "Step 3 has goto. There is no scene othr in scenes/. Did you mean other?"];
-    let r = strobe(&["play", t.at(), "--script", "tests/sub/bad.play.json"]);
+    t.put("tests/sub/bad.play.yaml", "scene: main\nsteps:\n  - wait: 1\n  - pres: hero\n  - goto: othr\n");
+    let says = ["tests/sub/bad.play.yaml:4", "Step 2 has \"pres\". Did you mean press?", "tests/sub/bad.play.yaml:5", "Step 3 has goto. There is no scene othr in scenes/. Did you mean other?"];
+    let r = strobe(&["play", t.at(), "--script", "tests/sub/bad.play.yaml"]);
     assert_eq!((r.status.code(), text(&r.stderr)), (Some(2), format!("{}  {}\n{}  {}\n", says[0], says[1], says[2], says[3])));
     assert_eq!(t.found(), [format!("{}: {}", says[0], says[1]), format!("{}: {}", says[2], says[3])]);
-    fs::rename(t.0.join("tests/sub/bad.play.json"), t.0.join("logic.play.json")).unwrap();
-    assert_eq!(t.found(), ["logic.play.json: play scripts belong in tests/"]);
+    fs::rename(t.0.join("tests/sub/bad.play.yaml"), t.0.join("logic.play.yaml")).unwrap();
+    assert_eq!(t.found(), ["logic.play.yaml: play scripts belong in tests/"]);
     // Neither do these.
     for args in [&[][..], &["--scene", "man"], &["--script", "nowhere.json"], &["--scene", "main", "--hold", "rigt"], &["--scene", "main", "--fast"], &["--all", "--steps", "3"], &["--scene", "main", "--steps", "0"]] {
         let r = strobe(&[&["play", t.at()], args].concat());
@@ -226,12 +226,12 @@ fn a_loop_without_end_is_stopped() {
 fn the_same_script_gives_the_same_report() {
     let t = hero();
     t.put("scenes/main.ts", &class("Main", "Scene", "  update() {\n    if (game.steps % 7 === 0) this.add(\"Hero\", { x: Math.sin(game.steps) * 300, y: 200 }).to({ x: 700, turn: 90 }, 1.3, { ease: \"in-out-bounce\" });\n    if (game.steps % 50 === 0) console.log(this.all(\"Hero\").map((h) => h.x));\n  }"));
-    let script = json!({ "scene": "main", "steps": [{ "hold": ["right"], "for": 90 }, { "press": "hero" }, { "wait": 60 }, { "say": "hero.x" }, { "expect": "hero.x > 9999" }, { "say": "count(Hero)" }] }).to_string();
-    let first = t.script(&script);
+    let script = "scene: main\nsteps:\n  - hold: [right]\n    for: 90\n  - press: hero\n  - wait: 60\n  - say: hero.x\n  - expect: hero.x > 9999\n  - say: count(Hero)\n";
+    let first = t.script(script);
     assert!(first.0 == 1 && first.1["console"].as_array().unwrap().len() == 3, "{}", first.1);
-    for _ in 0..4 { assert_eq!(t.script(&script), first); }
+    for _ in 0..4 { assert_eq!(t.script(script), first); }
     std::thread::scope(|s| {
-        let all: Vec<_> = (0..8).map(|_| s.spawn(|| (0..2).map(|_| t.script(&script)).collect::<Vec<_>>())).collect();
+        let all: Vec<_> = (0..8).map(|_| s.spawn(|| (0..2).map(|_| t.script(script)).collect::<Vec<_>>())).collect();
         for one in all { for r in one.join().unwrap() { assert_eq!(r, first); } }
     });
 }
@@ -245,18 +245,18 @@ fn a_seed_is_a_game_and_tables_are_read() {
     let said = |r: &Value| [0, 1, 2].map(|i| r["said"][i]["value"].as_f64().unwrap());
     let one = t.well(steps.clone());
     assert_eq!((said(&one), one["console"][0]["says"].as_str()), ([0.15070555242709816, 1.0, 12.0], Some("data/guns.csv B3 has a formula. Those are not worked out yet.")));
-    let seven = json!({ "scene": "main", "seed": 7, "steps": steps }).to_string();
+    let seven = yaml::text(&json!({ "scene": "main", "seed": 7, "steps": steps }));
     let (code, r) = t.script(&seven);
     assert!(code == 0 && said(&r)[0] != said(&one)[0] && said(&r)[1] == 7.0, "{r:#}");
     // What the command says wins, also for all scripts.
-    t.put("tests/a.play.json", &seven);
-    for how in [&["--script", "tests/a.play.json"][..], &["--all"], &["--scene", "main"]] {
+    t.put("tests/a.play.yaml", &seven);
+    for how in [&["--script", "tests/a.play.yaml"][..], &["--all"], &["--scene", "main"]] {
         let r = strobe(&[&["play", t.at(), "--seed", "9", "--json"], how].concat());
         let r: Value = serde_json::from_slice(&r.stdout).unwrap();
         if how[0] == "--scene" { assert_eq!(r["ok"], true, "{r:#}"); continue }
         assert_eq!(said(if how[0] == "--all" { &r["scripts"][0] } else { &r })[1], 9.0, "{r:#}");
     }
-    let (code, r) = t.script(&seven.replace("\"seed\":7", "\"seed\":4294967295"));
+    let (code, r) = t.script(&seven.replace("seed: 7", "seed: 4294967295"));
     assert!(code == 0 && said(&r)[1] == 4294967295.0, "{r:#}");
     let r = strobe(&["play", t.at(), "--all", "--seed", "-1"]);
     assert_eq!((r.status.code(), text(&r.stderr).trim_end()), (Some(2), "--seed needs a whole number from 0 to 4294967295."));
@@ -271,38 +271,38 @@ fn all_scripts_at_once() {
     let t = hero();
     let none = strobe(&["play", t.at(), "--all"]);
     assert!(none.status.success() && text(&none.stdout).starts_with("There are no play scripts"));
-    for i in 0..12 { t.put(&format!("tests/many/{i:02}.play.json"), "{ \"scene\": \"main\", \"steps\": [ { \"hold\": [\"right\"], \"for\": 30 }, { \"expect\": \"hero.x == 200\" } ] }"); }
+    for i in 0..12 { t.put(&format!("tests/many/{i:02}.play.yaml"), "scene: main\nsteps:\n  - hold: [right]\n    for: 30\n  - expect: hero.x == 200\n"); }
     let r = strobe(&["play", t.at(), "--all"]);
     let out = text(&r.stdout);
-    assert!(r.status.success() && out.starts_with("tests/many/00.play.json  ok, 30 steps\ntests/many/01.play.json  ok") && out.contains("\n12 of 12 went well, in "), "{out}");
-    t.put("tests/a.play.json", "{ \"scene\": \"main\", \"steps\": [\n { \"expect\": \"1 == 2\" }, { \"expect\": \"1 == 3\" } ] }");
+    assert!(r.status.success() && out.starts_with("tests/many/00.play.yaml  ok, 30 steps\ntests/many/01.play.yaml  ok") && out.contains("\n12 of 12 went well, in "), "{out}");
+    t.put("tests/a.play.yaml", "scene: main\nsteps:\n  - expect: 1 == 2\n  - expect: 1 == 3\n");
     let r = strobe(&["play", t.at(), "--all"]);
     let out = text(&r.stdout);
-    assert!(r.status.code() == Some(1) && out.starts_with("tests/a.play.json:2  step 1  expect 1 == 2   it is never true   and 1 more\n") && out.contains("\n12 of 13 went well"), "{out}");
+    assert!(r.status.code() == Some(1) && out.starts_with("tests/a.play.yaml:3  step 1  expect 1 == 2   it is never true   and 1 more\n") && out.contains("\n12 of 13 went well"), "{out}");
     let r = strobe(&["play", t.at(), "--all", "--json"]);
     let r: Value = serde_json::from_slice(&r.stdout).unwrap();
-    assert_eq!((&r["ok"], &r["scripts"][0]["path"], &r["scripts"][0]["failed"][1]["line"], &r["scripts"][12]["ok"]), (&json!(false), &json!("tests/a.play.json"), &json!(2), &json!(true)));
+    assert_eq!((&r["ok"], &r["scripts"][0]["path"], &r["scripts"][0]["failed"][1]["line"], &r["scripts"][12]["ok"]), (&json!(false), &json!("tests/a.play.yaml"), &json!(4), &json!(true)));
 }
 
 #[test]
 fn the_answer_as_json() {
     let t = hero();
     t.put("library/Hero.ts", &class("Hero", "Clip", "  update() {\n    if (game.steps === 2) console.warn(\"taken\", 3);\n    if (game.steps === 4) throw new Error(\"broken\");\n  }"));
-    t.put("tests/a.play.json", "{ \"scene\": \"main\", \"steps\": [\n  { \"wait\": 2 },\n  { \"expect\": \"hero.x > 400\" },\n  { \"say\": \"hero.x\" },\n  { \"wait\": 9 }\n] }");
-    let r = strobe(&["play", t.at(), "--script", "tests/a.play.json", "--json"]);
+    t.put("tests/a.play.yaml", "scene: main\nsteps:\n  - wait: 2\n  - expect: hero.x > 400\n  - say: hero.x\n  - wait: 9\n");
+    let r = strobe(&["play", t.at(), "--script", "tests/a.play.yaml", "--json"]);
     let kept = concat!(
-        r#"{"ok":false,"steps":4,"seconds":0.06666666666666667,"failed":[{"step":2,"line":3,"says":"expect hero.x > 400   it is 50"}],"#,
+        r#"{"ok":false,"steps":4,"seconds":0.06666666666666667,"failed":[{"step":2,"line":4,"says":"expect hero.x > 400   it is 50"}],"#,
         r#""errors":[{"path":"library/Hero.ts","line":5,"column":37,"says":"broken"}],"#,
         r#""console":[{"step":2,"kind":"warn","path":"library/Hero.ts","line":4,"column":35,"says":"taken 3"}],"#,
-        r#""said":[{"step":3,"line":4,"what":"hero.x","value":50}],"pictures":[]}"#, "\n");
+        r#""said":[{"step":3,"line":5,"what":"hero.x","value":50}],"pictures":[]}"#, "\n");
     assert_eq!((r.status.code(), text(&r.stdout).as_str()), (Some(1), kept));
 }
 
 #[test]
 fn pictures_show_the_game_as_it_is() {
     let t = hero();
-    t.put("tests/a.play.json", r#"{ "scene": "main", "steps": [ { "picture": "one.png" }, { "hold": ["right"], "for": 60 }, { "picture": "two.png" } ] }"#);
-    let r = strobe(&["play", t.at(), "--script", "tests/a.play.json"]);
+    t.put("tests/a.play.yaml", "scene: main\nsteps:\n  - picture: one.png\n  - hold: [right]\n    for: 60\n  - picture: two.png\n");
+    let r = strobe(&["play", t.at(), "--script", "tests/a.play.yaml"]);
     assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
     // Beside the script. The hero has walked 300 to the right.
     for (name, red) in [("one", 50), ("two", 350)] {
@@ -345,12 +345,58 @@ fn the_examples_of_the_skill_work() {
     let empty = film([800, 600], "", &[]);
     let mut files = vec![("library/Hero.clip.json", labels.as_str()), ("library/Coin.clip.json", button.as_str()), ("library/Button.clip.json", button.as_str()), ("scenes/level-1.scene.json", main.as_str()), ("scenes/level-2.scene.json", empty.as_str()), ("scenes/home.scene.json", empty.as_str())];
     let found = blocks();
-    assert_eq!(found.iter().map(|b| b.0).collect::<Vec<_>>(), ["library/Hero.ts", "logic/rules.ts", "scenes/level-1.ts", "tests/level-1.play.json"]);
+    assert_eq!(found.iter().map(|b| b.0).collect::<Vec<_>>(), ["library/Hero.ts", "logic/rules.ts", "scenes/level-1.ts", "tests/level-1.play.yaml"]);
     files.extend(&found);
     let t = Temp::new(&files);
     assert_eq!(t.found(), [""; 0]);
     let r = strobe(&["play", t.at(), "--all"]);
     assert!(r.status.success(), "{}", text(&r.stdout));
-    let (code, r) = t.script(r#"{ "scene": "level-1", "steps": [ { "wait": 1 }, { "expect": "lives == 3" }, { "press": "homeButton" }, { "expect": "scene == home" } ] }"#);
+    let (code, r) = t.script("scene: level-1\nsteps:\n  - wait: 1\n  - expect: lives == 3\n  - press: homeButton\n  - expect: scene == home\n");
     assert_eq!(code, 0, "{r}");
+}
+
+/// The steps in the table of the skill. A word that is no step of its own belongs to the one before it.
+fn table() -> Vec<String> {
+    let rows = SKILL.split("| Step | |\n|---|---|\n").nth(1).unwrap().lines().take_while(|l| l.starts_with('|'));
+    let mut out: Vec<String> = vec![];
+    for row in rows {
+        for part in row.split('|').nth(1).unwrap().split('`').skip(1).step_by(2) {
+            if part.starts_with("for:") || part.starts_with("most:") { *out.last_mut().unwrap() += &format!("\n    {part}"); } else { out.push(part.into()); }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_steps_in_the_table_of_the_skill_are_read() {
+    let files = [Entry { path: "scenes/level-3.scene.yaml".into(), kind: "scene" }];
+    let steps = table();
+    let kinds: Vec<&str> = steps.iter().map(|s| s.split(':').next().unwrap()).collect();
+    assert_eq!(kinds, ["wait", "hold", "tap", "type", "press", "drag", "until", "expect", "say", "picture", "goto"]);
+    for step in steps {
+        let text = format!("scene: level-3\nsteps:\n  - {step}\n");
+        let s = script::read(&text, &files).unwrap_or_else(|e| panic!("{text}{e:?}"));
+        assert_eq!((s.steps.len(), s.steps[0].line), (1, 3), "{text}");
+    }
+}
+
+#[test]
+fn a_script_from_the_pipe_may_be_json() {
+    let t = hero();
+    let (code, r) = t.script("{ \"scene\": \"main\", \"data\": { \"lives\": 7 }, \"steps\": [\n\t{ \"hold\": [\"right\"], \"for\": 60 },\n\t{ \"expect\": \"given == 7\" }, { \"expect\": \"hero.x > 400\" } ] }");
+    assert_eq!((code, &r["failed"]), (1, &json!([{ "step": 3, "line": 3, "says": "expect hero.x > 400   it is 350" }])), "{r:#}");
+}
+
+#[test]
+fn scripts_with_the_old_name_are_played_and_the_check_says_it_once() {
+    let t = hero();
+    let old = "{ \"scene\": \"main\", \"steps\": [ { \"hold\": [\"right\"], \"for\": 60 },\n  { \"expect\": \"hero.x == 350\" } ] }";
+    for name in ["a", "sub/b"] { t.put(&format!("tests/{name}.play.json"), old); }
+    t.put("tests/c.play.yaml", "scene: main\nsteps:\n  - wait: 1\n");
+    let r = strobe(&["play", t.at(), "--all"]);
+    let out = text(&r.stdout);
+    assert!(r.status.success() && out.starts_with("tests/a.play.json  ok, 60 steps\ntests/c.play.yaml  ok, 1 steps\ntests/sub/b.play.json  ok, 60 steps\n3 of 3 went well"), "{out}");
+    assert_eq!(t.found(), ["tests/a.play.json: play scripts are YAML now. strobe to-yaml changes them over."]);
+    t.put("tests/sub/b.play.json", &old.replace("expect", "expct"));
+    assert_eq!(t.found()[1], "tests/sub/b.play.json:2: Step 2 has \"expct\". Did you mean expect?");
 }

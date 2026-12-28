@@ -98,41 +98,47 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 - Values that outlive a scene are plain variables in a file in `logic/`. Rules and sums go there too, without clips.
 - A field may not have the name of something every clip has. Set `this.x` in `start()`.
 - Prices, speeds and other numbers to balance go in a table in `data/`, not in the code.
-- Chance is another one in every game, but the same in every `strobe play`. `"seed": 7` beside `"scene"` in a script, or `--seed 7`, gives another one.
+- Chance is another one in every game, but the same in every `strobe play`. `seed: 7` beside `scene` in a script, or `--seed 7`, gives another one.
 
 ## Check it
 
 After changing code: `strobe check`, then `strobe play --all`. After making a level or a rule: write a play script for it, short, that would fail without it.
 
-`tests/level-1.play.json`:
+`tests/level-1.play.yaml`:
 
-```json
-{ "scene": "level-1", "data": { "lives": 2 }, "steps": [
-  { "hold": ["right"], "for": 60 },
-  { "expect": "count(Coin) == 1" },
-  { "say": "hero.x" },
-  { "hold": ["right"], "for": 60 },
-  { "until": "scene == level-2", "most": 10 }
-] }
+```yaml
+scene: level-1
+data: {lives: 2}
+steps:
+  - hold: [right]
+    for: 60
+  - expect: count(Coin) == 1
+  - say: hero.x
+  - hold: [right]
+    for: 60
+  - until: scene == level-2
+    most: 10
 ```
+
+`for` and `most` stand below the first word of their step, not below its dash. A number as a text or a key needs quotes: `tap: "1"`.
 
 | Step | |
 |---|---|
-| `"wait": 30` | 30 steps with nothing held. 60 are a second. |
-| `"hold": ["right"], "for": 60` | Keys that are held for so many steps. |
-| `"tap": "space"`, `"type": "Ada"` | A key pressed and let go; letters, one in a step. |
-| `"press": "playButton"` | An instance, `dialog.okButton` for one inside, or a place: `[640, 360]`. It fails when something is in front of it or it is off. |
-| `"drag": [[100, 100], [400, 100]], "for": 20` | The pointer goes down, moves and lets go. |
-| `"until": "scene == level-2", "most": 600` | Plays on, with nothing held, until it is true. It fails after `most` steps. |
-| `"expect": "hero.x > 400"` | Has to be true now. |
-| `"say": "hero.x"` | Puts the value into the answer. |
-| `"picture": "/tmp/end.png"` | Draws what is seen now. Look at it. |
-| `"goto": "level-3"` | Opens a scene. |
+| `wait: 30` | 30 steps with nothing held. 60 are a second. |
+| `hold: [right]`, `for: 60` | Keys that are held for so many steps. |
+| `tap: space`, `type: Ada` | A key pressed and let go; letters, one in a step. |
+| `press: playButton` | An instance, `dialog.okButton` for one inside, or a place: `[640, 360]`. It fails when something is in front of it or it is off. |
+| `drag: [[100, 100], [400, 100]]`, `for: 20` | The pointer goes down, moves and lets go. |
+| `until: scene == level-2`, `most: 600` | Plays on, with nothing held, until it is true. It fails after `most` steps. |
+| `expect: hero.x > 400` | Has to be true now. |
+| `say: hero.x` | Puts the value into the answer. |
+| `picture: /tmp/end.png` | Draws what is seen now. Look at it. |
+| `goto: level-3` | Opens a scene. |
 
 A comparison is a value, one of `== != < <= > >=`, and a value: a number, `true`, `"words in quotes"`, `scene`, `time` (seconds), `step`, `count(Coin)`, or names from the scene on: `hero.x`, `hero.speed`, `dialog.title.label`. On the right a single word is just a word; for a value of the scene write `scene.lives` there.
 
 ```sh
-strobe play --script tests/level-1.play.json                      # or --script - to try one from the pipe
+strobe play --script tests/level-1.play.yaml                      # or --script - to try one from the pipe
 strobe play --all                                                 # every script in tests/
 strobe play --scene level-1 --steps 90 --hold right --picture /tmp/a.png   # without a script
 ```

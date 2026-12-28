@@ -76,12 +76,18 @@ fn the_example_becomes_yaml_and_shows_the_same() {
     fs::remove_file(t.0.join(new)).unwrap();
     let scene = read(old, &t.read(old)).unwrap();
     let see = |path: &str| ["1", "10", "20"].map(|f| t.picture(path, f));
-    let script = t.files().into_keys().find(|p| p.starts_with("tests/")).unwrap();
-    let was = (see(old), t.play(&script));
-    assert!(t.change(&[]).starts_with("Changed 1 scene to YAML"));
-    assert!(!t.0.join(old).exists());
+    // So is an old play script, the one that the example had.
+    let (played, plays) = ("tests/bounce.play.json", "tests/bounce.play.yaml");
+    let script = t.read(plays);
+    t.put(played, "{ \"scene\": \"first-bounce\", \"steps\": [\n  { \"expect\": \"frame == 1\" },\n  { \"wait\": 33 },\n  { \"expect\": \"frame == 14\" },\n  { \"until\": \"frame == 28\", \"most\": 60 },\n  { \"expect\": \"step == 68\" }\n] }\n");
+    fs::remove_file(t.0.join(plays)).unwrap();
+    let was = (see(old), t.play(played));
+    let says = t.change(&[]);
+    assert!(says.starts_with("Changed 1 scene and 1 play script to YAML"), "{says}");
+    assert!(!t.0.join(old).exists() && !t.0.join(played).exists());
     assert_eq!(read(new, &t.read(new)).unwrap(), scene);
-    assert_eq!((see(new), t.play(&script)), was);
+    assert_eq!(t.read(plays), script);
+    assert_eq!((see(new), t.play(plays)), was);
     assert_eq!(was.1["ok"], true, "{:#}", was.1);
     assert_eq!(check(&Project::open(t.at()).unwrap()), []);
     let after = t.files();
@@ -177,4 +183,60 @@ fn it_is_all_or_nothing() {
     assert!(t.change(&[]).starts_with("Changed 4 clips and 1 scene to YAML"));
     // Another word is no way to use it.
     assert!(!strobe(&["to-yaml", t.at(), "--all"]).status.success());
+}
+
+/// Every step there is, and values that YAML would take for something else.
+const EVERY: &str = r#"{
+	"scene": "b", "seed": 4294967295, "data": { "lives": 3, "fast": 1e3, "name": "no", "code": "010", "list": [1, [2.50]], "none": null, "empty": {} },
+	"steps": [ { "wait": 30 }, { "for": 60, "hold": ["right", "1"] }, { "press": "ball" }, { "press": [640, 360.5] },
+		{ "drag": [[100, 100], [400, 100]], "for": 20 }, { "tap": "1" }, { "type": "true" }, { "type": " a: b # c\n\"d\" \ud83d\ude00" },
+		{ "until": "scene == b", "most": 600 }, { "until": "step > 3" }, { "expect": "\"a, b\" == 'a, b'" }, { "expect": "ball.src != \"library/Ball.clip.json\"" },
+		{ "say": "step" }, { "picture": "/tmp/end.png" }, { "goto": "a" } ]
+}"#;
+
+#[test]
+fn a_script_with_every_step_says_the_same() {
+    use strobe_core::script;
+    let t = made("steps");
+    t.put("tests/sub/every.play.json", EVERY);
+    t.put("docs/tests.md", "Look at `tests/sub/every.play.json`.\n");
+    let was = t.files();
+    let tried = t.change(&["--try"]);
+    assert!(tried.contains("tests/sub/every.play.json becomes tests/sub/every.play.yaml\n") && tried.contains("This would change 3 clips, 1 scene and 1 play script to YAML"), "{tried}");
+    assert!(t.files() == was);
+    t.change(&[]);
+    assert!(!t.0.join("tests/sub/every.play.json").exists());
+    let new = t.read("tests/sub/every.play.yaml");
+    println!("{new}");
+    // The clip has another file now, and the rest is as it was.
+    let old: Value = serde_json::from_str(&EVERY.replace("Ball.clip.json", "Ball.clip.yaml")).unwrap();
+    assert_eq!(strobe_core::yaml::read(&new).unwrap(), old);
+    let s = script::read(&new, &Project::open(t.at()).unwrap().list(usize::MAX)).unwrap();
+    assert_eq!((s.steps.len(), s.seed), (15, Some(u32::MAX)));
+    assert_eq!(t.read("docs/tests.md"), "Look at `tests/sub/every.play.yaml`.\n");
+    assert_eq!(t.change(&[]), "Nothing to change.\n");
+}
+
+#[test]
+fn a_script_that_cannot_change_over_stops_all_of_it() {
+    let t = made("stuck");
+    t.put("tests/a.play.json", "{ \"scene\": \"a\",\n \"steps\": [ }");
+    let was = t.files();
+    let e = t.refused();
+    assert!(e.starts_with("tests/a.play.json:2: ") && e.contains("Nothing was changed."), "{e}");
+    assert!(t.files() == was);
+    t.put("tests/a.play.json", "{ \"scene\": \"a\", \"steps\": [] }");
+    t.put("tests/a.play.yaml", "scene: a\nsteps: []\n");
+    let was = t.files();
+    let e = t.refused();
+    assert!(e.contains("tests/a.play.json and tests/a.play.yaml are the same play script twice. Keep one. Nothing was changed."), "{e}");
+    assert!(t.files() == was);
+    fs::remove_file(t.0.join("tests/a.play.yaml")).unwrap();
+    // Somebody writes it between reading and writing.
+    let mut all = Together::read(&Project::open(t.at()).unwrap()).unwrap();
+    all.to_yaml().unwrap();
+    t.put("tests/a.play.json", "{ \"scene\": \"a\", \"steps\": [ { \"wait\": 1 } ] }");
+    let was = t.files();
+    assert!(all.write().unwrap_err().starts_with("tests/a.play.json was changed by someone else just now."));
+    assert!(t.files() == was);
 }

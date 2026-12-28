@@ -1,14 +1,15 @@
-//! Play scripts: `tests/name.play.json`, a game played step by step without a screen. Here they are read, and what is
+//! Play scripts: `tests/name.play.yaml`, a game played step by step without a screen. Here they are read, and what is
 //! wrong is said with its line. `strobe-code` plays them.
 use crate::project::Entry;
-use serde_json::value::RawValue;
+use crate::yaml;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use strobe_game::{Key, hint};
 use strobe_player::names;
 
 /// How the name of a play script ends.
-pub const END: &str = ".play.json";
+pub const END: &str = ".play.yaml";
+/// How it ended before they were YAML. Those are still found and played.
+pub const OLD: &str = ".play.json";
 /// How it begins when a picture cannot be drawn because this computer has nothing to draw with.
 pub const NO_CARD: &str = "No graphics card to draw with";
 
@@ -79,40 +80,71 @@ const KINDS: [&str; 11] = ["wait", "hold", "press", "drag", "tap", "type", "unti
 /// How long `until` waits when it does not say.
 const MOST: u32 = 600;
 
-/// Reads a script for a project with these files, or says all that is wrong with it.
+/// Whether a file is a play script, by its name.
+pub fn is(path: &str) -> bool { path.ends_with(END) || path.ends_with(OLD) }
+
+/// Reads a script for a project with these files, or says all that is wrong with it. JSON is YAML too.
 pub fn read(text: &str, files: &[Entry]) -> Result<Script, Vec<Flaw>> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    // Both are parts of the same text.
-    let line = |part: &RawValue| 1 + text[..part.get().as_ptr() as usize - text.as_ptr() as usize].matches('\n').count() as u32;
-    let broken = |e: serde_json::Error| vec![Flaw { line: e.line().max(1) as u32, says: format!("This is not right JSON: {e}.") }];
-    serde_json::from_str::<&RawValue>(text).map_err(broken)?;
-    let Ok(all) = serde_json::from_str::<BTreeMap<String, &RawValue>>(text) else { return Err(vec![Flaw { line: 1, says: "A play script is an object: { \"scene\": \"level-1\", \"steps\": [ … ] }.".into() }]) };
+    let text = &*yaml::ended(text.strip_prefix('\u{feff}').unwrap_or(text));
+    let tree = yaml::tree(text).map_err(|w| vec![outside(text, w.line).map(|says| Flaw { line: w.line as u32, says }).or_else(|| bare(text, w.line)).unwrap_or(Flaw { line: w.line as u32, says: w.says })])?;
+    let line = |path: &[&str]| yaml::line_in(text, &tree, path).unwrap_or(1) as u32;
+    let Value::Object(all) = yaml::value(&tree, false) else { return Err(vec![Flaw { line: 1, says: "A play script is an object: { \"scene\": \"level-1\", \"steps\": [ … ] }.".into() }]) };
     let mut flaws = vec![];
     let mut say = |line, says| flaws.push(Flaw { line, says });
-    let value = |part: &RawValue| serde_json::from_str(part.get()).unwrap_or(Value::Null);
-    for (name, part) in &all {
-        if !NAMES.contains(&name.as_str()) { say(line(part), format!("The script has \"{name}\". It takes scene, data, seed and steps.{}", hint(name, NAMES.into_iter()))); }
+    for name in all.keys().filter(|n| !NAMES.contains(&n.as_str())) {
+        let line = line(&[name]);
+        say(line, outside(text, line as usize).unwrap_or_else(|| format!("The script has \"{name}\". It takes scene, data, seed and steps.{}", hint(name, NAMES.into_iter()))));
     }
     let named = |v: &Value| match v { Value::String(s) => scene(s, files), v => Err(format!("scene takes the name of a scene, not {v}.")) };
     let scene = match all.get("scene") {
         None => { say(1, "The script does not say in which scene it begins. Add \"scene\": \"level-1\".".into()); String::new() }
-        Some(part) => named(&value(part)).unwrap_or_else(|e| { say(line(part), e); String::new() }),
+        Some(v) => named(v).unwrap_or_else(|e| { say(line(&["scene"]), e); String::new() }),
     };
-    let seed = all.get("seed").and_then(|part| {
-        let seed = value(part).as_u64().and_then(|n| u32::try_from(n).ok());
-        if seed.is_none() { say(line(part), format!("seed takes a whole number from 0 to {}, not {}.", u32::MAX, part.get())); }
+    let seed = all.get("seed").and_then(|v| {
+        let seed = v.as_u64().and_then(|n| u32::try_from(n).ok());
+        if seed.is_none() { say(line(&["seed"]), format!("seed takes a whole number from 0 to {}, not {v}.", u32::MAX)); }
         seed
     });
     let mut steps = vec![];
-    match all.get("steps").map(|part| (part, serde_json::from_str::<Vec<&RawValue>>(part.get()))) {
+    match all.get("steps") {
         None => say(1, "The script has no steps. Add \"steps\": [ … ].".into()),
-        Some((part, Err(_))) => say(line(part), "steps takes a list: [ { \"wait\": 30 }, … ].".into()),
-        Some((_, Ok(list))) => for (i, part) in list.into_iter().enumerate() {
-            match step(&value(part), files) { Ok(what) => steps.push(Step { line: line(part), what }), Err(e) => say(line(part), format!("Step {} {e}", i + 1)) }
+        Some(Value::Array(list)) => for (i, v) in list.iter().enumerate() {
+            let line = line(&["steps", &i.to_string()]);
+            match step(v, files) { Ok(what) => steps.push(Step { line, what }), Err(e) => say(line, format!("Step {} {e}", i + 1)) }
         }
+        Some(_) => say(line(&["steps"]), "steps takes a list: [ { \"wait\": 30 }, … ].".into()),
     }
     if !flaws.is_empty() { return Err(flaws) }
-    Ok(Script { scene, data: all.get("data").map(|p| value(p)), seed, steps })
+    Ok(Script { scene, data: all.get("data").cloned(), seed, steps })
+}
+
+/// What is wrong when `for` or `most` stands right below the dash of its step, and so is no part of it.
+fn outside(text: &str, line: usize) -> Option<String> {
+    let lines: Vec<&str> = text.lines().take(line).collect();
+    let (last, before) = lines.split_last()?;
+    let far = |l: &str| l.len() - l.trim_start().len();
+    let name = last.trim_start().split_once(':').map(|(n, _)| n.trim_end()).filter(|n| ["for", "most"].contains(n))?;
+    // The step may have more lines, which stand further in.
+    let step = before.iter().rev().find(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#') && far(l) <= far(last))?;
+    (far(step) == far(last) && step.trim_start().starts_with("- ")).then(|| format!("{name} belongs to the step above it. Put two more spaces before it, so that it does not stand below the dash."))
+}
+
+/// What is wrong with `press playButton` and `press:playButton`. Goes on after "Step 4 ".
+fn joint(text: &str) -> Option<String> {
+    let (kind, rest) = text.split_once(|c: char| c == ':' || c.is_whitespace())?;
+    let needs = if text[kind.len()..].starts_with(':') { "space after the colon" } else { "colon" };
+    // With a space after the colon there is nothing wrong.
+    (KINDS.contains(&kind) && !text[kind.len()..].starts_with(": ") && !rest.trim().is_empty()).then(|| format!("needs a {needs}: {kind}: {}", rest.trim()))
+}
+
+/// The same when a line below it, such as `for: 60`, keeps the whole text from being read.
+fn bare(text: &str, line: usize) -> Option<Flaw> {
+    let lines: Vec<&str> = text.lines().take(line).collect();
+    let dash = |l: &str| l.trim_start().starts_with("- ");
+    let at = lines.iter().rposition(|l| dash(l))?;
+    let far = |l: &str| l.len() - l.trim_start().len();
+    let step = lines[..=at].iter().filter(|l| dash(l) && far(l) == far(lines[at])).count();
+    joint(lines[at].trim_start()[2..].trim()).map(|says| Flaw { line: at as u32 + 1, says: format!("Step {step} {says}") })
 }
 
 /// The name of a scene that is there.
@@ -123,6 +155,7 @@ fn scene(name: &str, files: &[Entry]) -> Result<String, String> {
 
 /// What a step does. Errors go on after "Step 4 ".
 fn step(v: &Value, files: &[Entry]) -> Result<What, String> {
+    if let Value::String(t) = v && let Some(says) = joint(t) { return Err(says) }
     let Value::Object(all) = v else { return Err(format!("is {v}. A step is an object, such as {{ \"wait\": 30 }}.")) };
     let kinds: Vec<&str> = KINDS.into_iter().filter(|k| all.contains_key(*k)).collect();
     let more: &[&str] = match kinds.as_slice() { ["hold" | "drag"] => &["for"], ["until"] => &["most"], _ => &[] };
@@ -242,7 +275,7 @@ mod tests {
     fn files() -> Vec<Entry> { [("scenes/level-1.scene.json", "scene"), ("scenes/world/two.scene.json", "scene"), ("library/Enemy.clip.json", "clip"), ("library/play button.clip.json", "clip")].map(|(p, kind)| Entry { path: p.into(), kind }).to_vec() }
     fn cut(text: &str) -> Result<(Term, Is, Term), String> { test(text, &files()).map(|t| (t.left, t.is, t.right)) }
     fn way(names: &str) -> Term { Term::Path(names.split('.').map(str::to_owned).collect()) }
-    fn one(step: &str) -> Result<What, String> { read(&format!("{{\"scene\":\"level-1\",\"steps\":[{step}]}}"), &files()).map(|mut s| s.steps.remove(0).what).map_err(|e| e[0].says.clone()) }
+    fn one(step: &str) -> Result<What, String> { read(&format!("scene: level-1\nsteps:\n  - {step}\n"), &files()).map(|mut s| s.steps.remove(0).what).map_err(|e| e[0].says.clone()) }
 
     #[test]
     fn comparisons_are_read() {
@@ -280,49 +313,76 @@ mod tests {
     #[test]
     fn every_step_is_read() {
         for (step, want) in [
-            (r#"{"wait":30}"#, What::Wait(30)),
-            (r#"{"for":60,"hold":["right","a"]}"#, What::Hold(vec![Key::Right, Key::A], 60)),
-            (r#"{"press":"dialog.okButton"}"#, What::Press(vec!["dialog".into(), "okButton".into()])),
-            (r#"{"press":[640,360.5]}"#, What::PressAt([640.0, 360.5])),
-            (r#"{"drag":[[1,2],[3,4]],"for":20}"#, What::Drag([[1.0, 2.0], [3.0, 4.0]], 20)),
-            (r#"{"tap":"space"}"#, What::Tap(Key::Space)),
-            (r#"{"type":"Ada"}"#, What::Type("Ada".into())),
-            (r#"{"say":"hero.x"}"#, What::Say("hero.x".into(), way("hero.x"))),
-            (r#"{"picture":"/tmp/end.PNG"}"#, What::Picture("/tmp/end.PNG".into())),
-            (r#"{"goto":"world/two"}"#, What::Goto("world/two".into())),
+            ("wait: 30", What::Wait(30)),
+            ("for: 60\n    hold: [right, a]", What::Hold(vec![Key::Right, Key::A], 60)),
+            ("press: dialog.okButton", What::Press(vec!["dialog".into(), "okButton".into()])),
+            ("press: [640, 360.5]", What::PressAt([640.0, 360.5])),
+            ("drag: [[1, 2], [3, 4]]\n    for: 20", What::Drag([[1.0, 2.0], [3.0, 4.0]], 20)),
+            ("tap: space", What::Tap(Key::Space)),
+            ("type: Ada", What::Type("Ada".into())),
+            ("say: hero.x", What::Say("hero.x".into(), way("hero.x"))),
+            ("picture: /tmp/end.PNG", What::Picture("/tmp/end.PNG".into())),
+            ("goto: world/two", What::Goto("world/two".into())),
         ] { assert_eq!(one(step), Ok(want), "{step}"); }
-        for (step, most) in [(r#"{"until":"step > 3"}"#, 600), (r#"{"until":"step > 3","most":5}"#, 5)] { assert!(matches!(one(step), Ok(What::Until(_, m)) if m == most)); }
+        for (step, most) in [("until: step > 3", 600), ("until: step > 3\n    most: 5", 5)] { assert!(matches!(one(step), Ok(What::Until(_, m)) if m == most)); }
     }
 
     #[test]
     fn what_does_not_fit_is_said() {
         for (step, says) in [
-            (r#"{"pres":"a"}"#, "Step 1 has \"pres\". Did you mean press?"),
-            (r#"{"jump":1}"#, "Step 1 has \"jump\". It can have wait, hold,"),
-            (r#"{"wait":1,"for":2}"#, "Step 1 has \"for\". It can have only wait."),
-            (r#"{"hold":["a"],"fro":2}"#, "Step 1 has \"fro\". Did you mean for?"),
-            (r#"{"wait":1,"tap":"a"}"#, "Step 1 has wait and tap. Make two steps of them."),
+            ("pres: a", "Step 1 has \"pres\". Did you mean press?"),
+            ("jump: 1", "Step 1 has \"jump\". It can have wait, hold,"),
+            ("wait: 1\n    for: 2", "Step 1 has \"for\". It can have only wait."),
+            ("hold: [a]\n    fro: 2", "Step 1 has \"fro\". Did you mean for?"),
+            ("wait: 1\n    tap: a", "Step 1 has wait and tap. Make two steps of them."),
             ("{}", "Step 1 does nothing."), ("7", "Step 1 is 7."),
-            (r#"{"wait":0}"#, "whole number of steps from 1, not 0"), (r#"{"wait":1.5}"#, "not 1.5"), (r#"{"hold":["a"]}"#, "Add \"for\": 30"),
-            (r#"{"hold":["rigt"],"for":2}"#, "There is no key rigt. Did you mean right?"), (r#"{"hold":"right","for":2}"#, "a list of keys"), (r#"{"hold":[],"for":2}"#, "a list of keys"),
-            (r#"{"tap":["a"]}"#, "a key, such as"), (r#"{"press":[1]}"#, "a place such as"), (r#"{"press":"a..b"}"#, "names with a dot"), (r#"{"drag":[[1,2]],"for":2}"#, "two places"),
-            (r#"{"picture":"a.jpg"}"#, "the path of a .png"), (r#"{"goto":"levl-1"}"#, "There is no scene levl-1 in scenes/. Did you mean level-1?"), (r#"{"say":"a b"}"#, "more than one value"),
+            ("wait: 0", "whole number of steps from 1, not 0"), ("wait: 1.5", "not 1.5"), ("hold: [a]", "Add \"for\": 30"),
+            ("hold: [rigt]\n    for: 2", "There is no key rigt. Did you mean right?"), ("hold: right\n    for: 2", "a list of keys"), ("hold: []\n    for: 2", "a list of keys"),
+            ("tap: [a]", "a key, such as"), ("press: [1]", "a place such as"), ("press: a..b", "names with a dot"), ("drag: [[1, 2]]\n    for: 2", "two places"),
+            ("picture: a.jpg", "the path of a .png"), ("goto: levl-1", "There is no scene levl-1 in scenes/. Did you mean level-1?"), ("say: a b", "more than one value"),
         ] { let e = one(step).unwrap_err(); assert!(e.contains(says), "{step}: {e}"); }
     }
 
     #[test]
     fn every_flaw_has_its_line() {
-        let text = "{ \"scene\": \"levl-1\",\n  \"seed\": -7,\n  \"steps\": [\n    { \"wait\": 1 },\n    {\n      \"press\": \"a\"\n    }, { \"pres\": 1 },\n\n    { \"tap\":\n \"spcae\" } ] }";
+        let text = "# A walk\nscene: levl-1\nseed: -7\nsteps:\n  - wait: 1\n  -\n    press: a\n  # a comment\n  - pres: b\n\n  - tap:\n      spcae";
         let lines: Vec<u32> = read(text, &files()).unwrap_err().iter().map(|f| f.line).collect();
-        assert_eq!(lines, [1, 2, 6 + 1, 9]);
-        let good = text.replace("levl", "level").replace("-7", "7").replace("pres\"", "press\"").replace("\": 1 },\n\n", "\": \"b\" },\n\n").replace("\"wait\": \"b\"", "\"wait\": 1").replace("spcae", "space");
-        assert_eq!(read(&good, &files()).unwrap().seed, Some(7));
-        assert_eq!(read(&good, &files()).unwrap().steps.iter().map(|s| s.line).collect::<Vec<_>>(), [4, 5, 7, 9]);
-        let flaw = |text: &str| { let f = read(text, &files()).unwrap_err().remove(0); (f.line, f.says) };
-        for (seed, says) in [("1.5", "seed takes a whole number from 0 to 4294967295, not 1.5."), ("4294967296", "not 4294967296."), ("\"7\"", "not \"7\".")] { let f = flaw(&good.replace(": 7", &format!(": {seed}"))); assert!(f.0 == 2 && f.1.ends_with(says), "{f:?}"); }
-        assert_eq!(flaw(&good.replace("seed", "sed")), (2, "The script has \"sed\". It takes scene, data, seed and steps. Did you mean seed?".into()));
-        let (line, says) = flaw("{\n\"scene\": \"level-1\",\n\"steps\": [,]}");
-        assert!(line == 3 && says.starts_with("This is not right JSON"), "{says}");
-        assert!(flaw("[]").1.contains("is an object") && flaw("{\"steps\":[]}").1.contains("does not say in which scene") && flaw("{\"scene\":\"level-1\"}").1.contains("has no steps"));
+        assert_eq!(lines, [2, 3, 9, 11]);
+        let good = text.replace("levl", "level").replace("-7", "7").replace("pres:", "press:").replace("spcae", "space");
+        for good in [good.clone(), good.replace('\n', "\r\n"), format!("\u{feff}{good}")] {
+            let s = read(&good, &files()).unwrap();
+            assert_eq!((s.seed, s.steps.iter().map(|s| s.line).collect::<Vec<_>>()), (Some(7), vec![5, 6, 9, 11]));
+        }
+        for (seed, says) in [("1.5", "seed takes a whole number from 0 to 4294967295, not 1.5."), ("4294967296", "not 4294967296."), ("\"7\"", "not \"7\".")] { let f = flaw(&good.replace(": 7", &format!(": {seed}"))); assert!(f.0 == 3 && f.1.ends_with(says), "{f:?}"); }
+        assert_eq!(flaw(&good.replace("seed", "sed")), (3, "The script has \"sed\". It takes scene, data, seed and steps. Did you mean seed?".into()));
+        assert!(flaw("- wait: 1").1.contains("is an object") && flaw("steps: []").1.contains("does not say in which scene") && flaw("scene: level-1").1.contains("has no steps") && flaw("scene: level-1\nsteps: 3").1.contains("takes a list"));
+    }
+
+    fn flaw(text: &str) -> (u32, String) { let f = read(text, &files()).unwrap_err().remove(0); (f.line, f.says) }
+
+    #[test]
+    fn json_is_read_too() {
+        let text = "{ \"scene\": \"level-1\", \"data\": {\"lives\":3},\n\t\"steps\": [\n\t\t{ \"wait\": 1 },\n\t\t{\n\t\t\t\"press\": \"a\"\n\t\t}, { \"hold\": [\"right\"], \"for\": 2 } ] }";
+        let s = read(text, &files()).unwrap();
+        assert_eq!((s.data, s.steps.iter().map(|s| s.line).collect::<Vec<_>>()), (Some(json!({ "lives": 3 })), vec![3, 4, 6]));
+        assert_eq!(flaw(&text.replace("press", "pres")), (4, "Step 2 has \"pres\". Did you mean press?".into()));
+        assert_eq!(flaw("{\n\"scene\": \"level-1\",\n\"steps\": [ { \"wait\": 1 } }"), (3, "A ] or a comma is missing.".into()));
+    }
+
+    #[test]
+    fn common_slips_have_their_own_sentence() {
+        let script = |steps: &str| flaw(&format!("scene: level-1\nsteps:\n{steps}"));
+        assert_eq!(script("  - wait: 1\n  - wait: 2\n  - press playButton\n"), (5, "Step 3 needs a colon: press: playButton".into()));
+        assert_eq!(script("  - press:playButton\n"), (3, "Step 1 needs a space after the colon: press: playButton".into()));
+        // What stands below it keeps the text from being read.
+        assert_eq!(script("  - wait: 1\n  - hold [right]\n    for: 60\n"), (4, "Step 2 needs a colon: hold: [right]".into()));
+        let below = |name: &str| format!("{name} belongs to the step above it. Put two more spaces before it, so that it does not stand below the dash.");
+        assert_eq!(script("  - hold: [right]\n  for: 60\n  - wait: 1\n"), (4, below("for")));
+        assert_eq!(script("- hold: [right]\nfor: 60\n"), (4, below("for")));
+        assert_eq!(script("  - until: step == 3\n  # not long\n\n  most: 60\n"), (6, below("most")));
+        for steps in ["\t- wait: 1\n", "  - hold: [right]\n\tfor: 60\n"] { let f = script(steps); assert_eq!((f.0, f.1.as_str()), (2 + steps.lines().count() as u32, "There is a tab before the first word. Use spaces.")); }
+        // This is no such slip.
+        assert!(script("  - press\n").1.starts_with("Step 1 is \"press\". A step is an object"));
+        assert!(flaw("for: 60\nscene: level-1\nsteps: []\n").1.starts_with("The script has \"for\"."));
     }
 }

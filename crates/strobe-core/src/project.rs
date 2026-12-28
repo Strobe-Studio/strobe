@@ -1,5 +1,5 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
-use crate::scene_text;
+use crate::scene_text::{self, Notes};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -16,6 +16,9 @@ const MAX_TEXT: u64 = 8 * 1024 * 1024;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// The most files the window is told about. It asks every second.
 const MAX_FILES: usize = 20_000;
+
+/// The scene of a new project.
+const FIRST: &str = "scenes/scene-1.scene.yaml";
 
 #[derive(Clone, Debug)]
 pub struct Project { root: PathBuf }
@@ -136,7 +139,7 @@ impl Project {
         let mut starter = vec![("strobe.json", format!("{{\"strobe\": 1, \"name\": {}}}\n", serde_json::to_string(&name).unwrap_or_default()))];
         starter.extend(GUIDES.iter().map(|(path, text)| (*path, text.to_string())));
         starter.extend(STARTERS.iter().map(|(path, text)| (*path, text.replace("{name}", &name))));
-        if !has_scene { starter.push(("scenes/scene-1.scene.json", Scene::new("Scene 1").to_text())); }
+        if !has_scene { starter.push((FIRST, scene_text::write(FIRST, &Scene::new("Scene 1"), &Notes::default()))); }
         for (path, text) in starter {
             // A link counts as there, wherever it leads.
             if p.root.join(path).symlink_metadata().is_err() && p.resolve(path).is_ok() { p.write(path, &text, None)?; }
@@ -144,14 +147,14 @@ impl Project {
         Ok(p)
     }
 
-    /// The file of a clip with this name: "Play button" is library/Play button.clip.json.
-    pub fn clip_path(name: &str) -> Result<String, String> { Ok(format!("library/{}.clip.json", file_name(name)?)) }
+    /// The file of a clip with this name: "Play button" is library/Play button.clip.yaml.
+    pub fn clip_path(name: &str) -> Result<String, String> { Ok(format!("library/{}.clip.yaml", file_name(name)?)) }
 
-    /// The file of a clip whose name may have folders in it: "soldier/back/shoot" is library/soldier/back/shoot.clip.json.
+    /// The file of a clip whose name may have folders in it: "soldier/back/shoot" is library/soldier/back/shoot.clip.yaml.
     pub fn clip_place(name: &str) -> Result<String, String> {
         let parts = name.split('/').map(file_name).collect::<Result<Vec<_>, _>>()?;
         if let Some(f) = parts[..parts.len() - 1].iter().find(|f| matches!(f.as_str(), "target" | "node_modules")) { return Err(format!("A folder cannot be called {f}: Strobe does not look into it. Choose another name.")) }
-        Ok(format!("library/{}.clip.json", parts.join("/")))
+        Ok(format!("library/{}.clip.yaml", parts.join("/")))
     }
 
     pub fn name(&self) -> String { self.root.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned()) }
@@ -215,6 +218,13 @@ impl Project {
         Ok((scene_text::read(path, &text)?, stamp))
     }
 
+    /// The same with the comments in it, for whoever will write it again.
+    pub fn noted(&self, path: &str) -> Result<(Scene, Notes, String), String> {
+        let (text, stamp) = self.read(path)?;
+        let (scene, notes) = scene_text::open(path, &text)?;
+        Ok((scene, notes, stamp))
+    }
+
     /// The bytes of a file that is not text, such as a picture, and its stamp.
     pub fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), String> { self.load(path, MAX_BYTES) }
 
@@ -237,9 +247,11 @@ impl Project {
         self.stamp(path)
     }
 
-    /// Makes a new file, never over an existing one.
+    /// Makes a new file, never over an existing one. A scene or a clip is there already with either ending.
     pub fn add(&self, path: &str, text: &str) -> Result<(), String> {
-        if self.resolve(path)?.exists() { return Err(format!("{path} already exists.")) }
+        let what = kind(path);
+        let twins = if matches!(what, "scene" | "clip") { names::both(names::stem(path), what).to_vec() } else { vec![] };
+        for p in twins.iter().map(String::as_str).chain([path]) { if self.resolve(p)?.exists() { return Err(format!("{p} already exists.")) } }
         self.write(path, text, Some("")).map(|_| ())
     }
 }
@@ -252,12 +264,17 @@ struct Was { text: String, stamp: String }
 pub struct Together { project: Project, was: BTreeMap<String, Was>, before: BTreeMap<String, Scene>,
     pub scenes: BTreeMap<String, Scene>,
     /// Other files, such as a list. Only those that were read with `text`.
-    pub texts: BTreeMap<String, String> }
+    pub texts: BTreeMap<String, String>,
+    /// What the files with a new name were called.
+    from: BTreeMap<String, String> }
+
+/// A file as it is told apart from others: capital letters do not count, nor does the form of a scene or a clip.
+fn place(path: &str) -> String { match kind(path) { what @ ("scene" | "clip") => format!("{}.{what}", names::stem(path)), _ => path.to_owned() }.to_lowercase() }
 
 impl Together {
     /// Reads them all. One that cannot be read may name what is about to change, so it stops everything.
     pub fn read(project: &Project) -> Result<Together, String> {
-        let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new() };
+        let mut t = Together { project: project.clone(), was: BTreeMap::new(), before: BTreeMap::new(), scenes: BTreeMap::new(), texts: BTreeMap::new(), from: BTreeMap::new() };
         for f in project.list(usize::MAX).into_iter().filter(|f| matches!(f.kind, "scene" | "clip")) {
             let (text, stamp) = project.read(&f.path)?;
             t.scenes.insert(f.path.clone(), scene_text::read(&f.path, &text).map_err(|e| format!("{}: {}. Nothing was changed.", f.path, e.trim_end_matches('.')))?);
@@ -278,16 +295,42 @@ impl Together {
 
     /// Gives clips other files, all at once, so two can change places. Everything that names them follows.
     pub fn rename(&mut self, moves: &BTreeMap<String, String>) -> Result<(), String> {
-        let there: BTreeMap<String, String> = self.project.list(usize::MAX).into_iter().map(|f| (f.path.to_lowercase(), f.path)).collect();
+        let there: BTreeMap<String, String> = self.project.list(usize::MAX).into_iter().map(|f| (place(&f.path), f.path)).collect();
         let mut taken = BTreeSet::new();
         for (from, to) in moves {
             if kind(from) != "clip" || !self.scenes.contains_key(from) { return Err(format!("There is no clip {from}.")) }
-            if kind(to) != "clip" { return Err(format!("{to} is not the name of a clip: it has to end in .clip.json.")) }
+            if kind(to) != "clip" { return Err(format!("{to} is not the name of a clip: it has to end in .clip.yaml or .clip.json.")) }
+            if names::is_yaml(from) != names::is_yaml(to) { return Err(format!("{from} keeps its ending, so it cannot become {to}. strobe to-yaml changes a whole project over.")) }
             self.project.resolve(to)?;
-            if !taken.insert(to.to_lowercase()) { return Err(format!("Two clips would be {to}. Give each a name of its own.")) }
-            if let Some(o) = there.get(&to.to_lowercase()).filter(|o| !moves.contains_key(*o)) { return Err(format!("{o} is there already. Choose another name than {to}.")) }
+            if !taken.insert(place(to)) { return Err(format!("Two clips would be {to}. Give each a name of its own.")) }
+            if let Some(o) = there.get(&place(to)).filter(|o| !moves.contains_key(*o)) { return Err(format!("{o} is there already. Choose another name than {to}.")) }
         }
-        let follow = |f: &mut String| if let Some(to) = moves.get(f) { f.clone_from(to); };
+        self.move_all(moves);
+        let stem = |p: &str| names::stem(p.rsplit('/').next().unwrap_or(p)).to_owned();
+        // One that was given another name inside keeps it.
+        for (from, to) in moves { if let Some(s) = self.scenes.get_mut(to) && s.name == stem(from) { s.name = stem(to); } }
+        Ok(())
+    }
+
+    /// Makes every scene and clip that is still JSON a YAML file. Everything that names them in a scene or a clip follows.
+    /// Gives from which file to which, and in how many places each file names one.
+    pub fn to_yaml(&mut self) -> Result<(BTreeMap<String, String>, BTreeMap<String, usize>), String> {
+        let mut moves = BTreeMap::new();
+        for from in self.scenes.keys().filter(|p| !names::is_yaml(p)) {
+            let what = kind(from);
+            let to = format!("{}.{what}.yaml", names::stem(from));
+            if let Some(o) = self.scenes.keys().find(|p| *p != from && place(p) == place(from)) { return Err(format!("{from} and {o} are the same {what} twice. Keep one. Nothing was changed.")) }
+            moves.insert(from.clone(), to);
+        }
+        let named = self.move_all(&moves);
+        Ok((moves, named))
+    }
+
+    /// Gives files other names, and changes every shape and setting that names them. Says in how many places of each file,
+    /// by its old name.
+    fn move_all(&mut self, moves: &BTreeMap<String, String>) -> BTreeMap<String, usize> {
+        let count = std::cell::Cell::new(0);
+        let follow = |f: &mut String| if let Some(to) = moves.get(f) { f.clone_from(to); count.set(count.get() + 1); };
         fn each(shapes: &mut [Shape], follow: &dyn Fn(&mut String)) {
             for s in shapes {
                 if s.kind == Kind::Clip && let Some(f) = &mut s.src { follow(f); }
@@ -295,34 +338,39 @@ impl Together {
                 each(&mut s.inside, follow);
             }
         }
-        for s in self.scenes.values_mut() {
+        let mut named = BTreeMap::new();
+        for (path, s) in &mut self.scenes {
             for o in s.settings.iter_mut().filter(|o| o.kind == Type::Clip) { if let serde_json::Value::String(f) = &mut o.value { follow(f); } }
             for k in s.layers.iter_mut().flat_map(|l| &mut l.keys) { each(&mut k.shapes, &follow); }
+            if count.get() > 0 { named.insert(path.clone(), count.take()); }
         }
-        let gone: Vec<(&String, Scene)> = moves.iter().filter_map(|(from, to)| Some((to, (from, self.scenes.remove(from)?)))).map(|(to, (from, mut s))| {
-            let stem = |p: &str| names::stem(p.rsplit('/').next().unwrap_or(p)).to_owned();
-            // One that was given another name inside keeps it.
-            if s.name == stem(from) { s.name = stem(to); }
-            (to, s)
-        }).collect();
-        for (to, s) in gone { self.scenes.insert(to.clone(), s); }
-        Ok(())
+        // All leave before any arrives, since two may change places.
+        let gone: Vec<_> = moves.iter().filter_map(|(from, to)| Some((to, self.scenes.remove(from)?, self.from.remove(from).unwrap_or_else(|| from.clone())))).collect();
+        for (to, s, from) in gone { self.scenes.insert(to.clone(), s); self.from.insert(to.clone(), from); }
+        named
     }
+
+    /// The text of a scene or a clip, with the comments that its file had.
+    fn text_of(&self, path: &str, scene: &Scene) -> Result<String, String> {
+        let from = self.from.get(path).map_or(path, String::as_str);
+        let notes = match (self.was.get(from), self.before.get(from)) { (Some(w), Some(was)) if names::is_yaml(from) => Notes::of(&w.text).follow(was, scene), _ => Notes::default() };
+        let text = scene_text::write(path, scene, &notes);
+        scene_text::says(path, &text, scene).map_err(|e| format!("{path}: {}. Nothing was changed.", e.trim_end_matches('.')))?;
+        Ok(text)
+    }
+
+    /// Whether every scene and clip can be written as it is now, without writing any.
+    pub fn check(&self) -> Result<(), String> { self.scenes.iter().filter(|(p, s)| self.before.get(*p) != Some(*s)).try_for_each(|(p, s)| self.text_of(p, s).map(|_| ())) }
 
     /// Writes what is different. A file that somebody changed meanwhile stops it, and what was written is put back.
     /// Gives the files that were written or taken away.
     pub fn write(self) -> Result<Vec<String>, String> {
         let mut new: Vec<(String, String)> = vec![];
         for (path, s) in self.scenes.iter().filter(|(p, s)| self.before.get(*p) != Some(*s)) {
-            let text = s.to_text();
-            Scene::parse(&text).map_err(|e| format!("{path}: {}. Nothing was changed.", e.trim_end_matches('.')))?;
-            new.push((path.clone(), text));
+            new.push((path.clone(), self.text_of(path, s)?));
         }
         new.extend(self.texts.iter().filter(|(p, t)| self.was.get(*p).is_none_or(|w| w.text != **t)).map(|(p, t)| (p.clone(), t.clone())));
         let gone: Vec<&String> = self.before.keys().filter(|p| !self.scenes.contains_key(*p)).collect();
-        for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()).filter(|p| self.scenes.contains_key(*p) || self.before.contains_key(*p)) {
-            if let Some(e) = scene_text::only_shown(p) { return Err(format!("{p}: {e} Nothing was changed.")) }
-        }
         let stamp = |p: &str| self.was.get(p).map_or("", |w| w.stamp.as_str());
         let changed = |p: &str| format!("{p} was changed by someone else just now. Nothing was changed here. Try again.");
         for p in new.iter().map(|n| &n.0).chain(gone.iter().copied()) { if self.project.stamp(p)? != stamp(p) { return Err(changed(p)) } }
@@ -500,10 +548,10 @@ mod tests {
     #[test]
     fn a_clip_is_called_what_it_is_called() {
         let at = |n: &str| Project::clip_path(n);
-        assert_eq!(at("Play button").as_deref(), Ok("library/Play button.clip.json"));
-        assert_eq!(at(" a/b\\c:d*e?f\"g<h>i|j\n. ").as_deref(), Ok("library/abcdefghij.clip.json"));
-        assert_eq!(at("..Ünit 7").as_deref(), Ok("library/Ünit 7.clip.json"));
-        assert_eq!(at(&"é".repeat(99)).unwrap(), format!("library/{}.clip.json", "é".repeat(80)));
+        assert_eq!(at("Play button").as_deref(), Ok("library/Play button.clip.yaml"));
+        assert_eq!(at(" a/b\\c:d*e?f\"g<h>i|j\n. ").as_deref(), Ok("library/abcdefghij.clip.yaml"));
+        assert_eq!(at("..Ünit 7").as_deref(), Ok("library/Ünit 7.clip.yaml"));
+        assert_eq!(at(&"é".repeat(99)).unwrap(), format!("library/{}.clip.yaml", "é".repeat(80)));
         for none in ["", " ", "??", "../."] { assert!(at(none).is_err(), "{none}"); }
     }
 
@@ -567,6 +615,6 @@ mod tests {
         assert!(rename_clip(&p, "library/A.clip.json", "library/C.clip.json").unwrap_err().contains("scenes/two.scene.json"));
         fs::remove_dir_all(p.root()).unwrap();
         for bad in ["", "a//b", "a/..", "target/b"] { assert!(Project::clip_place(bad).is_err(), "{bad}"); }
-        assert_eq!(Project::clip_place("soldier/back/shoot").as_deref(), Ok("library/soldier/back/shoot.clip.json"));
+        assert_eq!(Project::clip_place("soldier/back/shoot").as_deref(), Ok("library/soldier/back/shoot.clip.yaml"));
     }
 }

@@ -81,7 +81,7 @@ layers:
       - at: 1
         tween: smooth
         shapes:
-          - { id: sun, kind: clip, name: sun, src: library/Sun.clip.yaml, x: 100, y: 80, w: 200, h: 200 }
+          - { id: sun, kind: clip, name: sun, src: library/Sun.clip.yaml, x: 100, y: 80, w: 200, h: 200 } # in the morning
       - at: 24
         shapes:
           - { id: sun, kind: clip, name: sun, src: library/Sun.clip.yaml, x: 980, y: 80, w: 200, h: 200 }

@@ -94,8 +94,8 @@ impl Studio {
 
     /// Makes a scene called this, and answers with its path.
     pub fn add_scene(name: String) -> Result<String, String> {
-        let path = format!("scenes/{}.scene.json", strobe_core::project::slug(&name)?);
-        project()?.add(&path, &Scene::new(name.trim()).to_text()).map(|()| path)
+        let path = format!("scenes/{}.scene.yaml", strobe_core::project::slug(&name)?);
+        project()?.add(&path, &strobe_core::scene_text::write(&path, &Scene::new(name.trim()), &Default::default())).map(|()| path)
     }
 
     /// Makes a scene the current one, which all other scene calls act on. Scenes opened before stay
@@ -231,7 +231,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         Studio::create(dir.to_string_lossy().into()).unwrap();
         assert_eq!(json(Studio::check().unwrap()), json!({ "busy": true, "findings": null }));
-        const ONE: &str = "scenes/scene-1.scene.json";
+        const ONE: &str = "scenes/scene-1.scene.yaml";
         Studio::open_scene(ONE.into()).unwrap();
         assert_eq!(json(Studio::scene_size(ONE.into()).unwrap()), json!([1280.0, 720.0]));
         // Not saved, and still in the picture.

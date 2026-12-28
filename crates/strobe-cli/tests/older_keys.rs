@@ -33,7 +33,7 @@ fn import(name: &str, fla: &[u8], tags: &[Tag]) -> Got {
 }
 impl Got {
     fn read(&self, path: &str) -> String { std::fs::read_to_string(self.dir.join("made").join(path)).unwrap_or_else(|e| panic!("{path}: {e}")) }
-    fn clip(&self, name: &str) -> Scene { Scene::parse(&self.read(&format!("library/{name}.clip.json"))).unwrap() }
+    fn clip(&self, name: &str) -> Scene { strobe_core::scene_text::read("a.scene.yaml", &self.read(&format!("library/{name}.clip.yaml"))).unwrap() }
     fn notes(&self) -> String { self.read("references/flash/README.md") }
     /// name, from, file and keys of a symbol of the .swf.
     fn row(&self, id: u16) -> [String; 4] {
@@ -46,8 +46,8 @@ impl Got {
     /// Holds a clip against the frames of its sprite. Gives how far the worst corner is, and where the clip's zero point is.
     fn agrees(&self, name: &str, tags: &[Tag]) -> (f64, [f64; 2]) {
         let clip = self.clip(name);
-        let main = Scene::parse(&self.read("scenes/main.scene.json")).unwrap();
-        let file = format!("library/{name}.clip.json");
+        let main = strobe_core::scene_text::read("a.scene.yaml", &self.read("scenes/main.scene.yaml")).unwrap();
+        let file = format!("library/{name}.clip.yaml");
         let s = main.instances().find(|s| s.src.as_ref() == Some(&file)).unwrap_or_else(|| panic!("{name} is not on the stage"));
         // Nothing says what the main timeline is, so its instances still turn around their zero point.
         let zero: [f64; 2] = std::array::from_fn(|i| s.pivot.unwrap_or([0.5; 2])[i] as f64 * clip.size[i] as f64);
@@ -131,7 +131,7 @@ fn a_walk_has_the_keys_its_maker_gave_it() {
         }
         assert_eq!(g.keys(50), "maker");
         // The parts have no exported names, but they are where the .fla says they are.
-        assert_eq!(g.row(2), ["part 2", "fla", "library/part 2.clip.json", "maker"]);
+        assert_eq!(g.row(2), ["part 2", "fla", "library/part 2.clip.yaml", "maker"]);
         assert!(g.says.contains("Movements: 1 clip has the maker's own keys, 0 in part, 0 were worked out from the frames"), "{}", g.says);
         assert!(g.notes().contains("placed in walk at 15 of 15 frames"), "{}", g.notes());
     }
@@ -331,9 +331,9 @@ fn every_part_of_a_character_gets_its_symbol() {
     let mut symbols = vec![part(11, "arm"), part(12, "leg"), symbol(50, "hero", "Hero", hero)];
     for (n, m) in moves.into_iter().enumerate() { symbols.push(symbol(20 + n as u16, ["walk", "run", "wave"][n], "", m)); }
     let g = import("character", &fla(&symbols, false), &tags);
-    for (id, name) in [(11, "arm"), (12, "leg"), (20, "walk"), (21, "run"), (22, "wave")] { assert_eq!(g.row(id), [name.into(), "fla".into(), format!("library/{name}.clip.json"), "maker".into()]); }
+    for (id, name) in [(11, "arm"), (12, "leg"), (20, "walk"), (21, "run"), (22, "wave")] { assert_eq!(g.row(id), [name.into(), "fla".into(), format!("library/{name}.clip.yaml"), "maker".into()]); }
     assert_eq!(g.row(50)[..2], ["Hero", "export"]);
-    for m in ["walk", "run", "wave"] { assert!(g.clip(m).clips().any(|c| c == "library/arm.clip.json")); }
+    for m in ["walk", "run", "wave"] { assert!(g.clip(m).clips().any(|c| c == "library/arm.clip.yaml")); }
     assert!(g.says.contains("Names: 1 exported, 5 from the .fla, 0 from instances, 0 only a number"), "{}", g.says);
 }
 

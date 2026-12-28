@@ -6,7 +6,7 @@ use strobe_core::{Live, Project};
 use strobe_game::{Files, News, World};
 use strobe_player::{Kind, Scene, Shape};
 
-const SCENE: &str = "scenes/scene-1.scene.json";
+const SCENE: &str = "scenes/scene-1.scene.yaml";
 const DOT: &str = "library/Dot.clip.json";
 
 struct Dir(PathBuf);

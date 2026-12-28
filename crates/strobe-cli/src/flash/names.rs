@@ -323,6 +323,8 @@ pub fn asked(list: &Table, there: impl Fn(&str) -> bool) -> Result<BTreeMap<Stri
         let (line, name, file) = (list.rows[i].0, list.get(i, "name"), list.get(i, "file"));
         if name.is_empty() { continue }
         let to = Project::clip_place(name).map_err(|e| format!("{LIST}, line {line}: \"{name}\" cannot be a name. {e}"))?;
+        // A game that was brought in before is JSON, and stays so.
+        let to = if file.to_lowercase().ends_with(".json") { format!("{}.clip.json", strobe_player::names::stem(&to)) } else { to };
         if let Some(first) = taken.insert(to.to_lowercase(), line) { return Err(format!("{LIST}: lines {first} and {line} have the same name, {name}. Give each clip a name of its own.")) }
         if to == file { continue }
         if !there(file) { return Err(format!("{LIST}, line {line}: there is no {file}. Write where the clip is now into the column \"file\".")) }

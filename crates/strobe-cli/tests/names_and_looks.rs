@@ -146,7 +146,7 @@ impl Got {
     fn read(&self, path: &str) -> String { std::fs::read_to_string(self.dir.join("made").join(path)).unwrap_or_else(|e| panic!("{path}: {e}")) }
     fn write(&self, path: &str, text: &str) { std::fs::write(self.dir.join("made").join(path), text).unwrap(); }
     fn has(&self, path: &str) -> bool { self.dir.join("made").join(path).exists() }
-    fn clip(&self, name: &str) -> Scene { Scene::parse(&self.read(&format!("library/{name}.clip.json"))).unwrap() }
+    fn clip(&self, name: &str) -> Scene { strobe_core::scene_text::read("a.scene.yaml", &self.read(&format!("library/{name}.clip.yaml"))).unwrap() }
     /// A line of a list, by how it begins.
     fn row(&self, list: &str, start: &str) -> Vec<String> {
         let text = self.read(&format!("references/flash/{list}.csv"));
@@ -190,7 +190,7 @@ impl Got {
     /// Which drawings can be seen in a clip on a frame, with these settings.
     fn sees(&self, clip: &str, frame: u32, set: &[(&str, &str)]) -> Vec<String> {
         let p = Project::open(&self.made()).unwrap();
-        let mut s = Shape { src: Some(format!("library/{clip}.clip.json")), first: frame, play: strobe_player::Play::Hold, ..Shape::new("me", Kind::Clip, 0.0, 0.0, 100.0, 100.0) };
+        let mut s = Shape { src: Some(format!("library/{clip}.clip.yaml")), first: frame, play: strobe_player::Play::Hold, ..Shape::new("me", Kind::Clip, 0.0, 0.0, 100.0, 100.0) };
         s.set = set.iter().map(|(a, b)| (a.to_string(), (*b).into())).collect();
         let mut scene = Scene::new("Test");
         scene.layers[0].keys[0].shapes = vec![s.clone()];
@@ -229,7 +229,7 @@ fn where_things_stand_names_them_all() {
     let tags = [rect(1), rect(2), sprite(11, vec![place(1, 1, 0.0, ""), words, SHOW]), sprite(12, vec![place(2, 1, 0.0, ""), SHOW]), sprite(20, bake(1.0)), sprite(21, bake(9.0)),
         sprite(50, vec![place(20, 1, 0.0, ""), SHOW, gone(1), place(21, 1, 5.0, ""), SHOW]), exports(&[(50, "Soldier")]), SHOW];
     let g = import("placing", &tags, Some(&old), "");
-    for (id, name) in [("11", "arm"), ("12", "arm-12"), ("20", "walk_front"), ("21", "walk_back")] { assert_eq!(g.row("names", id)[..4], [id.to_owned(), format!("library/{name}.clip.json"), name.into(), "fla".into()]); }
+    for (id, name) in [("11", "arm"), ("12", "arm-12"), ("20", "walk_front"), ("21", "walk_back")] { assert_eq!(g.row("names", id)[..4], [id.to_owned(), format!("library/{name}.clip.yaml"), name.into(), "fla".into()]); }
     assert_eq!(g.row("names", "20")[5], "in soldier, frame 1");
     assert_eq!(g.row("names", "12")[5], "in walk_front, frame 1 to 2");
     assert_eq!(g.row("names", "50")[2..], ["Soldier", "export", "", "exported as Soldier"]);
@@ -253,14 +253,14 @@ const WORDS: [&str; 6] = ["tell", "board", "write", "hello", "colour", "gotoAndS
 #[test]
 fn words_prove_a_name_when_they_fit_only_one() {
     let (r, g) = by_words("words", vec![says(&WORDS), label("open")], &[wordy(3, "message", SCRIPT, &["open"]), wordy(4, "other", "elsewhere();", &[])]);
-    assert_eq!(r[1..], ["library/message.clip.json", "message", "fla", "", "0 names, 1 script; fits only this"]);
+    assert_eq!(r[1..], ["library/message.clip.yaml", "message", "fla", "", "0 names, 1 script; fits only this"]);
     // The script has its clip, in both places.
     assert_eq!(g.row("library", "7")[8], "references/flash/scripts/library/message.as");
     assert!(g.read("references/flash/scripts/library/message.as").starts_with("// Symbol \"message\", clip library/message. 1 script,"));
 
     // The same twice: neither.
     let (r, g) = by_words("twice", vec![says(&WORDS), label("open")], &[wordy(3, "shoot_front", SCRIPT, &["open"]), wordy(4, "shoot_back", SCRIPT, &["open"])]);
-    assert_eq!(r[1..], ["library/Sprite 7.clip.json", "", "number", "shoot_front / shoot_back", "0 names, 1 script; fits both"]);
+    assert_eq!(r[1..], ["library/Sprite 7.clip.yaml", "", "number", "shoot_front / shoot_back", "0 names, 1 script; fits both"]);
     assert!(g.has("references/flash/pictures/names.png") || g.says.contains("The picture of the clips without a name could not be made"), "{}", g.says);
     assert_eq!(g.row("library", "7")[8], "");
 
@@ -280,7 +280,7 @@ fn words_prove_a_name_when_they_fit_only_one() {
 fn an_exported_name_wins() {
     let old = [wordy(3, "message", SCRIPT, &[])];
     let g = import("exported", &[rect(1), sprite(7, vec![place(1, 1, 0.0, ""), says(&WORDS), SHOW]), exports(&[(7, "ui.Message")]), SHOW], Some(&old), "");
-    assert_eq!(g.row("names", "7")[1..], ["library/ui/Message.clip.json", "ui/Message", "export", "", "exported as ui.Message"]);
+    assert_eq!(g.row("names", "7")[1..], ["library/ui/Message.clip.yaml", "ui/Message", "export", "", "exported as ui.Message"]);
 }
 
 fn some_clips() -> Tags {
@@ -295,24 +295,25 @@ fn a_name_in_the_list_is_given_everywhere() {
     let old = [wordy(3, "shoot", "a1();", &[]), wordy(4, "jump", "b2();", &[])];
     let g = import("list", &some_clips(), Some(&old), "");
     // Somebody worked on a file meanwhile.
-    let hero = g.read("library/Hero.clip.json");
-    g.write("library/Hero.clip.json", &hero.replace("\"name\": \"Layer 1\"", "\"name\": \"mine\""));
+    let hero = g.read("library/Hero.clip.yaml");
+    g.write("library/Hero.clip.yaml", &hero.replace("name: Layer 1", "name: mine # by hand"));
     g.fill("names", "40", 2, "soldier/back/shoot");
     assert!(g.again().starts_with("1 clip has a new name."));
-    assert!(g.has("library/soldier/back/shoot.clip.json") && !g.has("library/Sprite 40.clip.json"));
+    assert!(g.has("library/soldier/back/shoot.clip.yaml") && !g.has("library/Sprite 40.clip.yaml"));
+    assert!(g.read("library/Hero.clip.yaml").contains("name: mine # by hand\n"));
     let hero = g.clip("Hero");
-    assert_eq!((hero.layers[0].name.as_str(), hero.clips().collect::<Vec<_>>()), ("mine", vec!["library/soldier/back/shoot.clip.json", "library/Sprite 41.clip.json"]));
-    assert!(g.read("scenes/main.scene.json").contains("library/soldier/back/shoot.clip.json"));
-    assert_eq!(g.row("names", "40")[1..4], ["library/soldier/back/shoot.clip.json", "soldier/back/shoot", "maker"]);
+    assert_eq!((hero.layers[0].name.as_str(), hero.clips().collect::<Vec<_>>()), ("mine", vec!["library/soldier/back/shoot.clip.yaml", "library/Sprite 41.clip.yaml"]));
+    assert!(g.read("scenes/main.scene.yaml").contains("library/soldier/back/shoot.clip.yaml"));
+    assert_eq!(g.row("names", "40")[1..4], ["library/soldier/back/shoot.clip.yaml", "soldier/back/shoot", "maker"]);
     // Now it is known whose script that is.
-    assert_eq!(g.row("library", "40")[1..9], ["soldier/back/shoot", "maker", "sprite", "library/soldier/back/shoot.clip.json", "1", "", "2", "references/flash/scripts/library/shoot.as"]);
+    assert_eq!(g.row("library", "40")[1..9], ["soldier/back/shoot", "maker", "sprite", "library/soldier/back/shoot.clip.yaml", "1", "", "2", "references/flash/scripts/library/shoot.as"]);
     assert!(g.read("references/flash/scripts/library/shoot.as").starts_with("// Symbol \"shoot\", clip library/soldier/back/shoot. 1 script,"));
     assert_eq!(g.row("library", "41")[8], "");
     // Two change names with each other.
     g.fill("names", "41", 2, "soldier/back/shoot");
     g.fill("names", "40", 2, "arm");
     g.again();
-    assert_eq!(g.clip("Hero").clips().collect::<Vec<_>>(), ["library/arm.clip.json", "library/soldier/back/shoot.clip.json"]);
+    assert_eq!(g.clip("Hero").clips().collect::<Vec<_>>(), ["library/arm.clip.yaml", "library/soldier/back/shoot.clip.yaml"]);
 }
 
 #[test]
@@ -329,8 +330,8 @@ fn a_list_with_a_mistake_changes_nothing() {
     }
     g.fill("names", "42", 2, "");
     // A clip that somebody else made is not written over.
-    g.write("library/arm.clip.json", &g.read("library/Hero.clip.json"));
-    assert!(g.refused().contains("line 3: library/arm.clip.json is there already"));
+    g.write("library/arm.clip.yaml", &g.read("library/Hero.clip.yaml"));
+    assert!(g.refused().contains("line 3: library/arm.clip.yaml is there already"));
     let r = strobe(&["import-swf", "--again", g.dir.to_str().unwrap()]);
     assert_eq!(r.status.code(), Some(1));
 }
@@ -360,7 +361,7 @@ fn what_a_hand_holds_is_one_choice_in_every_movement() {
     assert!(g.says.contains("1 clip is a choice. They are in references/flash/choices.csv.") || g.says.contains("1 clip is a choice. 1 more may be"), "{}", g.says);
     let c = g.clip("gun");
     assert_eq!((c.length, c.labels.len(), options(&c, "look")), (1, 0, LOOKS.map(str::to_owned).to_vec()));
-    assert_eq!(g.row("choices", "library/gun.clip.json"), ["library/gun.clip.json", "6", "yes", "gun.gotoAndStop in 2 places", "", "none / rifle / knife / look-05 / flag"]);
+    assert_eq!(g.row("choices", "library/gun.clip.yaml"), ["library/gun.clip.yaml", "6", "yes", "gun.gotoAndStop in 2 places", "", "none / rifle / knife / look-05 / flag"]);
     assert_eq!(g.row("library", "30")[5], "1 none, 2 rifle, 3-4 knife, 5 look-05, 6 flag");
     assert_eq!(options(&g.clip("Soldier"), "gun").len(), 5);
     // It holds while the soldier stands, walks and shoots.
@@ -369,7 +370,7 @@ fn what_a_hand_holds_is_one_choice_in_every_movement() {
         assert_eq!(g.sees("Soldier", frame, &[]), ["6"]);
     }
     // No copies, and nothing further out than the soldier, who stands in a scene.
-    assert!(!g.read("scenes/main.scene.json").contains("gun"));
+    assert!(!g.read("scenes/main.scene.yaml").contains("gun"));
     assert_eq!(g.read("references/flash/library.csv").matches("Sprite").count(), 6);
 }
 
@@ -377,12 +378,12 @@ fn what_a_hand_holds_is_one_choice_in_every_movement() {
 fn options_and_choices_in_the_list_are_followed() {
     let g = import("options", &soldier(), None, "gun.gotoAndStop(n);");
     // The maker chose something on the stage.
-    let main = g.read("scenes/main.scene.json").replace("\"src\":\"library/Soldier.clip.json\"", "\"src\":\"library/Soldier.clip.json\",\"set\":{\"gun\":\"look-05\"}");
-    g.write("scenes/main.scene.json", &main);
-    let hand = "library/gun.clip.json";
+    let main = g.read("scenes/main.scene.yaml").replace("src: library/Soldier.clip.yaml", "src: library/Soldier.clip.yaml, set: {gun: look-05}");
+    g.write("scenes/main.scene.yaml", &main);
+    let hand = "library/gun.clip.yaml";
     g.fill("choices", hand, 5, "empty / rifle / knife / two swords, crossed / flag");
     g.again();
-    assert!(g.read("scenes/main.scene.json").contains("\"gun\":\"two swords, crossed\""));
+    assert!(g.read("scenes/main.scene.yaml").contains("gun: \"two swords, crossed\""));
     assert_eq!(g.sees("Soldier", 2, &[("gun", "two swords, crossed")]), ["6", "3", "4"]);
     assert_eq!(g.row("library", "30")[5], "1 empty, 2 rifle, 3-4 knife, 5 two swords, crossed, 6 flag");
     // A name too few, one twice, a word that is no answer.
@@ -398,9 +399,9 @@ fn options_and_choices_in_the_list_are_followed() {
     g.fill("choices", hand, 4, "weapon");
     g.again();
     assert_eq!((g.clip("Soldier").settings[0].name.as_str(), g.sees("Soldier", 3, &[("weapon", "flag")])), ("weapon", vec!["6".to_owned(), "5".into()]));
-    assert!(g.read("scenes/main.scene.json").contains("\"weapon\":\"two swords, crossed\""));
+    assert!(g.read("scenes/main.scene.yaml").contains("weapon: \"two swords, crossed\""));
     // It was no choice after all.
-    g.fill("choices", "library/hand.clip.json", 2, "no");
+    g.fill("choices", "library/hand.clip.yaml", 2, "no");
     assert!(g.again().contains("1 clip got its frames back."));
     let c = g.clip("hand");
     assert_eq!((c.length, c.settings.len(), c.labels[2].at, g.clip("Soldier").settings.len()), (6, 0, 3, 0));
@@ -423,7 +424,7 @@ fn states_and_animations_stay_as_they_are() {
     let g = import("states", &t, None, "unit.gotoAndStop(\"walk\"); unit.char.gotoAndStop(2); door.gotoAndStop(2);");
     let unit = g.clip("unit");
     assert_eq!((unit.length, unit.settings.len(), unit.labels.iter().map(|l| l.name.as_str()).collect::<Vec<_>>()), (2, 0, vec!["idle", "walk"]));
-    assert_eq!(g.row("choices", "library/unit.clip.json")[2..4], ["unsure", "unit.gotoAndStop in 1 place; a clip in it moves by itself"]);
+    assert_eq!(g.row("choices", "library/unit.clip.yaml")[2..4], ["unsure", "unit.gotoAndStop in 1 place; a clip in it moves by itself"]);
     assert_eq!((g.clip("blast").length, g.clip("door").length), (8, 2));
     assert_eq!(g.read("references/flash/choices.csv").lines().count(), 2);
     assert!(g.says.contains("0 clips are choices. 1 more may be: look at references/flash/choices.csv."), "{}", g.says);
@@ -432,10 +433,10 @@ fn states_and_animations_stay_as_they_are() {
 #[test]
 fn the_maker_says_what_is_a_choice() {
     let g = import("unsure", &soldier(), None, "");
-    assert_eq!(g.row("choices", "library/gun.clip.json")[2..4], ["unsure", "no script found that chooses"]);
+    assert_eq!(g.row("choices", "library/gun.clip.yaml")[2..4], ["unsure", "no script found that chooses"]);
     assert_eq!(g.clip("gun").length, 6);
     let was = g.sees("Soldier", 2, &[]);
-    g.fill("choices", "library/gun.clip.json", 2, "yes");
+    g.fill("choices", "library/gun.clip.yaml", 2, "yes");
     assert!(g.again().contains("1 clip became a choice."));
     assert_eq!((g.clip("gun").length, g.sees("Soldier", 2, &[]), g.sees("Soldier", 2, &[("gun", "flag")])), (1, was, vec!["6".to_owned(), "5".into()]));
     assert_eq!(g.row("library", "30")[5], "1 none, 2 rifle, 3-4 knife, 5 look-05, 6 flag");
@@ -454,9 +455,9 @@ fn clothes_follow_one_word() {
     let names = |c: &str| g.clip(c).settings.iter().map(|s| s.name.clone()).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
     // A name that every clip has something of already gets a word behind it.
     assert_eq!(names("Hero"), ["arm", "body", "leg", "turnLook"]);
-    let why = g.row("choices", "library/body.clip.json")[3].clone();
+    let why = g.row("choices", "library/body.clip.yaml")[3].clone();
     assert!(why.starts_with("body.gotoAndStop in 1 place; ") && why.ends_with("and 1 more have the same 3 options"), "{why}");
-    let file = |n: &str| format!("library/{n}.clip.json");
+    let file = |n: &str| format!("library/{n}.clip.yaml");
     for p in ["body", "arm", "leg"] { g.fill("choices", &file(p), 4, "clothes"); }
     g.again();
     assert_eq!(names("Hero"), ["clothes", "turnLook"]);
@@ -510,7 +511,7 @@ fn without_a_source_the_swf_can_only_hint() {
     let mut t = soldier();
     t.insert(t.len() - 1, says(&["hero", "gun", "gotoAndStop"]));
     let g = import("hint", &t, None, "");
-    assert_eq!(g.row("choices", "library/gun.clip.json")[2..4], ["unsure", "gun and gotoAndStop are in one script of the .swf"]);
+    assert_eq!(g.row("choices", "library/gun.clip.yaml")[2..4], ["unsure", "gun and gotoAndStop are in one script of the .swf"]);
     assert_eq!(g.clip("gun").length, 6);
     assert_eq!(g.row("names", "50")[2..4], ["Soldier", "export"]);
     assert_eq!(g.row("names", "20")[2..4], ["", "number"]);

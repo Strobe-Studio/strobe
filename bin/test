@@ -30,9 +30,16 @@ fi
 mkdir -p .nsh/shots
 cp -r examples/first-bounce "$work/project"
 STROBE_MUTE=1 STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
+# The window changed a scene that has comments, and kept them.
+if [ -z "${files[*]-}" ] || [[ " ${files[*]} " == *" Play.test.tsx "* ]]; then
+  grep -q '# Written by hand' "$work/project/scenes/hill.scene.yaml"
+  grep -q 'name: sun, x: 100, .*src: library/Sun.clip.yaml} # in the morning' "$work/project/scenes/hill.scene.yaml"
+  grep -q '{id: shape-1, kind: rect' "$work/project/scenes/hill.scene.yaml"
+  echo "Saved YAML scene is right."
+fi
 case " ${files[*]-} " in "  "|*" App.test.tsx "*) ;; *) exit 0 ;; esac
 # The window saved what it drew: two drawings with a smooth in-between.
-grep -q '"at": 21' "$work/project/scenes/test-ride.scene.json"
-grep -q '"tween": "smooth"' "$work/project/scenes/test-ride.scene.json"
+grep -q 'at: 21' "$work/project/scenes/test-ride.scene.yaml"
+grep -q 'tween: smooth' "$work/project/scenes/test-ride.scene.yaml"
 grep -q '# Written in the test' "$work/project/docs/game-design.md"
 echo "Saved scene and document are right."

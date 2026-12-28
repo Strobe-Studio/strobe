@@ -4,11 +4,11 @@ use super::agree::{self, Boxes, Pairs};
 use super::clips::{Book, Fit, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
 use super::scripts::{FOLDER, Link, Old, sheets};
 use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
-use strobe_core::project::{Together, file_name};
+use strobe_core::{scene_text, project::{Together, file_name}};
 use strobe_player::names::stem;
 
 pub const LIST: &str = "references/flash/library.csv";
-const MAIN: &str = "scenes/main.scene.json";
+const MAIN: &str = "scenes/main.scene.yaml";
 
 /// How the names of Flash's own components begin.
 const COMPONENTS: &[&str] = &["UI", "Scroll", "Brdr", "__Packages.mx"];
@@ -138,7 +138,7 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
         let name = format!("{} {id}", sort.word());
         if !names.contains_key(id) && let Some(place) = shelf.place(&name, false) { names.insert(*id, Name { name, from: "number", place }); }
     }
-    let files: BTreeMap<u16, String> = names.iter().map(|(id, n)| (*id, format!("{}.clip.json", n.place))).collect();
+    let files: BTreeMap<u16, String> = names.iter().map(|(id, n)| (*id, format!("{}.clip.yaml", n.place))).collect();
     let called = |id: u16| -> String {
         if id == 0 { return "main".into() }
         if let Some(n) = names.get(&id) { return n.place.trim_start_matches("library/").into() }
@@ -264,7 +264,7 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
     let project = fresh(folder)?;
     let name = begin(&project, &title)?;
     for a in book.movie.art.values() { for (file, text) in a.files.iter().zip(&a.text).filter(|(f, _)| used.contains_key(*f)) { project.add(file, text)?; } }
-    for (path, s) in &made { project.add(path, &s.to_text())?; }
+    for (path, s) in &made { project.add(path, &scene_text::write(path, s, &Default::default()))?; }
     project.add(LIST, &list)?;
     let mut table = Table::new("symbol,file,name,from,maybe,why");
     for (id, n) in &names {

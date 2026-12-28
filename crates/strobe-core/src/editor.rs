@@ -1,8 +1,9 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
-use crate::scene_text::only_shown;
+use crate::scene_text::{self, Notes};
 use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use strobe_player::format::{color, every};
 use strobe_player::hit::{far, hits, off_line};
 use strobe_player::play::{Now, Place};
@@ -89,8 +90,10 @@ pub struct Editor {
     stamp: String,
     saved: Scene,
     conflict: bool,
-    undo: Vec<Scene>,
-    redo: Vec<Scene>,
+    /// The comments in the file, as they belong to the scene now.
+    notes: Arc<Notes>,
+    undo: Vec<(Scene, Arc<Notes>)>,
+    redo: Vec<(Scene, Arc<Notes>)>,
     frame: u32,
     layer: String,
     selected: Vec<String>,
@@ -138,9 +141,9 @@ fn handles(s: &Shape, unit: f32) -> Vec<(Handle, P)> {
 
 impl Editor {
     pub fn open(project: Project, path: &str) -> Result<Self, String> {
-        let (scene, stamp) = project.scene(path)?;
+        let (scene, notes, stamp) = project.noted(path)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, notes: Arc::new(notes), undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
         e.read_art();
         Ok(e)
     }
@@ -160,23 +163,22 @@ impl Editor {
     pub fn run(&mut self, c: Command) -> Result<(), String> {
         let before = self.scene.clone();
         let step = !matches!(c, Command::Pointer { .. } | Command::Undo {} | Command::Redo {} | Command::Save {} | Command::Reload {} | Command::Overwrite {});
-        let (reload, steps) = (matches!(c, Command::Reload {}), self.undo.len());
-        if matches!(c, Command::Undo {} | Command::Redo {}) && let Some(e) = only_shown(&self.path) { return Err(e) }
-        let mut result = self.apply(c).and_then(|()| self.scene.check());
-        if result.is_ok() && !reload && self.scene != before && let Some(e) = only_shown(&self.path) {
-            // A drag ends here, and is no step.
-            self.leave();
-            self.undo.truncate(steps);
-            result = Err(e);
+        // These bring the comments that go with their scene.
+        let whole = matches!(c, Command::Undo {} | Command::Redo {} | Command::Reload {});
+        let notes = self.notes.clone();
+        let result = self.apply(c).and_then(|()| self.scene.check());
+        if result.is_err() { (self.scene, self.notes) = (before, notes); self.tidy(); return result }
+        if self.scene != before {
+            let after = (!whole).then(|| Arc::new(notes.follow(&before, &self.scene)));
+            if step { self.remember(before); }
+            if let Some(n) = after { self.notes = n; }
         }
-        if result.is_err() { self.scene = before; self.tidy(); return result }
-        if step && self.scene != before { self.remember(before); }
         self.tidy();
         result
     }
 
     fn remember(&mut self, before: Scene) {
-        self.undo.push(before);
+        self.undo.push((before, self.notes.clone()));
         if self.undo.len() > UNDO { self.undo.remove(0); }
         self.redo.clear();
     }
@@ -346,8 +348,8 @@ impl Editor {
                 let ids = std::mem::take(&mut self.selected);
                 self.drawing()?.retain(|s| !ids.contains(&s.id));
             }
-            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.scene, s)); self.read_art(); } }
-            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.scene, s)); self.read_art(); } }
+            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { let now = self.swap(s); self.redo.push(now); self.read_art(); } }
+            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { let now = self.swap(s); self.undo.push(now); self.read_art(); } }
             Command::Save {} => return self.save(false),
             Command::Overwrite {} => return self.save(true),
             Command::Reload {} => return self.reload(),
@@ -360,13 +362,15 @@ impl Editor {
         let moved = matches!(&self.drag, Some(Drag::Move { moved: true, .. } | Drag::Handle { moved: true, .. }));
         self.drag = None;
         self.draft = None;
-        if moved && let Some(s) = self.undo.pop() { self.scene = s; }
+        if moved && let Some(s) = self.undo.pop() { self.swap(s); }
     }
+
+    /// Puts another scene with its comments in the place of this one, and gives this one.
+    fn swap(&mut self, (scene, notes): (Scene, Arc<Notes>)) -> (Scene, Arc<Notes>) { (std::mem::replace(&mut self.scene, scene), std::mem::replace(&mut self.notes, notes)) }
 
     fn save(&mut self, over: bool) -> Result<(), String> {
         if !over && !self.dirty() { return Ok(()) }
-        if let Some(e) = only_shown(&self.path) { return Err(e) }
-        match self.project.write(&self.path, &self.scene.to_text(), (!over).then_some(self.stamp.as_str())) {
+        match self.project.write(&self.path, &scene_text::write(&self.path, &self.scene, &self.notes), (!over).then_some(self.stamp.as_str())) {
             Ok(stamp) => { self.stamp = stamp; self.saved = self.scene.clone(); self.conflict = false; Ok(()) }
             Err(e) if e == CHANGED => { self.conflict = true; Ok(()) }
             Err(e) => Err(e),
@@ -374,9 +378,12 @@ impl Editor {
     }
 
     fn reload(&mut self) -> Result<(), String> {
-        let (scene, stamp) = self.project.scene(&self.path)?;
+        let (scene, notes, stamp) = self.project.noted(&self.path)?;
         self.cancel();
         if scene != self.scene { let before = std::mem::replace(&mut self.scene, scene.clone()); self.remember(before); }
+        // Only comments are new. That is no step, so undo must not bring the old ones back.
+        else if notes != *self.notes { for (s, n) in self.undo.iter_mut().chain(&mut self.redo) { *n = Arc::new(n.renew(s, &scene, &notes)); } }
+        self.notes = Arc::new(notes);
         self.read_art();
         (self.saved, self.stamp, self.conflict) = (scene, stamp, false);
         Ok(())

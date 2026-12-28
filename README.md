@@ -55,7 +55,7 @@ target/release/strobe import-swf film.swf my-film          # a new project folde
 target/release/strobe import-swf game.swf my-game --game   # every symbol as a clip
 target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, with the scripts and keys of an older .fla
 target/release/strobe import-swf --again my-game                  # follow the names and choices you wrote into its lists
-target/release/strobe render my-film/scenes/main.scene.json film.mp4 --width 1920
+target/release/strobe render my-film/scenes/main.scene.yaml film.mp4 --width 1920
 target/release/strobe play my-game --script tests/level-1.play.json   # play a game by a script, without a screen
 target/release/strobe play my-game --all                              # every script in tests/
 ```

@@ -273,6 +273,7 @@ fn events(text: &str, parsed: &str, places: Option<&[u32]>) -> Result<Node, Wron
                     ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => Style::Quoted,
                     ScalarStyle::Literal | ScalarStyle::Folded => Style::Rows,
                 };
+                let end = if style == Style::Quoted { closed(text, start).unwrap_or(end) } else { end };
                 if let Some(o) = open.last_mut().filter(|o| !o.list && o.name.is_none()) {
                     if style == Style::Nothing { return wrong(line, "A name is missing before the colon.") }
                     if style == Style::Plain && word == "<<" { return wrong(line, "<< is a mark, and marks are not used here. Put quotes around it.") }
@@ -306,6 +307,21 @@ fn events(text: &str, parsed: &str, places: Option<&[u32]>) -> Result<Node, Wron
         o.entries.push(entry);
     }
     Ok(root.unwrap_or(Node { start: text.len(), end: text.len(), what: What::One(Style::Nothing, String::new()) }))
+}
+
+/// Behind the closing quote of what begins here. The parser counts the comment after it as well.
+fn closed(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let (quote, mut at) = (*bytes.get(start)?, start + 1);
+    loop {
+        match *bytes.get(at)? {
+            b'\\' if quote == b'"' => at += 1,
+            // Two single quotes are one that belongs to the text.
+            b if b == quote => if quote == b'\'' && bytes.get(at + 1) == Some(&quote) { at += 1 } else { return Some(at + 1) },
+            _ => {}
+        }
+        at += 1;
+    }
 }
 
 /// Where nothing is written, its place is right after the colon or the dash.
@@ -349,7 +365,7 @@ fn explained(text: &str, e: &ScanError, open: &[Open]) -> Wrong {
     Wrong { line, says }
 }
 
-fn value(node: &Node, words: bool) -> Value {
+pub(crate) fn value(node: &Node, words: bool) -> Value {
     fn inner(node: &Node, words: bool) -> Value {
         match &node.what {
             What::One(Style::Nothing, _) => Value::Null,
@@ -427,6 +443,80 @@ impl Json<'_> {
     }
 }
 
+// ---- Comments ----
+
+/// What a comment belongs to, as the names that lead there. "3" is also the fourth of a list.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Beside {
+    /// Before the first name, on lines of its own.
+    Top,
+    /// Behind everything.
+    End,
+    /// On a line of its own, before this.
+    Before(Vec<String>),
+    /// At the end of the line on which this begins.
+    After(Vec<String>),
+}
+
+/// Every comment of a text from its # on, in the order of the file.
+pub(crate) fn comments(text: &str, tree: &Node) -> Vec<(Beside, String)> {
+    let (mut out, mut from) = (vec![], 0);
+    let mut words = vec![];
+    spans(text, tree, &mut words);
+    // Between the words are only brackets, dashes, colons and comments.
+    for (start, end) in words.into_iter().chain([(text.len(), text.len())]) {
+        while let Some(at) = text.get(from..start).and_then(|gap| gap.find('#')).map(|i| from + i) {
+            let (line, stop) = (line_start(text, at), line_stop(text, at));
+            let own = text[line..at].trim().is_empty();
+            let first = tree.entries().first().is_none_or(|e| at < e.start);
+            let place = match own {
+                true if first => Beside::Top,
+                true => before(tree, at).map_or(Beside::End, Beside::Before),
+                false => match on_line(tree, line, at) { Some(p) => Beside::After(p), None if first => Beside::Top, None => Beside::End },
+            };
+            out.push((place, text[at..stop].trim_end().to_owned()));
+            from = stop;
+        }
+        from = from.max(end);
+    }
+    out
+}
+
+/// The bytes of all names and single values, in order.
+fn spans(text: &str, node: &Node, out: &mut Vec<(usize, usize)>) {
+    if let What::One(style, _) = &node.what {
+        let head = &text[node.start..line_stop(text, node.start).max(node.start)];
+        match head.find('#') {
+            // Beside the | of a text with rows stands a comment, and not in the text.
+            Some(i) if *style == Style::Rows => out.extend([(node.start, node.start + i), (node.start + head.len(), node.end)]),
+            _ => out.push((node.start, node.end)),
+        }
+    }
+    for e in node.entries() {
+        if e.named > e.start { out.push((e.start, e.named)); }
+        spans(text, &e.node, out);
+    }
+}
+
+/// The outermost thing that begins after a place, or else what the place is in.
+fn before(node: &Node, at: usize) -> Option<Vec<String>> {
+    let i = node.entries().partition_point(|e| e.end() <= at);
+    let e = node.entries().get(i)?;
+    let inner = if e.start >= at { None } else { before(&e.node, at) };
+    Some(std::iter::once(called(node, i)).chain(inner.into_iter().flatten()).collect())
+}
+
+/// What begins first on a line, or else what the line is in.
+fn on_line(node: &Node, line: usize, at: usize) -> Option<Vec<String>> {
+    let i = node.entries().partition_point(|e| e.end() <= line);
+    let e = node.entries().get(i).filter(|e| e.start < at)?;
+    // Beside a dash stands the first name of what it holds.
+    let inner = if e.start < line || e.node.is(Shape::Block) { on_line(&e.node, line, at) } else { None };
+    Some(std::iter::once(called(node, i)).chain(inner.into_iter().flatten()).collect())
+}
+
+fn called(node: &Node, i: usize) -> String { if node.list() { i.to_string() } else { node.entries()[i].name.clone() } }
+
 /// What a word without quotes is.
 pub(crate) fn plain(word: &str) -> Value {
     match word { "true" => return true.into(), "false" => return false.into(), "null" | "~" => return Value::Null, _ => {} }
@@ -463,9 +553,9 @@ fn in_quotes(word: &str) -> String {
     out
 }
 
-fn word(word: &str, strict: bool) -> String { if quoted(word, strict) { in_quotes(word) } else { word.into() } }
+pub(crate) fn word(word: &str, strict: bool) -> String { if quoted(word, strict) { in_quotes(word) } else { word.into() } }
 
-fn name(name: &str, strict: bool) -> String {
+pub(crate) fn name(name: &str, strict: bool) -> String {
     // Bars of a song: 1-2, or 1,3.
     let bars = name.starts_with(|c: char| c.is_ascii_digit()) && name.contains(['-', ',']) && name.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b',');
     if bars && !strict { name.into() } else { word(name, strict) }

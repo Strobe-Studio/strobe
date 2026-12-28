@@ -109,6 +109,8 @@ fn rows_of_text() {
     assert_eq!(read_words(map).unwrap()["rows"], "t.......\n........\n");
     changed(map, &["rows"], Some(json!("..\n\n t")), "# a level\nrows: |-\n  ..\n\n   t\n\n# end\nname: Hill\n");
     changed(map, &["name"], Some(json!("A\nB\n")), "# a level\nrows: |\n  t.......\n  ........\n\n# end\nname: |\n  A\n  B\n");
+    changed("a: \"it's \\\" #\" # keep\nb: 'it''s' # this\n", &["a"], Some(json!(1)), "a: 1 # keep\nb: 'it''s' # this\n");
+    changed("a: \"x\" # keep\nb: 'it''s' # this\n", &["b"], Some(json!("z")), "a: \"x\" # keep\nb: z # this\n");
     changed("a: | # keep\n  x\nb: 1\n", &["a"], Some(json!("z")), "a: z # keep\nb: 1\n");
     changed("a: x # keep\nb: 1\n", &["a"], Some(json!("y\nz")), "a: |- # keep\n  y\n  z\nb: 1\n");
     changed("a: |\n  x\n  y\n", &["b"], Some(json!(1)), "a: |\n  x\n  y\nb: 1\n");

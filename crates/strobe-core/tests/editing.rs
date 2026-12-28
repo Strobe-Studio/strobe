@@ -19,7 +19,7 @@ impl Dir {
 }
 impl Drop for Dir { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
 
-const SCENE: &str = "scenes/scene-1.scene.json";
+const SCENE: &str = "scenes/scene-1.scene.yaml";
 const VIEW: (f32, f32) = (1000.0, 700.0);
 
 fn run(e: &mut Editor, json: &str) { e.run(serde_json::from_str::<Command>(json).unwrap()).unwrap(); }
@@ -132,10 +132,10 @@ fn work_is_never_overwritten_silently() {
     assert_eq!(e.state()["conflict"], true);
     assert!(p.read(SCENE).unwrap().0.contains("Again"));
     run(&mut e, r#"{"do":"overwrite"}"#);
-    assert_eq!((Scene::parse(&p.read(SCENE).unwrap().0).unwrap().length, e.state()["conflict"].clone()), (60, false.into()));
+    assert_eq!((p.scene(SCENE).map(|s| s.0).unwrap().length, e.state()["conflict"].clone()), (60, false.into()));
     // A broken file says so and leaves the scene alone.
     p.write(SCENE, "{ oops", None).unwrap();
-    assert!(e.refresh().unwrap_err().contains("could not be read"));
+    assert!(e.refresh().unwrap_err().contains("is missing"));
     assert_eq!(e.scene.length, 60);
 }
 

@@ -236,8 +236,8 @@ fn check_knows_where_code_belongs() {
     let t = Temp::new(&[]);
     fs::create_dir_all(&t.0).unwrap();
     let p = Project::create(t.0.to_str().unwrap()).unwrap();
-    let clip = fs::read_to_string(t.0.join("scenes/scene-1.scene.json")).unwrap();
-    for (path, text) in [("library/Ball.clip.json", clip.as_str()), ("library/Ball.ts", BALL), ("scenes/scene-1.ts", ""), ("logic/score.ts", ""), ("logic/ai/walk.js", "")] { p.add(path, text).unwrap(); }
+    let clip = fs::read_to_string(t.0.join("scenes/scene-1.scene.yaml")).unwrap();
+    for (path, text) in [("library/Ball.clip.yaml", clip.as_str()), ("library/Ball.ts", BALL), ("scenes/scene-1.ts", ""), ("logic/score.ts", ""), ("logic/ai/walk.js", "")] { p.add(path, text).unwrap(); }
     assert_eq!(check(&p), []);
     for path in ["library/Bal.ts", "scenes/scene-2.ts", "data/rules.ts"] { p.add(path, "").unwrap(); }
     let found: Vec<String> = check(&p).iter().map(|f| f.to_string()).collect();
@@ -266,7 +266,7 @@ fn a_project_opens_as_a_game() {
     let t = Temp::new(&[]);
     fs::create_dir_all(&t.0).unwrap();
     let p = Project::create(t.0.to_str().unwrap()).unwrap();
-    const SCENE: &str = "scenes/scene-1.scene.json";
+    const SCENE: &str = "scenes/scene-1.scene.yaml";
     let steps = |p: &Project| open(p, SCENE).map(|mut g| (0..3).flat_map(|_| g.step(Default::default())).collect::<Vec<_>>());
     // Without code it runs the same way.
     assert_eq!(steps(&p), Ok(vec![]));

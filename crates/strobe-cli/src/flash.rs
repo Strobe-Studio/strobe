@@ -538,7 +538,8 @@ pub fn import(file: &str, folder: &str, from: Option<u32>, to: Option<u32>) -> R
     project.add("strobe.json", &format!("{{\"strobe\": 1, \"name\": {name:?}}}\n"))?;
     let kept: Vec<_> = movie_art.art.values().filter(|a| a.files.iter().any(|f| used.contains(f))).collect();
     for a in &kept { for (file, text) in a.files.iter().zip(&a.text) { project.add(file, text)?; } }
-    project.add("scenes/main.scene.json", &scene.to_text())?;
+    let main = "scenes/main.scene.yaml";
+    project.add(main, &strobe_core::scene_text::write(main, &scene, &Default::default()))?;
 
     let clock = |f: usize| { let s = f as f32 / fps; format!("{}:{:04.1}", (s / 60.0) as u32, s % 60.0) };
     let mut words = String::from("# Lyrics\n\n");

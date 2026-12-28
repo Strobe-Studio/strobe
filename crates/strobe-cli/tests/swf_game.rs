@@ -92,8 +92,8 @@ fn game(name: &str, tags: &[Tag]) -> Got { import(name, tags, &["--game"]) }
 
 impl Got {
     fn read(&self, path: &str) -> String { std::fs::read_to_string(self.dir.join("made").join(path)).unwrap_or_else(|e| panic!("{path}: {e}")) }
-    fn clip(&self, name: &str) -> Scene { Scene::parse(&self.read(&format!("library/{name}.clip.json"))).unwrap() }
-    fn main(&self) -> Scene { Scene::parse(&self.read("scenes/main.scene.json")).unwrap() }
+    fn clip(&self, name: &str) -> Scene { strobe_core::scene_text::read("a.scene.yaml", &self.read(&format!("library/{name}.clip.yaml"))).unwrap() }
+    fn main(&self) -> Scene { strobe_core::scene_text::read("a.scene.yaml", &self.read("scenes/main.scene.yaml")).unwrap() }
     fn has(&self, path: &str) -> bool { self.dir.join("made").join(path).exists() }
     fn notes(&self) -> String { self.read("references/flash/README.md") }
     fn row(&self, symbol: u16) -> String { self.read("references/flash/library.csv").lines().find(|l| l.starts_with(&format!("{symbol},"))).unwrap_or("").to_owned() }
@@ -118,14 +118,14 @@ fn cells(line: &str) -> Vec<String> {
 fn agree(tags: &[Tag], project: &Path, by: f64) -> (usize, f64) {
     let read = |p: &str| std::fs::read_to_string(project.join(p)).unwrap();
     let files: HashMap<u16, (String, String)> = read("references/flash/library.csv").lines().skip(1).map(|l| { let c = cells(l); (c[0].parse().unwrap(), (c[3].clone(), c[4].clone())) }).collect();
-    let clips: HashMap<&str, Scene> = files.values().filter(|f| f.1.ends_with(".clip.json")).map(|f| (f.1.as_str(), Scene::parse(&read(&f.1)).unwrap())).collect();
+    let clips: HashMap<&str, Scene> = files.values().filter(|f| f.1.ends_with(".clip.yaml")).map(|f| (f.1.as_str(), strobe_core::scene_text::read("a.scene.yaml", &read(&f.1)).unwrap())).collect();
     // The box each drawing on its own is drawn for.
     let boxes: HashMap<&str, [f64; 4]> = files.values().filter(|f| f.0 == "shape" && f.1.ends_with(".svg")).map(|f| {
         let svg = read(&f.1);
         let v: Vec<f64> = svg.split('"').nth(3).unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
         (f.1.as_str(), [v[0], v[1], v[2], v[3]])
     }).collect();
-    let main = Scene::parse(&read("scenes/main.scene.json")).unwrap();
+    let main = strobe_core::scene_text::read("a.scene.yaml", &read("scenes/main.scene.yaml")).unwrap();
     let mut lines: Vec<(&Scene, &[Tag])> = vec![(&main, tags)];
     for t in tags { if let Tag::DefineSprite(s) = t && let Some((_, f)) = files.get(&s.id) { lines.push((clips.get(f.as_str()).unwrap_or_else(|| panic!("{} is {f}", s.id)), &s.tags)); } }
     let (mut looked, mut worst) = (0, 0.0f64);
@@ -205,14 +205,14 @@ fn what_only_code_uses_comes_along_under_its_name() {
     ]);
     let grass = g.clip("game/tiles/Grass");
     assert_eq!((grass.length, grass.fps, grass.name.as_str(), grass.labels.iter().map(|l| (l.at, l.name.as_str())).collect::<Vec<_>>()), (2, 24.0, "Grass", vec![(1, "grow"), (2, "rest, still")]));
-    assert_eq!(g.row(3), "3,game.tiles.Grass,export,sprite,library/game/tiles/Grass.clip.json,2,\"1 grow, 2 rest, still\",0");
-    assert_eq!((g.row(4), g.row(5)), ("4,Hero,export,sprite,library/Hero.clip.json,1,,0".into(), "5,hero,export,sprite,library/hero 2.clip.json,1,,0".into()));
+    assert_eq!(g.row(3), "3,game.tiles.Grass,export,sprite,library/game/tiles/Grass.clip.yaml,2,\"1 grow, 2 rest, still\",0");
+    assert_eq!((g.row(4), g.row(5)), ("4,Hero,export,sprite,library/Hero.clip.yaml,1,,0".into(), "5,hero,export,sprite,library/hero 2.clip.yaml,1,,0".into()));
     // One folder, whichever way it is written.
-    assert_eq!(g.row(6), "6,Game.Tiles.Sand,export,sprite,library/game/tiles/Sand.clip.json,1,,0");
+    assert_eq!(g.row(6), "6,Game.Tiles.Sand,export,sprite,library/game/tiles/Sand.clip.yaml,1,,0");
     // A drawing with a name is a clip although it stands nowhere, and so is an empty sprite.
     assert_eq!(on(&g.clip("dot"), 1)[0].src.as_deref(), Some("art/2.svg"));
-    assert_eq!(g.row(7), "7,door,instance,sprite,library/door.clip.json,1,,1");
-    assert_eq!(g.row(8), "8,\"why? \"\"me\"\"\",export,sprite,library/why me.clip.json,1,,0");
+    assert_eq!(g.row(7), "7,door,instance,sprite,library/door.clip.yaml,1,,1");
+    assert_eq!(g.row(8), "8,\"why? \"\"me\"\"\",export,sprite,library/why me.clip.yaml,1,,0");
     assert_eq!(on(&g.main(), 1)[0].name.as_deref(), Some("door"));
     assert_eq!(g.says.lines().next(), Some("ActionScript 2, Flash 8, 24 frames a second, 550 by 400, 8 symbols"));
 }
@@ -228,19 +228,19 @@ fn a_part_is_one_clip_that_all_movements_name() {
         exports(&[(4, "run")]), place(6, 1, at(10.0, 10.0)), SHOW,
     ]);
     for s in [g.clip("Sprite 3"), g.clip("run")] {
-        assert_eq!(s.clips().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), ["library/Shape 1.clip.json", "library/Shape 2.clip.json"]);
+        assert_eq!(s.clips().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), ["library/Shape 1.clip.yaml", "library/Shape 2.clip.yaml"]);
         assert_eq!(s.art().count(), 0);
         // The same one in both frames.
         assert_eq!(on(&s, 1)[0].id, on(&s, 2)[0].id);
     }
-    assert!(g.row(1).ends_with(",2") && g.row(1).contains("Shape 1.clip.json"), "{}", g.row(1));
+    assert!(g.row(1).ends_with(",2") && g.row(1).contains("Shape 1.clip.yaml"), "{}", g.row(1));
     assert_eq!(g.clip("Shape 1").art().collect::<Vec<_>>(), ["art/1.svg"]);
     // Used once, with one frame: a clip all the same. Its drawing stands nowhere else and is drawn where it is.
     let five = g.clip("Sprite 5");
     assert_eq!((on(&five, 1)[0].kind, on(&five, 1)[0].src.as_deref()), (Kind::Art, Some("art/9.svg")));
-    assert!(!g.has("library/Shape 9.clip.json"));
+    assert!(!g.has("library/Shape 9.clip.yaml"));
     let six = on(&g.clip("Sprite 6"), 1);
-    assert_eq!(six.iter().map(|s| s.src.as_deref().unwrap()).collect::<Vec<_>>(), ["library/Sprite 5.clip.json", "library/Sprite 3.clip.json"]);
+    assert_eq!(six.iter().map(|s| s.src.as_deref().unwrap()).collect::<Vec<_>>(), ["library/Sprite 5.clip.yaml", "library/Sprite 3.clip.yaml"]);
 }
 
 #[test]
@@ -359,7 +359,7 @@ fn buttons_have_three_states() {
         place(4, 1, at(0.0, 0.0)), place(5, 2, at(0.0, 50.0)), SHOW,
     ]);
     let shows = |name: &str| { let c = g.clip(name); assert_eq!(c.labels.iter().map(|l| (l.at, l.name.as_str())).collect::<Vec<_>>(), [(1, "up"), (2, "over"), (3, "down")]); (1..=3).map(|f| on(&c, f)[0].src.clone().unwrap()).collect::<Vec<_>>() };
-    let [a, b] = [1, 2].map(|n| format!("library/Shape {n}.clip.json"));
+    let [a, b] = [1, 2].map(|n| format!("library/Shape {n}.clip.yaml"));
     assert_eq!(shows("Button 4"), [a.clone(), b.clone(), a.clone()]);
     assert_eq!(shows("Button 5"), [a, b.clone(), b]);
     assert!(g.notes().contains("The area that can be pressed is left out for now") && g.row(3).is_empty(), "{}", g.notes());
@@ -386,9 +386,9 @@ fn what_cannot_come_along_is_noted() {
     let s = on(&g.main(), 1);
     assert_eq!(s.iter().map(|s| (s.name.as_deref(), s.blend)).collect::<Vec<_>>(), [(Some("playClip"), Blend::Normal), (Some("enemy"), Blend::Normal), (Some("enemy2"), Blend::Normal), (None, Blend::Multiply), (None, Blend::Normal)]);
     // What only the component used went with it.
-    assert!(g.says.contains("components: 3 symbols left out") && !g.has("library/UIScrollBar.clip.json") && g.row(5).is_empty() && g.row(3).is_empty(), "{}", g.says);
+    assert!(g.says.contains("components: 3 symbols left out") && !g.has("library/UIScrollBar.clip.yaml") && g.row(5).is_empty() && g.row(3).is_empty(), "{}", g.says);
     let all = import("components", &tags, &["--game", "--components"]);
-    assert!(all.has("library/UIScrollBar.clip.json") && all.has("library/Sprite 5.clip.json"));
+    assert!(all.has("library/UIScrollBar.clip.yaml") && all.has("library/Sprite 5.clip.yaml"));
 }
 
 #[test]
@@ -414,8 +414,9 @@ fn film() -> Vec<Tag<'static>> {
 fn without_game_it_is_a_film_as_before() {
     let g = import("film", &film(), &[]);
     let mut all = String::new();
-    for f in ["art/1.svg", "art/2-end.svg", "art/2-start.svg", "docs/game-design.md", "scenes/main.scene.json", "strobe.json"] { all += &format!("=== {f}\n{}", g.read(f)); }
-    // Written by the version before --game was there.
+    for f in ["art/1.svg", "art/2-end.svg", "art/2-start.svg", "docs/game-design.md"] { all += &format!("=== {f}\n{}", g.read(f)); }
+    // Written by the version before --game was there, when scenes were JSON.
+    all += &format!("=== scenes/main.scene.json\n{}=== strobe.json\n{}", g.main().to_text(), g.read("strobe.json"));
     assert_eq!(all, include_str!("film-before.txt"));
     assert!(!g.has("library") && !g.has("references"));
 }

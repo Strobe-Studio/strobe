@@ -117,7 +117,7 @@ struct Got { dir: PathBuf, project: Project }
 impl Drop for Got { fn drop(&mut self) { if !std::thread::panicking() && std::env::var("STROBE_KEEP").is_err() { let _ = std::fs::remove_dir_all(&self.dir); } } }
 fn strobe(args: &[&str]) -> Output { Command::new(env!("CARGO_BIN_EXE_strobe")).args(args).output().unwrap() }
 fn text(b: &[u8]) -> String { String::from_utf8_lossy(b).into_owned() }
-fn file(name: &str) -> String { format!("library/{name}.clip.json") }
+fn file(name: &str) -> String { format!("library/{name}.clip.yaml") }
 type Files = BTreeMap<String, Vec<u8>>;
 
 /// Brings the game in and follows the lists, filled in as a person would. `older`: with the .fla.
@@ -152,7 +152,7 @@ fn import(name: &str, older: bool) -> Got {
 
 impl Got {
     fn quiet(&self) { let c = strobe(&["check", self.project.root().to_str().unwrap()]); assert_eq!((c.status.code(), text(&c.stdout)), (Some(0), String::new())); }
-    fn scene(&self, path: &str) -> Scene { Scene::parse(&self.project.read(path).unwrap().0).unwrap() }
+    fn scene(&self, path: &str) -> Scene { strobe_core::scene_text::read("a.scene.yaml", &self.project.read(path).unwrap().0).unwrap() }
     fn table(&self, list: &str) -> Vec<Vec<String>> {
         self.project.read(&format!("references/flash/{list}.csv")).unwrap().0.lines().skip(1).map(|l| {
             let (mut out, mut inside) = (vec![String::new()], false);
@@ -215,7 +215,7 @@ impl Got {
         for (row, (_, name)) in MOVES.iter().enumerate() {
             let first = hero.labels.iter().find(|l| l.name == *name).unwrap().at;
             for f in 1..=long[row] {
-                let mut s = Shape { src: Some(format!("library/Hero@{f}.clip.json")), play: Play::Hold, first, ..Shape::new(format!("{row}-{f}"), Kind::Clip, cell[0] * (f - 1) as f32 + ROOM, cell[1] * row as f32 + ROOM, hero.size[0], hero.size[1]) };
+                let mut s = Shape { src: Some(format!("library/Hero@{f}.clip.yaml")), play: Play::Hold, first, ..Shape::new(format!("{row}-{f}"), Kind::Clip, cell[0] * (f - 1) as f32 + ROOM, cell[1] * row as f32 + ROOM, hero.size[0], hero.size[1]) };
                 s.set = set.iter().map(|(a, b)| (a.to_string(), (*b).into())).collect();
                 shapes.push(s);
             }
@@ -226,7 +226,7 @@ impl Got {
         for f in 1..=long.into_iter().max().unwrap() {
             let mut h = hero.clone();
             for s in h.layers.iter_mut().flat_map(|l| &mut l.keys).flat_map(|k| &mut k.shapes) { (s.play, s.first) = (Play::Hold, f); }
-            library.clips.insert(format!("library/Hero@{f}.clip.json"), Arc::new(h));
+            library.clips.insert(format!("library/Hero@{f}.clip.yaml"), Arc::new(h));
         }
         scene.layers[0].keys[0].shapes = shapes;
         Sheet { scene, library, long }
@@ -360,7 +360,7 @@ fn a_part_is_one_file_that_all_movements_name() {
         let all = g.files();
         for (id, part) in PARTS {
             for (_, m) in MOVES { assert!(g.scene(&file(m)).clips().any(|c| c == file(part)), "{m} does not name {part}"); }
-            assert_eq!(all.keys().filter(|f| f.to_lowercase().contains(&format!("/{part}"))).filter(|f| f.ends_with(".clip.json")).count(), 1);
+            assert_eq!(all.keys().filter(|f| f.to_lowercase().contains(&format!("/{part}"))).filter(|f| f.ends_with(".clip.yaml")).count(), 1);
             // Its drawings, each in one file that only this clip names.
             let own: Vec<&String> = all.keys().filter(|f| f.strip_prefix("art/").and_then(|f| f.strip_suffix(".svg")?.parse::<u16>().ok()).is_some_and(|n| n / 10 == id)).collect();
             assert_eq!(own.len(), match part { "head" => 1, "hand" => 4, _ => 3 });
@@ -374,7 +374,7 @@ fn a_part_is_one_file_that_all_movements_name() {
             }
         }
         // The main scene has the character once.
-        assert_eq!(g.scene("scenes/main.scene.json").instances().filter(|s| s.src.as_deref() == Some(&file("Hero"))).count(), 1);
+        assert_eq!(g.scene("scenes/main.scene.yaml").instances().filter(|s| s.src.as_deref() == Some(&file("Hero"))).count(), 1);
     }
 }
 
@@ -469,7 +469,7 @@ fn what_it_holds_and_wears_is_said_once() {
             }
             assert_eq!(now.drawings(), want, "{held}, {clothes}");
             // Nothing has moved.
-            for (a, b) in plain.seen().iter().filter(|s| s.src.ends_with(".clip.json")).zip(now.seen().iter().filter(|s| s.src.ends_with(".clip.json"))) { assert!(a.src == b.src && a.cell == b.cell && a.to == b.to); }
+            for (a, b) in plain.seen().iter().filter(|s| s.src.ends_with(".clip.yaml")).zip(now.seen().iter().filter(|s| s.src.ends_with(".clip.yaml"))) { assert!(a.src == b.src && a.cell == b.cell && a.to == b.to); }
         } }
         let Some(a) = shot else { return };
         let held = g.sheet(&[("hand", "gun")]);
@@ -481,9 +481,9 @@ fn what_it_holds_and_wears_is_said_once() {
         one_above_the_other(&g, &both, "both.png", ["plain.png", "both-set.png"]);
 
         // On the character in the main scene it is one line.
-        let main = "scenes/main.scene.json";
+        let main = "scenes/main.scene.yaml";
         let (old, stamp) = g.project.read(main).unwrap();
-        let mut scene = Scene::parse(&old).unwrap();
+        let mut scene = strobe_core::scene_text::read("a.scene.yaml", &old).unwrap();
         for s in scene.layers.iter_mut().flat_map(|l| &mut l.keys).flat_map(|k| &mut k.shapes) { if s.src.as_deref() == Some(&file("Hero")) { s.set = [("hand", "bell"), ("clothes", "blue")].map(|(a, b)| (a.to_owned(), b.into())).into(); } }
         let was = g.files();
         g.project.write(main, &scene.to_text(), Some(&stamp)).unwrap();

@@ -4,8 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use strobe_core::settings::{File, From, Home, Kind, Place, SETTINGS, Setting};
-use strobe_core::{Project, Settings, check, yaml};
+use strobe_core::settings::{File, From, Home, Kind, Place, NAMED, SETTINGS, Setting, keep, recall};
+use strobe_core::{Drawing, Editor, Project, Settings, check, project::new_scene, yaml};
+use strobe_player::Scene;
 
 struct Room { dir: PathBuf, home: Home }
 impl Room {
@@ -31,7 +32,7 @@ fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(D
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 15);
+    assert_eq!(SETTINGS.len(), 21);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {
@@ -46,14 +47,19 @@ fn every_default_is_right() {
         assert_eq!(SETTINGS.iter().filter(|o| o.name == d.name).count(), 1);
     }
     assert!(s.all().iter().all(|g| g.from == From::Default && !g.changed));
+    // The names that come with Strobe are right, and nothing in them is out of reach.
+    for (name, value) in NAMED {
+        r.open().set(name, Some(yaml::read(value).unwrap()), Place::Mine).unwrap();
+        assert_eq!(s.get(name).unwrap().value, yaml::read(value).unwrap(), "{name}");
+    }
     // A written one stays when its default is put in, and the whole file with explanations is right.
-    for file in [File::Preferences, File::Project] {
+    for file in [File::Preferences, File::Layouts, File::Project] {
         let text = s.explained(file);
         let r = Room::new("explained");
-        fs::write(if file == File::Project { r.dir.join("film/strobe.yaml") } else { r.mine() }, &text).unwrap();
+        fs::write(if file == File::Project { r.dir.join("film/strobe.yaml") } else { r.home.config.join(file.name()) }, &text).unwrap();
         let s = r.open();
         assert_eq!(told(&s), Vec::<String>::new(), "{text}");
-        let there = SETTINGS.iter().filter(|d| if file == File::Preferences { d.place != Place::Project } else { d.place != Place::Mine }).count();
+        let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && d.part != "Layouts" }).count();
         assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - usize::from(file == File::Project), there), "{text}");
     }
 }
@@ -259,4 +265,58 @@ fn games_carry_no_yaml() {
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(out.status.success() && text.contains("strobe-player"), "{}", String::from_utf8_lossy(&out.stderr));
     for bad in ["saphyr", "strobe-core"] { assert!(!text.contains(bad), "{bad} would be in every game"); }
+}
+
+#[test]
+fn layouts_come_with_strobe_and_can_be_written_over() {
+    let r = Room::new("layouts");
+    let file = r.home.config.join("layouts.yaml");
+    let names = |s: &Settings| { let mut n: Vec<String> = s.all().into_iter().filter_map(|g| Some(g.name.strip_prefix("layouts.")?.strip_suffix(".panel")?.to_owned())).collect(); n.dedup(); n };
+    let whole = |s: &Settings, n: &str| ["panel", "width", "show", "share", "split", "footer"].map(|f| s.get(&format!("layouts.{n}.{f}")).unwrap().value).to_vec();
+    let mut s = r.open();
+    assert_eq!(names(&s), ["Drawing", "Code", "Directing"]);
+    assert_eq!(whole(&s, "Drawing"), [json!("right"), json!(276), json!("both"), json!(0.45), json!("none"), json!(true)]);
+    assert_eq!(whole(&s, "Code"), [json!("left"), json!(260), json!("files"), json!(0.45), json!("none"), json!(true)]);
+    assert_eq!(whole(&s, "Directing"), [json!("right"), json!(276), json!("files"), json!(0.45), json!(0.45), json!(true)]);
+    fs::write(&file, "# mine\nNight: { split: 0.9 } # dark\nCode:\n  width: 300 # wide\n").unwrap();
+    settle(&mut s);
+    assert_eq!(told(&s), ["layouts.yaml:2: layouts.Night.split is 0.9. It takes a number from 0.2 to 0.8, or none."]);
+    assert_eq!(names(&s), ["Drawing", "Code", "Directing", "Night"]);
+    assert_eq!(whole(&s, "Code")[..2], [json!("left"), json!(300)]);
+    s.set("layouts.\"Code\".width", Some(json!(320)), Place::Mine).unwrap();
+    s.set("layouts.\"Night\".split", Some(json!("none")), Place::Mine).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "# mine\nNight: { split: \"none\" } # dark\nCode:\n  width: 320 # wide\n");
+}
+
+#[test]
+fn new_scenes_and_shapes_follow_the_settings() {
+    let r = Room::new("new");
+    let of = |s: Scene| (s.size, s.fps, s.length);
+    assert_eq!(new_scene("A", &r.open()), Scene::new("A"));
+    assert_eq!(Drawing::of(&r.open()), Drawing::default());
+    fs::write(r.mine(), "scene: { size: [100, 200], speed: 12.5 }\ndrawing: { outline: \"#ff0000\", fill: none, width: 9 }\n").unwrap();
+    fs::write(r.dir.join("film/strobe.yaml"), "strobe: 1\nscene: { size: [640, 360], length: 10 }\ndrawing: { opacity: 0.5 }\n").unwrap();
+    let scene = new_scene("A", &r.open());
+    assert_eq!(of(scene.clone()), ([640.0, 360.0], 12.5, 10));
+    let p = r.project();
+    p.add("scenes/a.scene.json", &scene.to_text()).unwrap();
+    let mut e = Editor::open(p, "scenes/a.scene.json", Drawing::of(&r.open())).unwrap();
+    let run = |e: &mut Editor, c: serde_json::Value| e.run(serde_json::from_value(c).unwrap()).unwrap();
+    run(&mut e, json!({ "do": "tool", "tool": "ellipse" }));
+    for (phase, at) in [("down", 200), ("move", 260), ("up", 260)] { run(&mut e, json!({ "do": "pointer", "phase": phase, "x": at, "y": at, "w": 700, "h": 420, "shift": false })); }
+    let shape = &e.scene.layers[0].keys[0].shapes[0];
+    assert_eq!((shape.fill.clone(), shape.stroke.as_deref(), shape.width, shape.opacity), (None, Some("#ff0000"), 9.0, 0.5));
+}
+
+#[test]
+fn what_is_remembered_is_read_back() {
+    let r = Room::new("state");
+    let file = r.home.project(&r.dir.join("film"));
+    assert_eq!(recall(&file), None);
+    let what = json!({ "folder": "/x: y", "sides": [{ "tabs": ["docs/a.md", "docs/#b.md"], "on": "docs/a.md" }, { "tabs": [], "on": null }], "front": 0, "folders": { "audio": "closed" }, "loop": true, "export-to": null });
+    keep(&file, &what).unwrap();
+    assert_eq!(recall(&file), Some(what), "{}", fs::read_to_string(&file).unwrap());
+    for bad in ["", "sides: [", "a: b: c"] { fs::write(&file, bad).unwrap(); assert_eq!(recall(&file), None, "{bad}"); }
+    // Nobody is told: it is no setting.
+    assert_eq!(told(&r.open()), Vec::<String>::new());
 }

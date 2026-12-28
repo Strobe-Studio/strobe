@@ -8,12 +8,17 @@ use crate::open;
 use nsh_core::JsonValue;
 use nsh_gpu::{GpuFrame, GpuRenderer};
 use serde_json::json;
+use std::sync::Mutex;
 use std::time::Instant;
 use strobe_gpu::Board;
 use strobe_player::{Now, Painter, clock::Clock};
 
-/// The dark around a scene, the same as the window's.
-pub const AROUND: [f32; 3] = [23.0 / 255.0, 24.0 / 255.0, 28.0 / 255.0];
+/// The window's own dark. It shows through when the color around a scene is not solid.
+const DARK: [f32; 3] = [23.0 / 255.0, 24.0 / 255.0, 28.0 / 255.0];
+/// The color around a scene: stage.around.
+static AROUND: Mutex<[f32; 3]> = Mutex::new(DARK);
+pub fn around() -> [f32; 3] { *AROUND.lock().unwrap_or_else(|e| e.into_inner()) }
+pub fn surround(c: [f32; 4]) { *AROUND.lock().unwrap_or_else(|e| e.into_inner()) = [0, 1, 2].map(|i| c[i] * c[3] + DARK[i] * (1.0 - c[3])); }
 
 /// Puts a painter's picture on a view. The stage and the game both draw through this.
 #[derive(Default)]
@@ -59,10 +64,10 @@ impl GpuRenderer for Stage {
                 // Clips that are there all along do not start again with the scene.
                 playing = Some(Now { frame: now, passed: clock.round.wrapping_mul(e.scene.length).wrapping_add(now - 1), fps: e.scene.fps });
             }
-            e.paint(&mut self.painter, size.0 as f32, size.1 as f32, self.ratio, playing);
+            e.paint(&mut self.painter, size.0 as f32, size.1 as f32, self.ratio, around(), playing);
         } else { self.painter.begin([0.0, 0.0], 1.0); }
 
-        self.sheet.draw(frame, AROUND, &mut self.painter);
+        self.sheet.draw(frame, around(), &mut self.painter);
         let Some((now, round, ended)) = showing else { return };
         if (now, round) != self.told { self.told = (now, round); frame.emit("frame", json!({ "frame": now, "round": round })); }
         if ended && !self.ended { self.ended = true; frame.emit("ended", json!({ "frame": now })); }

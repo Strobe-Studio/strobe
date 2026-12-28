@@ -33,7 +33,9 @@ cp -r examples/first-bounce "$work/project"
 cp -r examples/first-bounce "$work/project-old"
 rm "$work/project-old/strobe.yaml"
 printf '{"strobe": 1, "name": "An older film", "kept": [1.0]}\n' >"$work/project-old/strobe.json"
-STROBE_MUTE=1 STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
+# Each start of the window remembers things in a folder of its own, all of them in here.
+mkdir "$work/tmp"
+TMPDIR="$work/tmp" STROBE_STATE=fresh STROBE_MUTE=1 STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
 # The window changed a scene that has comments, and kept them.
 if [ -z "${files[*]-}" ] || [[ " ${files[*]} " == *" Play.test.tsx "* ]]; then
   grep -q '# Written by hand' "$work/project/scenes/hill.scene.yaml"

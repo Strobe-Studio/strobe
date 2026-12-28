@@ -1,11 +1,24 @@
-// The right panel: the files, what is selected, or both at once.
+// The panel at the right or left: the files, what is selected, or both at once.
 import { Text, View } from "nsh";
 import { Files } from "./files";
 import { Properties } from "./properties";
-import { panelBoth, panelShare, panelTab, remember, stageOn } from "./tabs";
+import { fitPanel, panelBoth, panelShare, panelSide, panelTab, panelWidth, remember, stageOn } from "./tabs";
 import { Handle, IconButton, RING } from "./ui";
 
-export const PANEL = 276;
+/** The border between the panel and the page. */
+export function PanelEdge() {
+  return (
+    <Handle
+      label="Resize the panel"
+      class="top-0 bottom-0 w-2"
+      style={{ [panelSide()]: panelWidth() - 4 }}
+      onMove={(by) => {
+        panelWidth.update((w) => fitPanel(w + (panelSide() === "left" ? by : -by)));
+        remember();
+      }}
+    />
+  );
+}
 
 export function Panel() {
   let height = 1;
@@ -29,7 +42,7 @@ export function Panel() {
     </View>
   );
   return (
-    <View class="bg-card" style={{ width: PANEL }}>
+    <View testID="panel" class="bg-card" style={{ width: panelWidth() }}>
       <View class="h-10 px-1.5 flex-row items-center gap-1 border-b border-sidebar">
         <View role="tablist" accessibilityLabel="Panel" class="flex-1 flex-row gap-1">
           {tab("files", "Files", files)}

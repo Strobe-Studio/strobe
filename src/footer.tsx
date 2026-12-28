@@ -5,7 +5,8 @@ import { openPath } from "nsh/desktop";
 import { copyPath, openOutside, reveal } from "./files";
 import { Icon } from "./icons";
 import { caret, pictureSize, sized } from "./pages";
-import { cancelExport, captionsOn, infoOf, isDrawing, job, problems, project, scene, sizeOf, tell, textOf } from "./studio";
+import { mistakes } from "./settings";
+import { cancelExport, captionsOn, infoOf, isDrawing, job, type Problem, problems, project, scene, sizeOf, tell, textOf } from "./studio";
 import { inFront as front, isFile, isUnsaved, kindOf, nameOf, open } from "./tabs";
 import { IconButton, RING } from "./ui";
 
@@ -75,7 +76,14 @@ function Facts() {
 }
 
 function Problems() {
-  const n = () => problems().length;
+  /** Your own settings files are no files of the project, so they come beside its problems. */
+  const all = computed((): Problem[] => [...mistakes(), ...problems()]);
+  const n = () => all().length;
+  const show = (p: Problem) => {
+    if (p.file) void openPath(p.file).catch(() => tell(`No app on this computer opens ${p.path}.`));
+    else if (project()?.files.some((f) => f.path === p.path)) open(p.path);
+    else tell(`${p.path} cannot be opened here.`);
+  };
   return (
     <Popover
       placement="top"
@@ -83,7 +91,7 @@ function Problems() {
       offset={6}
       popupClass="w-[460px] py-1.5 rounded-lg border border-border bg-popover shadow-xl"
       trigger={
-        <View role="button" accessibilityLabel={n() ? count(n(), "problem") : "No problems"} class={`h-5 px-1.5 flex-row items-center gap-1 rounded hover:bg-muted aria-expanded:bg-muted ${RING}`}>
+        <View testID="problems" role="button" accessibilityLabel={n() ? count(n(), "problem") : "No problems"} class={`h-5 px-1.5 flex-row items-center gap-1 rounded hover:bg-muted aria-expanded:bg-muted ${RING}`}>
           <Icon name="warn" size={13} class={n() ? "tint-primary" : "tint-muted-foreground"} />
           <Text class="text-xs" classList={{ "text-foreground": !!n(), "text-muted-foreground": !n() }}>{String(n())}</Text>
         </View>
@@ -91,8 +99,8 @@ function Problems() {
     >
       {n() ? (
         <Scroll class="max-h-[320px]">
-          {problems().map((p) => (
-            <View role="button" accessibilityLabel={`${p.path}: ${p.says}`} onPress={() => (project()?.files.some((f) => f.path === p.path) ? open(p.path) : tell(`${p.path} cannot be opened here.`))} class={`mx-1.5 px-2.5 py-1.5 gap-0.5 rounded-md hover:bg-accent ${RING}`}>
+          {all().map((p) => (
+            <View role="button" accessibilityLabel={`${p.path}: ${p.says}`} onPress={() => show(p)} class={`mx-1.5 px-2.5 py-1.5 gap-0.5 rounded-md hover:bg-accent ${RING}`}>
               <Text class="text-sm text-foreground">{p.says}</Text>
               <Text class="text-xs text-muted-foreground truncate">{p.line ? `${p.path}, line ${p.line}` : p.path}</Text>
             </View>

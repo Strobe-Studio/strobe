@@ -10,7 +10,7 @@ strobe settings get <name>
 strobe settings set <name> <value>       --here: for this project
 strobe settings unset <name>             back to the default, or to yours with --here
 strobe settings check                    every mistake, with its line
-strobe settings example <file>           a whole file with explanations: preferences or project
+strobe settings example <file>           a whole file with explanations: preferences, layouts or project
 strobe settings files                    where each file lies, and whether it is there
 --json goes with each";
 
@@ -91,7 +91,7 @@ fn written(g: &Got) -> String { match (&g.file, g.line) { (Some(f), Some(n)) => 
 /// All there is to know about a setting.
 fn whole(all: &Settings, s: &Setting, g: &Got) -> Value {
     let mut v = json!(g);
-    (v["default"], v["about"], v["takes"], v["part"]) = (all.usual(s), s.about.into(), s.kind.takes().into(), s.part.into());
+    (v["default"], v["about"], v["takes"], v["part"]) = (all.usual(s, &g.name), s.about.into(), s.kind.takes().into(), s.part.into());
     v["place"] = match s.place { Place::Mine => "mine", Place::Project => "project", Place::Both => "both" }.into();
     v
 }

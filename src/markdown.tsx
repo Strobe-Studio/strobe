@@ -4,28 +4,31 @@ import { Editor, type EditorDecoration, type EditorRef, type EditorSelection } f
 import { Lines, type Look } from "./markdown-lines";
 import { type Change, enter, isItem, move } from "./markdown-lists";
 
+// The sizes here are for look.text at 14. Others are scaled from them.
 const COLUMN = 590; // About 64 characters of 15 pixels.
 const INSET = 16; // From the coloured edge of a quote to its text.
 const AROUND = 200; // In a long document, how many lines above and below the view are formatted.
 const CODE = "ui-monospace";
 // Yellow for the marks and what must be, red for what to avoid.
 const HOT = "text-amber-600 dark:text-[#ffcf3f]";
-const BOX = "h-[15px] w-[15px] mr-2 items-center justify-center rounded-[4px] border text-[11px] font-bold";
+const sized = (points: number, scale: number) => Math.round(points * scale);
+const box = (scale: number) => `h-[${sized(15, scale)}px] w-[${sized(15, scale)}px] mr-2 items-center justify-center rounded-[4px] border text-[${sized(11, scale)}px] font-bold`;
 
 /** A background behind whole rows. It starts in the margin, where a quote has its coloured edge. */
 const behind = (color: string, edge = "") => ({ lineClass: `right-[-${INSET}px] ${color}`, gutter: { class: `${color} ${edge}` } });
 // The row itself has the size too. Otherwise nsh sets its letters now on the line of 15 pixel text, now on their own.
 const heading = (fontSize: number) => ({ fontSize, fontWeight: 700 as const, lineClass: `text-[${fontSize}px]` });
 
-const LOOKS: Record<Look | "row", Omit<EditorDecoration, "range">> = {
+/** How everything looks in text of this size: 1 is the size it was made for. */
+const looks = (scale: number): Record<Look | "row", Omit<EditorDecoration, "range">> => ({
   // nsh 0.11 on Linux drops the last word of a wrapped row that is as wide as the text area: its letters draw a little
   // wider than they were measured, so the word goes to a second line that never shows. Rows that reach into
   // the margin have room for the difference. Only a decoration can do this, the editor's own `line` class is lost.
   row: { lineClass: `right-[-${INSET}px]`, gutter: { class: "bg-transparent" } },
-  h1: heading(27),
-  h2: heading(20),
-  h3: heading(17),
-  h4: heading(15),
+  h1: heading(sized(27, scale)),
+  h2: heading(sized(20, scale)),
+  h3: heading(sized(17, scale)),
+  h4: heading(sized(15, scale)),
   mark: { class: `${HOT} opacity-85` },
   hide: { label: "" },
   bold: { fontWeight: 700 },
@@ -34,9 +37,9 @@ const LOOKS: Record<Look | "row", Omit<EditorDecoration, "range">> = {
   code: { fontFamily: CODE, class: "bg-foreground/10" },
   link: { class: "underline decoration-[#ffcf3f] underline-offset-[3px]" },
   number: { class: "text-muted-foreground" },
-  bullet: { label: "•", labelClass: "w-[10px] text-muted-foreground" },
-  todo: { label: "", labelClass: `${BOX} border-muted-foreground` },
-  done: { label: "✓", labelClass: `${BOX} border-[#ffcf3f] bg-[#ffcf3f] text-[#1d1d1f]` },
+  bullet: { label: "•", labelClass: `w-[${sized(10, scale)}px] text-muted-foreground` },
+  todo: { label: "", labelClass: `${box(scale)} border-muted-foreground` },
+  done: { label: "✓", labelClass: `${box(scale)} border-[#ffcf3f] bg-[#ffcf3f] text-[#1d1d1f]` },
   doneText: { class: "line-through text-muted-foreground" },
   quote: behind("bg-transparent", "border-l-[3px] border-muted-foreground/50"),
   must: behind("bg-[#ffcf3f]/10", "border-l-[3px] border-[#ffcf3f]"),
@@ -44,33 +47,35 @@ const LOOKS: Record<Look | "row", Omit<EditorDecoration, "range">> = {
   mustTitle: { label: "Must", labelClass: `font-bold ${HOT}` },
   avoidTitle: { label: "Avoid", labelClass: "font-bold text-red-600 dark:text-[#e58a7f]" },
   rule: { lineClass: "right-0 border-b border-border" },
-  block: { fontFamily: CODE, fontSize: 13, ...behind("bg-foreground/5") },
-  table: { fontFamily: CODE, fontSize: 13 },
+  block: { fontFamily: CODE, fontSize: sized(13, scale), ...behind("bg-foreground/5") },
+  table: { fontFamily: CODE, fontSize: sized(13, scale) },
   faint: { class: "text-muted-foreground" },
-};
+});
 const at = (line: number, from: number, to: number) => ({ start: { line, column: from }, end: { line, column: to } });
 const NOTHING: EditorDecoration = { range: at(0, 0, 0) };
 
 /**
  * The editor draws a row again only when the numbers of its decorations change, not when a decoration looks different.
- * So a number keeps its look for good: each look has its own places in the list, and unused ones are empty.
+ * So a number keeps its look for good: each look has its own places in the list, in each size, and unused ones are empty.
  */
 function places() {
   const owned = new Map<string, number[]>();
   let size = 0;
-  return (parts: { look: Look | "row"; range: EditorDecoration["range"] }[]) => {
+  return (parts: { look: Look | "row"; range: EditorDecoration["range"] }[], scale: number) => {
+    const how = looks(scale);
+    const key = (look: string) => `${look} ${scale}`;
     const used = new Map<string, number>();
     for (const { look } of parts) used.set(look, (used.get(look) ?? 0) + 1);
     for (const [look, count] of used) {
-      const own = owned.get(look) ?? [];
+      const own = owned.get(key(look)) ?? [];
       while (own.length < count) own.push(size++);
-      owned.set(look, own);
+      owned.set(key(look), own);
     }
     const list = new Array<EditorDecoration>(size).fill(NOTHING);
     for (const { look, range } of parts) {
       const left = used.get(look)! - 1;
       used.set(look, left);
-      list[owned.get(look)![left]] = { ...LOOKS[look], range };
+      list[owned.get(key(look))![left]] = { ...how[look], range };
     }
     return list;
   };
@@ -83,6 +88,8 @@ export type MarkdownEditorProps = {
   /** Ctrl+click on a link: the name in [[name]], or the address. */
   onLink?: (name: string) => void;
   label?: string;
+  /** How large the text is, beside the size it was made for. */
+  scale?: number;
 };
 
 export function MarkdownEditor(props: MarkdownEditorProps) {
@@ -97,7 +104,8 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   lines.take(text());
 
   const width = signal(0);
-  const side = computed(() => Math.max(24, Math.round((width() - COLUMN) / 2)));
+  const scale = () => props.scale ?? 1;
+  const side = computed(() => Math.max(24, Math.round((width() - COLUMN * scale()) / 2)));
   const focused = signal(false);
   const carets = signal<EditorSelection[]>([]);
   // The lines that show their marks, as text so that moving within a line changes nothing.
@@ -122,7 +130,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
       const { look, from: a, to: b } = lines.read[line].heading!;
       parts.push({ look, range: at(line, a, b) });
     }
-    return place(parts);
+    return place(parts, scale());
   });
 
   const linkAt = (line: number, column: number) => lines.read[line]?.links.find((l) => column >= l.from && column < l.to);
@@ -270,8 +278,8 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
         decorations={decorations()}
         softWrap
         fontFamily="system-ui"
-        fontSize={15}
-        lineHeight={25}
+        fontSize={sized(15, scale())}
+        lineHeight={sized(25, scale())}
         lineNumbers={false}
         folding={false}
         indentGuides={false}

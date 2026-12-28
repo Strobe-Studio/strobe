@@ -1,9 +1,10 @@
-// The tabs: what is open, where, and what is in front. Remembered for each project.
+// The tabs: what is open, where, and what is in front, and how the window is laid out around them. Both are remembered.
 import { batch, computed, effect, linkedSignal, signal, Storage } from "nsh";
-import { Application, FileDialog } from "nsh/desktop";
+import { Application, FileDialog, openPath, type WindowMode, type WindowPlacement } from "nsh/desktop";
+import { type Layout, layouts, lookAtSettings, mistakes, nextMistake, setSetting, setting, wordsOf } from "./settings";
 import { endGame, game, inView, restartGame, startGame } from "./game";
 import {
-  cancelExport, DRAWING, drawingOf, dropScene, dropText, enter, isDrawing, isGone, job, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene,
+  attempt, cancelExport, captionsOn, DRAWING, drawingOf, dropScene, dropText, enter, isDrawing, isGone, isTest, job, keep, keepNow, type Kind, lastScene, looping, lookForProblems, lookOutside, make, message, openText, play, playing, project, remembered, saveAll, scene, startupProject, stop, tell, unsaved, unsavedScenes, textOf, useScene, useState,
 } from "./studio";
 
 /** One side of the window: its tabs, and the one in front. */
@@ -15,7 +16,12 @@ export const focused = signal(0);
 /** How much of the width the left pane has. */
 export const ratio = signal(0.5);
 export const panelOn = signal(true);
-/** What the right panel shows, or both at once, and then how much of its height Files has. */
+export const panelSide = signal<"right" | "left">("right");
+const PANEL = 276;
+export const panelWidth = signal(PANEL);
+export const fitPanel = (width: number) => Math.min(480, Math.max(200, width));
+export const footerOn = signal(true);
+/** What the panel shows, or both at once, and then how much of its height Files has. */
 export const panelTab = signal<"files" | "properties">("files");
 export const panelBoth = signal(false);
 export const panelShare = signal(0.45);
@@ -29,7 +35,7 @@ export const menuOn = signal(false);
 export const finderOn = signal(false);
 export const keysOn = signal(false);
 /** What is being given a name. */
-export const naming = signal<"doc" | "scene" | null>(null);
+export const naming = signal<"doc" | "scene" | "layout" | null>(null);
 
 /** The tab of the running game. No file has such a path. */
 export const PLAY = "//Play";
@@ -257,16 +263,104 @@ export function add(kind: "doc" | "scene", name: string): boolean {
 
 // ---- the project ----
 
-type Saved = { panes: Pane[]; focused: number; ratio: number; both?: boolean; share?: number; folders?: Record<string, boolean>; loop?: boolean; exportDir?: string | null };
+/** What window.yaml holds: the last project, where the window is, and the layout as it is now. */
+type KeptWindow = { project: string; window: { mode: WindowMode; x: number; y: number; width: number; height: number }; layout: Omit<Layout, "name"> };
+/** What is kept for each project. */
+type KeptProject = { folder: string; sides: Pane[]; front: number; folders: Record<string, "open" | "closed">; loop: boolean; "export-to": string | null };
+/** How projects were remembered before, in the app's own storage. */
+type Old = { panes: Pane[]; focused: number; ratio: number; both?: boolean; share?: number; folders?: Record<string, boolean>; loop?: boolean; exportDir?: string | null };
+
 /** Off while a project's tabs are being read back. */
 let remembering = false;
+/** What was kept for this start, and what changed since. */
+let kept: Partial<KeptWindow> = (!isTest() && remembered<KeptWindow>("window")) || {};
+
+const between = (n: unknown, least: number, most: number, usual: number) => (typeof n === "number" && n >= least && n <= most ? n : usual);
+const tidy = (n: number) => Math.round(n * 100) / 100;
+const layoutNow = (): Omit<Layout, "name"> => ({
+  panel: panelOn() ? panelSide() : "hidden", width: Math.round(panelWidth()), show: panelBoth() ? "both" : panelTab(), share: tidy(panelShare()), split: split() ? tidy(ratio()) : "none", footer: footerOn(),
+});
+/** Shows the panel and the footer like this. The sides are not touched. */
+function arrange(l: Partial<Layout>) {
+  batch(() => {
+    panelOn.set(l.panel !== "hidden");
+    if (l.panel === "left" || l.panel === "right") panelSide.set(l.panel);
+    panelWidth.set(fitPanel(between(l.width, 0, Infinity, PANEL)));
+    panelBoth.set(l.show === "both");
+    if (l.show !== "both") panelTab.set(l.show === "properties" ? "properties" : "files");
+    panelShare.set(between(l.share, 0.2, 0.8, 0.45));
+    ratio.set(between(l.split, 0.2, 0.8, 0.5));
+    footerOn.set(l.footer !== false);
+  });
+}
+
 export function remember() {
+  if (project() && !remembering) return;
   const p = project();
-  if (!p || !remembering) return;
-  void Storage.setItem(`tabs:${p.root}`, JSON.stringify({
-    // A game does not come back by itself.
-    panes: panes().map((p) => without(p, PLAY)), focused: focused(), ratio: ratio(), both: panelBoth(), share: panelShare(), folders: folders(), loop: looping(), exportDir: exportDir(),
-  } satisfies Saved)).catch(() => {});
+  kept = { ...kept, ...(p ? { project: p.root } : {}), layout: layoutNow() };
+  keep("window", kept);
+  if (!p) return;
+  const closedOrOpen = Object.entries(folders()).map(([id, on]) => [id.replace(/\/$/, ""), on ? "open" : "closed"] as const);
+  // A game does not come back by itself.
+  const sides = panes().map((x) => without(x, PLAY));
+  keep("project", { folder: p.root, sides, front: focused(), folders: Object.fromEntries(closedOrOpen), loop: looping(), "export-to": exportDir() } satisfies KeptProject);
+}
+
+/** Where the window was. A test's window stays as the test made it. */
+export function startPlace(): WindowPlacement | null {
+  const w = kept.window;
+  if (isTest() || !w || ![w.x, w.y, w.width, w.height].every(Number.isFinite)) return null;
+  return { mode: ["maximized", "fullScreen"].includes(w.mode) ? w.mode : "normal", bounds: { origin: { x: w.x, y: w.y }, size: { width: w.width, height: w.height } } };
+}
+/** The window was moved, or is larger or smaller. */
+export function placed(at?: WindowPlacement) {
+  if (!at || isTest()) return;
+  const { origin, size } = at.bounds;
+  kept = { ...kept, window: { mode: at.mode ?? "normal", x: Math.round(origin.x), y: Math.round(origin.y), width: Math.round(size.width), height: Math.round(size.height) } };
+  keep("window", kept);
+}
+
+/** Takes something over from the app's own storage, where it was kept before, once. */
+async function takeOver<T>(name: string, use: (was: string) => T): Promise<T | undefined> {
+  const was = await Storage.getItem(name).catch(() => null);
+  if (was === null) return undefined;
+  const used = use(was);
+  // Only what is written elsewhere may go here.
+  if (keepNow()) void Storage.removeItem(name).catch(() => {});
+  return used;
+}
+
+/** A side as it was, without files that are gone. */
+function sideOf(x: Partial<Pane>): Pane {
+  const tabs = (Array.isArray(x?.tabs) ? x.tabs : []).filter((t) => kinds().has(t));
+  return { tabs, on: x?.on && tabs.includes(x.on) ? x.on : (tabs[0] ?? null) };
+}
+
+/** Brings back what was kept for a project. False when there is nothing to bring back. */
+function bringBack(s: Partial<KeptProject> | null): boolean {
+  if (!s || !Array.isArray(s.sides) || !s.sides.length) return false;
+  batch(() => {
+    folders.set(Object.fromEntries(Object.entries(s.folders ?? {}).map(([id, how]) => [`${id}/`, how === "open"])));
+    if (typeof s.loop === "boolean") looping.set(s.loop);
+    exportDir.set(typeof s["export-to"] === "string" ? s["export-to"] : null);
+  });
+  settle(s.sides.slice(0, 2).map(sideOf), s.front === 1 ? 1 : 0);
+  return true;
+}
+
+function fromOld(was: string): boolean {
+  try {
+    const s = JSON.parse(was) as Old;
+    batch(() => {
+      ratio.set(between(s.ratio, 0.2, 0.8, 0.5));
+      panelBoth.set(!!s.both);
+      panelShare.set(between(s.share, 0.2, 0.8, 0.45));
+    });
+    const how = Object.entries(s.folders ?? {}).map(([id, on]) => [id.replace(/\/$/, ""), on ? "open" : "closed"] as const);
+    return bringBack({ sides: s.panes, front: s.focused, folders: Object.fromEntries(how), loop: s.loop, "export-to": s.exportDir });
+  } catch {
+    return false;
+  }
 }
 
 export async function openProject(root: string, create = false) {
@@ -283,42 +377,57 @@ export async function openProject(root: string, create = false) {
     focused.set(0);
     panes.set([{ tabs: [], on: null }]);
     asText.set([]);
-    panelTab.set("files");
-    panelBoth.set(false);
     folders.set({});
-    looping.set(true);
+    looping.set(setting<boolean>("playback.loop"));
+    captionsOn.set(setting<boolean>("playback.captions"));
     exportDir.set(null);
   });
-  void Storage.setItem("project", p.root).catch(() => {});
-  const was = await Storage.getItem(`tabs:${p.root}`).catch(() => null);
-  if (project()?.root !== p.root || remembering) return;
-  remembering = true;
-  // Something was opened while waiting.
-  if (panes().some((x) => x.tabs.length)) return remember();
-  try {
-    const s = JSON.parse(was ?? "") as Saved;
-    const back = s.panes.map((x) => {
-      const tabs = x.tabs.filter((t) => kinds().has(t));
-      return { tabs, on: x.on && tabs.includes(x.on) ? x.on : (tabs[0] ?? null) };
+  const was = remembered<KeptProject>("project");
+  if (was) {
+    remembering = true;
+    if (bringBack(was)) return;
+  } else {
+    const old = await takeOver(`tabs:${p.root}`, (text) => {
+      if (project()?.root !== p.root || remembering) return true;
+      remembering = true;
+      // Something may have been opened while waiting.
+      if (panes().some((x) => x.tabs.length)) return (remember(), true);
+      return fromOld(text);
     });
-    if (back.length) {
-      batch(() => {
-        ratio.set(s.ratio || 0.5);
-        panelBoth.set(!!s.both);
-        panelShare.set(s.share || 0.45);
-        folders.set(s.folders ?? {});
-        looping.set(s.loop ?? true);
-        exportDir.set(s.exportDir ?? null);
-      });
-      return settle(back, s.focused);
-    }
-  } catch {
-    // Nothing remembered: this project is new here.
+    if (old || project()?.root !== p.root || (remembering && old === undefined)) return;
+    remembering = true;
+    if (panes().some((x) => x.tabs.length)) return remember();
   }
   const first = p.files.find((f) => f.path === "docs/game-design.md") ?? p.files.find((f) => f.kind === "doc");
   const stage = p.files.find((f) => f.kind === "scene");
   const tabs = [first, stage].flatMap((f) => (f ? [f.path] : []));
   put([{ tabs, on: tabs[0] ?? null }], 0);
+}
+
+// ---- layouts ----
+
+/** Shows a layout. No tab is closed. */
+export function pickLayout(name: string) {
+  const l = layouts().find((x) => x.name === name);
+  if (!l) return;
+  focusMode.set(false);
+  if ((l.split !== "none") !== split()) toggleSplit();
+  const sides = ratio();
+  arrange(l);
+  // With one side there is nothing to divide, and the last share stays.
+  if (l.split === "none") ratio.set(sides);
+  remember();
+}
+
+/** Writes the layout as it is now under a name, into layouts.yaml. False when that did not go. */
+export function saveLayout(name: string): boolean {
+  // The name of a setting has its parts in quotes.
+  const called = name.replace(/"/g, "").trim();
+  if (!called) return (tell("Give it a name with letters or numbers."), false);
+  return !!attempt(() => {
+    for (const [part, value] of Object.entries(layoutNow())) setSetting(`layouts."${called}".${part}`, value);
+    return true;
+  });
 }
 
 /** Saves everything. False when something could not be saved and would be lost; it is brought to the front. */
@@ -370,10 +479,27 @@ export function closeGone(path: string): boolean {
 
 /** The tabs whose file was missing the last time we looked. */
 let missing = new Set<string>();
+/** The message about a mistake in your own settings, while it stands. */
+let told: { words: string; shown: object } | null = null;
+/** Follows the settings files, and says what is wrong in them, one after the other. */
+function lookAtOwn() {
+  lookAtSettings();
+  if (told && message() !== told.shown) told = null;
+  if (told && !mistakes().some((m) => wordsOf(m) === told!.words)) message.set((told = null));
+  if (message()) return;
+  const m = nextMistake();
+  if (!m) return;
+  const shown = { text: wordsOf(m), label: "Open", run: () => void openPath(m.file).catch(() => tell(`No app on this computer opens ${m.path}.`)) };
+  message.set(shown);
+  told = { words: wordsOf(m), shown };
+}
+
 function look() {
+  lookAtOwn();
+  if (!project()) return;
   lookOutside();
   // The count is in the footer, which focus mode hides.
-  if (!focusMode()) lookForProblems();
+  if (!focusMode() && footerOn()) lookForProblems();
   const gone = panes().flatMap((p) => p.tabs).filter((t) => isFile(t) && !kinds().has(t) && isGone(t));
   // Some programs replace a file by removing it first, so look twice.
   for (const path of gone.filter((t) => missing.has(t) && !isUnsaved(t))) {
@@ -385,9 +511,16 @@ function look() {
 }
 
 export async function start() {
+  if (isTest()) {
+    // Which folder this start has is only known now.
+    const state = useState(await Storage.getItem("state").catch(() => null));
+    await Storage.setItem("state", state).catch(() => {});
+    kept = remembered<KeptWindow>("window") ?? {};
+  }
+  if (kept.layout) arrange(kept.layout);
   setInterval(look, 1000);
   const given = startupProject();
-  const last = given ?? (await Storage.getItem("project").catch(() => null));
+  const last = given ?? kept.project ?? (await takeOver("project", (path) => (keep("window", (kept = { ...kept, project: path })), path)));
   if (!last) return;
   await openProject(last);
   // A project that has moved is no reason to greet people with an error.

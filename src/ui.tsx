@@ -177,7 +177,7 @@ export function Conflict(props: { what: string; onTheirs: () => void; onMine: ()
 }
 
 /** A thin strip to drag. It reports how far the pointer went since the last report. */
-export function Handle(props: { label: string; row?: boolean; class?: string; style?: { left?: `${number}%`; top?: `${number}%` }; onMove: (by: number) => void }) {
+export function Handle(props: { label: string; row?: boolean; class?: string; style?: { left?: number | `${number}%`; right?: number; top?: `${number}%` }; onMove: (by: number) => void }) {
   let last = 0;
   return (
     <View

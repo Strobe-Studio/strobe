@@ -180,7 +180,7 @@ impl Got {
     }
     /// The editor's own commands, as the window sends them.
     fn edit(&self, path: &str, commands: &[Value]) {
-        let mut e = Editor::open(self.project.clone(), path).unwrap();
+        let mut e = Editor::open(self.project.clone(), path, Default::default()).unwrap();
         for c in commands { e.run(serde_json::from_value(c.clone()).unwrap()).unwrap_or_else(|e| panic!("{c}: {e}")); }
         e.run(serde_json::from_value(json!({"do": "save"})).unwrap()).unwrap();
         assert!(!e.dirty());

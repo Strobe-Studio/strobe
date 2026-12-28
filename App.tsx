@@ -6,11 +6,11 @@ import { ExportDialog } from "./src/export";
 import { gameKeys } from "./src/game";
 import { Finder, KeysDialog, NameDialog } from "./src/finder";
 import { Footer } from "./src/footer";
-import { Panel } from "./src/panel";
+import { Panel, PanelEdge } from "./src/panel";
 import { Panes } from "./src/panes";
 import { pressedAnywhere } from "./src/play";
-import { message, project, saveAll } from "./src/studio";
-import { focusMode, menuOn, panelOn, pickProject, quit, start } from "./src/tabs";
+import { keepNow, message, project, saveAll } from "./src/studio";
+import { focusMode, footerOn, menuOn, panelOn, panelSide, pickProject, placed, quit, start, startPlace } from "./src/tabs";
 import { useTheme } from "./src/theme";
 import { TOP, TopRow } from "./src/top";
 import { Button } from "./src/ui";
@@ -53,12 +53,18 @@ function FocusHint() {
 
 // Whether something is open, apart from what is in it: these views stay while it changes.
 const hasProject = computed(() => !!project());
+const hasPanel = computed(() => hasProject() && panelOn() && !focusMode());
 const hasMessage = computed(() => !!message());
 
 function App() {
   bindKeys();
   const own = currentWindow();
   own.on("closePress", quit);
+  const place = startPlace();
+  if (place) own.setPlacement(place);
+  const moved = () => placed(own.state()?.placement);
+  own.on("boundsChange", moved);
+  own.on("modeChange", moved);
   effect(() => own.set({ title: project() ? `${project()!.name} - Strobe` : "Strobe" }));
   // Alt on its own opens and closes the menu.
   let alone = false;
@@ -74,11 +80,12 @@ function App() {
       onTouchStartCapture={(e) => menuOn() && e.pageY > TOP && menuOn.set(false)}
     >
       {focusMode() ? null : <TopRow />}
-      <View class="flex-1 min-h-0 flex-row">
+      <View class="flex-1 min-h-0" classList={{ "flex-row": panelSide() === "right", "flex-row-reverse": panelSide() === "left" }}>
         {hasProject() ? <Panes /> : <Welcome />}
-        {hasProject() && panelOn() && !focusMode() ? <Panel /> : null}
+        {hasPanel() ? <Panel /> : null}
+        {hasPanel() ? <PanelEdge /> : null}
       </View>
-      {hasProject() && !focusMode() ? <Footer /> : null}
+      {hasProject() && footerOn() && !focusMode() ? <Footer /> : null}
       {focusMode() ? <FocusHint /> : null}
       {hasMessage() ? <Message /> : null}
       <Finder />
@@ -91,6 +98,6 @@ function App() {
 
 useTheme();
 Application.on("quitRequest", quit);
-Application.on("quit", saveAll);
+Application.on("quit", () => (saveAll(), void keepNow()));
 mount(() => <Window id="main" title="Strobe" titleBar={{ style: "hidden", height: TOP }} closeOnPress={false}>{App}</Window>);
 void start();

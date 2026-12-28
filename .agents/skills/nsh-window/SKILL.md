@@ -9,7 +9,8 @@ The window is written in TSX for nsh, which is not React: components run once, a
 
 ## Shape of the code
 
-- `src/studio.ts` holds the state as signals and is the only file that calls `strobe-native`. Views read signals and call its functions.
+- `src/studio.ts` holds the state as signals and calls `strobe-native`; so do `src/game.ts` for the running game and `src/settings.ts` for the settings, and no other file. Views read signals and call their functions.
+- `setting<number>("look.text")` in a view draws it again when that setting changes. How the panel and the sides stand is in `src/tabs.ts`, and call `remember()` after changing it.
 - The scene lives in Rust. The window sends one JSON command (`run({ do: "..." })`) and gets the new state back.
 - Look at `docs/design/window.md` and the mockup before adding a panel, a button or a shortcut.
 

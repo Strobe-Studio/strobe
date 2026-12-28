@@ -4,7 +4,7 @@
 //! locked while the game steps or paints. The engine of the game's code lives and ends on the game's thread.
 use crate::console::Console;
 use crate::input::{Waiting, What};
-use crate::stage::{AROUND, Sheet};
+use crate::stage::{Sheet, around};
 use nsh_core::JsonValue;
 use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, GpuWaker};
 use serde_json::{Value, json};
@@ -246,7 +246,8 @@ fn paint(world: &mut World, game: u64) {
     world.paint(&mut painter, w, h);
     let scene = world.scene();
     let [r, g, b, a] = color(&scene.background).unwrap_or([1.0; 4]);
-    let back = [0, 1, 2].map(|i| [r, g, b][i] * a + AROUND[i] * (1.0 - a));
+    let dark = around();
+    let back = [0, 1, 2].map(|i| [r, g, b][i] * a + dark[i] * (1.0 - a));
     // What is outside the scene does not show in the bars.
     let [sw, sh] = scene.size;
     let scale = (w / sw).min(h / sh);
@@ -291,7 +292,7 @@ impl GpuRenderer for Surface {
                 for (v, at) in p.painter.mesh.vertices.iter_mut().zip(&self.points) { v.pos = *at; }
                 self.sheet.draw(frame, p.back, &mut p.painter);
             }
-            None => { let mut empty = Painter::new(); empty.begin([0.0, 0.0], 1.0); self.sheet.draw(frame, AROUND, &mut empty); }
+            None => { let mut empty = Painter::new(); empty.begin([0.0, 0.0], 1.0); self.sheet.draw(frame, around(), &mut empty); }
         }
     }
 }

@@ -1,10 +1,11 @@
 // What opens over the window: the finder, a name to give, and the list of shortcuts.
 import { computed, keymap, signal, Text, View } from "nsh";
 import { Command, type CommandItem, Dialog, Input } from "nsh/base";
-import { COMMANDS, labelOf } from "./commands";
+import { COMMANDS, everyCommand, labelOf } from "./commands";
 import { Icon, type IconName } from "./icons";
+import { layouts } from "./settings";
 import { project } from "./studio";
-import { add, finderOn, keysOn, kindOf, nameOf, naming, open } from "./tabs";
+import { add, finderOn, keysOn, kindOf, nameOf, naming, open, saveLayout } from "./tabs";
 import { Button } from "./ui";
 
 const BOX = "mx-auto rounded-xl border border-border bg-popover shadow-2xl";
@@ -12,7 +13,7 @@ const BOX = "mx-auto rounded-xl border border-border bg-popover shadow-2xl";
 export function Finder() {
   const items = computed<CommandItem[]>(() => [
     ...(project()?.files ?? []).map((f) => ({ id: `file:${f.path}`, label: nameOf(f.path), keywords: [f.path], group: "Files" })),
-    ...COMMANDS.filter((c) => c.id !== "find" && !c.off?.()).map((c) => ({ id: c.id, label: labelOf(c), keywords: [c.menu], group: "Commands", shortcut: c.keys })),
+    ...everyCommand().filter((c) => c.id !== "find" && !c.off?.()).map((c) => ({ id: c.id, label: labelOf(c), keywords: [c.menu], group: "Commands", shortcut: c.keys })),
   ]);
   const iconOf = (id: string): IconName => (id.startsWith("file:") ? kindOf(id.slice(5)) : "right");
   const folderOf = (id: string) => (id.startsWith("file:") ? id.slice(5).split("/").slice(0, -1).join("/") : "");
@@ -29,7 +30,7 @@ export function Finder() {
           onSelect={({ id }) => {
             finderOn.set(false);
             if (id.startsWith("file:")) open(id.slice(5));
-            else COMMANDS.find((c) => c.id === id)?.run();
+            else everyCommand().find((c) => c.id === id)?.run();
           }}
           searchPrefix={<Icon name="search" />}
           searchBarClass="px-4 flex-row items-center gap-3"
@@ -55,23 +56,24 @@ export function Finder() {
 
 export function NameDialog() {
   const name = signal("");
-  const what = computed(() => (naming() === "scene" ? "scene" : "document"));
+  const layout = computed(() => naming() === "layout");
+  const title = computed(() => (layout() ? "Save this layout" : naming() === "scene" ? "New scene" : "New document"));
   const leave = () => {
     naming.set(null);
     name.set("");
   };
   const done = () => {
     const kind = naming();
-    if (kind && name().trim() && add(kind, name())) leave();
+    if (kind && name().trim() && (kind === "layout" ? saveLayout(name()) : add(kind, name()))) leave();
   };
   return (
-    <Dialog open={!!naming()} onOpenChange={({ open: on }) => !on && leave()} animation="none" accessibilityLabel={`New ${what()}`} class={`mt-[120px] mb-auto w-[380px] p-4 gap-3 ${BOX}`}>
-      <Text class="text-sm font-semibold text-foreground">{`New ${what()}`}</Text>
+    <Dialog open={!!naming()} onOpenChange={({ open: on }) => !on && leave()} animation="none" accessibilityLabel={title()} class={`mt-[120px] mb-auto w-[380px] p-4 gap-3 ${BOX}`}>
+      <Text class="text-sm font-semibold text-foreground">{title()}</Text>
       <Input
         autoFocus
         testID="new-name"
         class="h-9 px-2.5 rounded-md bg-input text-sm text-foreground"
-        accessibilityLabel={`Name of the new ${what()}`}
+        accessibilityLabel={layout() ? "Name of the layout" : `Name of the ${title().toLowerCase()}`}
         placeholder="Name"
         submitBehavior="submit"
         value={name()}
@@ -79,8 +81,9 @@ export function NameDialog() {
         onSubmit={done}
       />
       <View class="flex-row justify-end gap-2">
+        {layout() && layouts().some((l) => l.name === name().trim()) ? <Text class="flex-1 self-center text-sm text-muted-foreground">Replaces the one there is.</Text> : null}
         <Button label="Cancel" onPress={leave} />
-        <Button label="Make" main off={!name().trim()} onPress={done} />
+        <Button label={layout() ? "Save" : "Make"} main off={!name().trim()} onPress={done} />
       </View>
     </Dialog>
   );

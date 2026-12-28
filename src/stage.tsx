@@ -2,6 +2,7 @@
 import { computed, gpuView, pixelRatio, Text, untracked, View, type ViewRef } from "nsh";
 import { Icon } from "./icons";
 import { captionsOn, drawingOf, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
+import { setting } from "./settings";
 import { focusMode, nameOf, panelTab } from "./tabs";
 import { Timeline } from "./timeline";
 import { Tools } from "./tools";
@@ -40,6 +41,7 @@ function Stage() {
     <View class="flex-1 min-h-0">
       {conflict() ? <Conflict what={drawingOf(scene()?.path ?? "") ?? "scene"} onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
       <View ref={(r: ViewRef) => (area = r)} focusable class="flex-1 min-h-0 bg-sidebar">
+        <View testID="around" class="absolute left-0 right-0 top-0 bottom-0" style={{ backgroundColor: setting<string>("stage.around"), pointerEvents: "none" }} />
         <Surface
           testID="stage"
           accessibilityLabel="Stage"

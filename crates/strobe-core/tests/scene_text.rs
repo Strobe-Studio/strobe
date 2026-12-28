@@ -297,7 +297,7 @@ fn the_scenes_of_the_example_stay_as_they_are() {
         let (scene, notes) = strobe_core::scene_text::open(&name, &text).unwrap();
         for (path, text) in [("scenes/a.scene.yaml", write("a.yaml", &scene, &notes)), ("scenes/b.scene.json", scene.to_text())] {
             let (_dir, p) = project("example", &[(path, &text)]);
-            let mut e = Editor::open(p.clone(), path).unwrap();
+            let mut e = Editor::open(p.clone(), path, Default::default()).unwrap();
             assert_eq!(e.scene, scene);
             for save in ["save", "overwrite"] { run(&mut e, &format!(r#"{{"do":"{save}"}}"#)); assert_eq!(p.read(path).unwrap().0, text, "{name}"); }
         }
@@ -307,7 +307,7 @@ fn the_scenes_of_the_example_stay_as_they_are() {
 #[test]
 fn a_change_to_one_shape_changes_one_line() {
     let (_dir, p) = project("line", &[(ARM, FORM)]);
-    let mut e = Editor::open(p.clone(), ARM).unwrap();
+    let mut e = Editor::open(p.clone(), ARM, Default::default()).unwrap();
     for c in [r#"{"do":"select","ids":["shadow"]}"#, r#"{"do":"place","x":12.345}"#, r#"{"do":"save"}"#] { run(&mut e, c); }
     assert_eq!(p.read(ARM).unwrap().0, FORM.replace("x: 380", "x: 12.35"));
     // A new one is a line more.
@@ -319,7 +319,7 @@ fn a_change_to_one_shape_changes_one_line() {
 fn an_old_scene_is_still_saved_as_json() {
     const OLD: &str = "scenes/old.scene.json";
     let (_dir, p) = project("old", &[(OLD, &Scene::new("Old").to_text())]);
-    let mut e = Editor::open(p.clone(), OLD).unwrap();
+    let mut e = Editor::open(p.clone(), OLD, Default::default()).unwrap();
     for c in [r#"{"do":"set_length","length":20}"#, r#"{"do":"save"}"#] { run(&mut e, c); }
     assert_eq!(p.read(OLD).unwrap().0, Scene { length: 20, ..Scene::new("Old") }.to_text());
     // A new one beside it would be the same scene twice.
@@ -490,7 +490,7 @@ fn comments_stay_where_they_belong() {
 #[test]
 fn comments_follow_what_the_window_does() {
     let (_dir, p) = project("notes", &[(ARM, NOTED)]);
-    let mut e = Editor::open(p.clone(), ARM).unwrap();
+    let mut e = Editor::open(p.clone(), ARM, Default::default()).unwrap();
     let text = |e: &mut Editor| { run(e, r#"{"do":"overwrite"}"#); p.read(ARM).unwrap().0 };
     assert_eq!(text(&mut e), NOTED);
     // Another place, and in front of the arm.
@@ -531,7 +531,7 @@ fn comments_follow_what_the_window_does() {
 #[test]
 fn a_drag_and_others_keep_the_comments() {
     let (_dir, p) = project("others", &[(ARM, NOTED)]);
-    let mut e = Editor::open(p.clone(), ARM).unwrap();
+    let mut e = Editor::open(p.clone(), ARM, Default::default()).unwrap();
     // 1280 by 720 in a view of the same size and its margins: a point is a unit.
     let at = |phase: &str, x: u32| format!(r#"{{"do":"pointer","phase":"{phase}","x":{x},"y":438,"w":1336,"h":776}}"#);
     for c in [at("down", 488), at("move", 500), at("move", 508), at("up", 508), r#"{"do":"save"}"#.into()] { run(&mut e, &c); }

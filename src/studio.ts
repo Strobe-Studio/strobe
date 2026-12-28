@@ -1,7 +1,8 @@
 // The engine's side of the window: scenes, sound and the text of open files. The scenes themselves
 // live in Rust (strobe-core). Which tabs are open is in tabs.ts.
-import { batch, type Signal, signal } from "nsh";
+import { batch, effect, type Signal, signal } from "nsh";
 import { Studio } from "strobe-native";
+import { readSettings, setting } from "./settings";
 
 /** What a tab shows. "play" is the running game, which is not a file. */
 export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play";
@@ -40,12 +41,17 @@ export const playFrame = signal(1);
 export const looping = signal(true);
 /** Whether the scene's captions are shown. */
 export const captionsOn = signal(true);
+// The stage takes the color around it from the engine, and has to draw again for it.
+effect(() => {
+  setting("stage.around");
+  setTimeout(() => revision.update((r) => r + 1));
+});
 /** What to tell the user, with something they can do about it. */
 export const message = signal<{ text: string; label?: string; run?: () => void } | null>(null);
 /** The scenes that have changes no file has yet. */
 export const unsavedScenes = signal<Record<string, true>>({});
 
-const SAVE_AFTER = 800;
+const saveAfter = () => setting<number>("saving.after") * 1000;
 let sceneTimer: ReturnType<typeof setTimeout> | undefined;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -83,7 +89,7 @@ function show(json: string) {
     }
   });
   clearTimeout(sceneTimer);
-  if (s.dirty && !s.conflict) sceneTimer = setTimeout(saveScene, SAVE_AFTER);
+  if (s.dirty && !s.conflict) sceneTimer = setTimeout(saveScene, saveAfter());
 }
 
 /** Runs one editing command. They are listed in crates/strobe-core/src/editor.rs. */
@@ -97,7 +103,7 @@ export function saveScene() {
   const s = scene();
   if (!s?.dirty || s.conflict) return;
   // In the middle of a drag, wait for it to end.
-  if (s.dragging) sceneTimer = setTimeout(saveScene, SAVE_AFTER);
+  if (s.dragging) sceneTimer = setTimeout(saveScene, saveAfter());
   else attempt(() => show(Studio.run('{"do":"save"}')));
 }
 
@@ -238,7 +244,7 @@ export function typed(t: OpenText, text: string) {
     t.saved.set(text === t.onDisk);
   });
   clearTimeout(t.timer);
-  t.timer = setTimeout(() => saveText(t), SAVE_AFTER);
+  t.timer = setTimeout(() => saveText(t), saveAfter());
 }
 
 export function saveText(t: OpenText, over = false) {
@@ -284,6 +290,7 @@ export const unsaved = () => [...[...texts.values()].filter((t) => !t.saved()).m
 export function enter(root: string, create: boolean): Project | undefined {
   return attempt(() => {
     const { news, ...p } = JSON.parse(create ? Studio.create(root) : Studio.open(root)) as Project & { news: string | null };
+    readSettings();
     clearTimeout(sceneTimer);
     for (const t of texts.values()) clearTimeout(t.timer);
     texts.clear();
@@ -333,8 +340,8 @@ export function sizeOf(path: string): [number, number] {
   return sizes.get(path)!;
 }
 
-/** Something in the project that is wrong. */
-export type Problem = { path: string; line: number | null; says: string };
+/** Something that is wrong in the project, or with a file, a full path, in your own settings. */
+export type Problem = { path: string; line: number | null; says: string; file?: string };
 export const problems = signal<Problem[]>([]);
 const CHECK_EVERY = 4000;
 /** Something was saved since the last check. */
@@ -380,6 +387,22 @@ export const cancelExport = () => void attempt(() => Studio.exportCancel());
 /** Where a file is on this computer, and its size. */
 export const infoOf = (path: string) => attempt(() => JSON.parse(Studio.info(path)) as { full: string; bytes: number });
 export const startupProject = () => Studio.startup();
+/** What was kept for this start, about the window or the open project. */
+export function remembered<T>(what: "window" | "project") {
+  const kept = Studio.remembered(what);
+  return kept ? (JSON.parse(kept) as Partial<T> | null) : null;
+}
+export const keep = (what: "window" | "project", value: object) => Studio.remember(what, JSON.stringify(value));
+/** Writes at once what is kept. False when that did not go. */
+export const keepNow = () => Studio.rememberNow();
+/** Each start of a test has a state folder of its own, unless it goes on where another stopped. */
+export const isTest = () => Studio.testing();
+export function useState(name: string | null) {
+  const state = Studio.useState(name);
+  // The settings of a test lie in there too.
+  readSettings();
+  return state;
+}
 export const isGone = (path: string) => attempt(() => Studio.stamp(path)) === "";
 
 /** Shows what others (often agents) changed in the open files. */

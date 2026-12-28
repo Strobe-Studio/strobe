@@ -39,10 +39,12 @@ fn open() -> Result<AudioManager, String> {
     Err(format!("There is no sound: no speakers or headphones could be opened ({why})."))
 }
 
+fn volume(muted: bool) -> Decibels { if muted { Decibels::SILENCE } else { Decibels::IDENTITY } }
+
 impl<B: Backend> Speaker<B> {
     fn start(&mut self, find: impl Fn(&str) -> Result<PathBuf, String>, scene: &Scene, frame: u32) -> Result<(), String> {
         let Some(out) = &mut self.out else { return Ok(()) };
-        out.main_track().set_volume(if self.muted { Decibels::SILENCE } else { Decibels::IDENTITY }, Tween { duration: Duration::ZERO, ..Default::default() });
+        out.main_track().set_volume(volume(self.muted), Tween { duration: Duration::ZERO, ..Default::default() });
         let mut wrong = vec![];
         for s in &scene.audio {
             // How far into the file the picture is. Below zero, the sound starts later.
@@ -54,6 +56,12 @@ impl<B: Backend> Speaker<B> {
             match out.play(sound) { Ok(h) => self.playing.push(h), Err(e) => wrong.push(format!("{}: {e}", s.src)) }
         }
         if wrong.is_empty() { Ok(()) } else { Err(format!("Some sound could not play. {}", wrong.join(". "))) }
+    }
+
+    /// Whether what plays is heard, now and from now on.
+    pub fn mute(&mut self, on: bool) {
+        self.muted = on;
+        if let Some(out) = &mut self.out { out.main_track().set_volume(volume(on), Tween::default()); }
     }
 
     pub fn stop(&mut self) { for mut h in self.playing.drain(..) { h.stop(Tween::default()); } }

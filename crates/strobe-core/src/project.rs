@@ -1,6 +1,6 @@
 //! A project is a plain folder. All reading and writing goes through here and stays inside it.
 use crate::scene_text::{self, Notes};
-use crate::settings::{blank, understood};
+use crate::settings::{Settings, blank, understood};
 use crate::yaml;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -37,6 +37,16 @@ pub struct Project { root: PathBuf,
 pub(crate) fn own_file(root: &Path) -> PathBuf {
     let new = root.join(FILE);
     if new.symlink_metadata().is_err() && root.join(OLD).exists() { root.join(OLD) } else { new }
+}
+
+/// A scene as New scene makes it: as large, fast and long as the settings say.
+pub fn new_scene(name: &str, settings: &Settings) -> Scene {
+    let mut s = Scene::new(name);
+    let get = |n: &str| settings.get(&format!("scene.{n}")).map(|g| g.value).unwrap_or_default();
+    if let [Some(w), Some(h)] = [0, 1].map(|i| get("size")[i].as_f64()) { s.size = [w as f32, h as f32]; }
+    if let Some(n) = get("speed").as_f64() { s.fps = n as f32; }
+    if let Some(n) = get("length").as_u64() { s.length = n as u32; }
+    s
 }
 
 /// What a project is called that does not say it.

@@ -4,6 +4,7 @@ import { Editor, type EditorRef } from "nsh/base";
 import { openOutside } from "./files";
 import { Icon } from "./icons";
 import { MarkdownEditor } from "./markdown";
+import { setting } from "./settings";
 import { infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
 import { closeGone, followLink, goal, kindOf, nameOf, openAsText } from "./tabs";
 import { Button, Conflict } from "./ui";
@@ -12,6 +13,9 @@ import { Button, Conflict } from "./ui";
 export const caret = signal<{ path: string; line: number; column: number } | null>(null);
 /** How large the pictures shown so far are. */
 export const pictureSize = signal<Record<string, string>>({});
+
+/** The size of the text that everything here was made for. */
+const USUAL = 14;
 
 function Code(props: { file: OpenText }) {
   const t = props.file;
@@ -41,8 +45,8 @@ function Code(props: { file: OpenText }) {
       accessibilityLabel="File text"
       defaultValue={untracked(() => t.text())}
       language={nameOf(t.path)}
-      fontSize={14}
-      lineHeight={22}
+      fontSize={setting<number>("look.text")}
+      lineHeight={Math.round((setting<number>("look.text") * 22) / USUAL)}
       onChange={({ value }) => typed(t, value)}
       onSelectionChange={({ selections }) => selections[0] && caret.set({ path: t.path, line: selections[0].head.line + 1, column: selections[0].head.column + 1 })}
       onBlur={() => saveText(t)}
@@ -63,7 +67,7 @@ export function TextPage(props: { path: string }) {
       {t.conflict() ? <Conflict what="document" onTheirs={() => closeGone(t.path) || reloadText(t)} onMine={() => saveText(t, true)} /> : null}
       {t.round() >= 0 ? (
         doc ? (
-          <MarkdownEditor label="Document text" text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} />
+          <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} />
         ) : (
           <Code file={t} />
         )

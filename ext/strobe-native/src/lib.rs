@@ -2,27 +2,23 @@
 mod console;
 mod game;
 mod input;
+mod memory;
 mod stage;
 
 use nsh_core::prelude::*;
 use nsh_gpu::GpuRegistry;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, MutexGuard};
-use strobe_core::{Checker, Editor, Project, Scenes};
+use strobe_core::settings::Place;
+use strobe_core::{Checker, Drawing, Editor, Project, Scenes, Settings};
 use strobe_export::{Export, Job, State};
-use strobe_player::Scene;
 use strobe_sound::Speaker;
 
 /// The open project and its open scenes: the window changes them, and the stage's thread draws the current one.
 static OPEN: Mutex<Option<Scenes>> = Mutex::new(None);
 pub(crate) fn open() -> MutexGuard<'static, Option<Scenes>> { OPEN.lock().unwrap_or_else(|e| e.into_inner()) }
 
-static SPEAKER: LazyLock<Mutex<Speaker>> = LazyLock::new(|| {
-    let mut s = Speaker::default();
-    // For tests: everything plays, but nothing is heard.
-    s.muted = std::env::var("STROBE_MUTE").is_ok_and(|m| m == "1");
-    Mutex::new(s)
-});
+static SPEAKER: LazyLock<Mutex<Speaker>> = LazyLock::new(Default::default);
 fn speaker() -> MutexGuard<'static, Speaker> { SPEAKER.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// The project's background check, and the last export.
@@ -48,8 +44,19 @@ fn enter(p: Project) -> String {
     let mut text = shown(&p);
     text["news"] = p.news().into();
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
+    memory::enter(&p);
     *open() = Some(Scenes::new(p));
+    memory::with(count);
     text.to_string()
+}
+
+/// Lets the settings count that the engine itself follows.
+fn count(s: &mut Settings) {
+    let get = |n: &str| s.get(n).map(|g| g.value).unwrap_or_default();
+    // For tests: everything plays, but nothing is heard.
+    speaker().mute(get("sound.on") == false || std::env::var("STROBE_MUTE").is_ok_and(|m| m == "1"));
+    if let Some(c) = get("stage.around").as_str().and_then(strobe_player::format::color) { stage::surround(c); }
+    if let Some(o) = open().as_mut() { o.drawing = Drawing::of(s); }
 }
 
 #[module]
@@ -62,6 +69,44 @@ impl Studio {
 
     /// Opens a folder and adds what a new project starts with: documents, a scene and guides for agents.
     pub fn create(path: String) -> Result<String, String> { Project::create(&path).map(enter) }
+
+    /// Every setting and what is wrong in your own files, as { settings: { name: { value, from, file, line, changed } },
+    /// wrong: [{ path, file, line, says }] }. from is "default", "mine" or "project", file a full path or null. A project's
+    /// own mistakes are in check.
+    pub fn settings() -> String { memory::with(count); memory::told() }
+
+    /// Looks whether a settings file was changed. The same as settings, but only when a value or a mistake is another. A
+    /// change is taken the second time it is seen, at least 100 ms later. Never waits.
+    pub fn settings_new() -> Option<String> { let new = memory::news()?; memory::with(count); Some(new) }
+
+    /// Writes a value, as JSON, into your file, or with here into the project's. None takes it out. Answers like settings.
+    pub fn set_setting(name: String, value: Option<String>, here: bool) -> Result<String, String> {
+        let value = value.map(|v| serde_json::from_str(&v)).transpose().map_err(|e| e.to_string())?;
+        memory::with(|s| s.set(&name, value, if here { Place::Project } else { Place::Mine }))?;
+        Ok(Self::settings())
+    }
+
+    /// Keeps something for the next start, as JSON: about the "window", or about the open "project". It is written half a
+    /// second after the last change.
+    pub fn remember(what: String, value: String) { if let Ok(v) = serde_json::from_str(&value) { memory::remember(&what, v); } }
+
+    /// What was kept, or nothing when there is none or it cannot be read.
+    pub fn remembered(what: String) -> Option<String> { memory::remembered(&what).map(|v| v.to_string()) }
+
+    /// Writes at once what remember still holds. False when that did not go.
+    pub fn remember_now() -> bool { memory::write() }
+
+    /// Whether each start has a state and a config folder of its own: STROBE_STATE=fresh.
+    pub fn testing() -> bool { memory::testing() }
+
+    /// For such a test: goes on in the state folder of an earlier start, or in a new one. Answers with its name.
+    pub fn use_state(name: Option<String>) -> String { memory::use_state(name) }
+
+    /// For such a test: what lies in its state folder, as { path: text }.
+    pub fn test_files() -> String { memory::test_files().to_string() }
+
+    /// For such a test: writes a file in there, as another program would. Fails outside a test.
+    pub fn test_write(path: String, text: String) -> Result<(), String> { memory::test_write(&path, &text) }
 
     /// The project's files now.
     pub fn files() -> Result<String, String> { project().map(|p| shown(&p).to_string()) }
@@ -93,10 +138,10 @@ impl Studio {
         project()?.add(&path, &format!("# {}\n\n", name.trim())).map(|()| path)
     }
 
-    /// Makes a scene called this, and answers with its path.
+    /// Makes a scene called this, as the settings say, and answers with its path.
     pub fn add_scene(name: String) -> Result<String, String> {
         let path = format!("scenes/{}.scene.yaml", strobe_core::project::slug(&name)?);
-        project()?.add(&path, &strobe_core::scene_text::write(&path, &Scene::new(name.trim()), &Default::default())).map(|()| path)
+        project()?.add(&path, &strobe_core::scene_text::write(&path, &memory::with(|s| strobe_core::project::new_scene(name.trim(), s)), &Default::default())).map(|()| path)
     }
 
     /// Makes a scene the current one, which all other scene calls act on. Scenes opened before stay

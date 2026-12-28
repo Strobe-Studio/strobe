@@ -54,7 +54,7 @@ bin/hidden <command>                     # runs a command whose windows nobody s
 
 The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.
 
-`bin/test` sets `STROBE_CONFIG` and `STROBE_STATE` to folders of its own, so no test reads or writes the person's settings. Set both yourself when you run a test or the app without it.
+`bin/test` sets `STROBE_CONFIG` and `STROBE_STATE` to folders of its own, so no test reads or writes the person's settings. The window's tests get `STROBE_STATE=fresh`: each start of the app has a new state folder, with its settings in it, and goes on in the one that its storage names. Set both yourself when you run a test or the app without it.
 
 Work is done when `bin/test` passes and you have looked at a screenshot of what you changed. Say plainly what you did not test.
 

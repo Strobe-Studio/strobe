@@ -2,12 +2,11 @@
 import { computed, effect, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { ContextMenu, Menu, MenuItem, MenuSeparator, Toolbar } from "nsh/base";
 import { titleBar } from "nsh/desktop";
-import { command, COMMANDS, labelOf, MENUS } from "./commands";
+import { command, everyCommand, labelOf, MENUS } from "./commands";
 import { copyPath } from "./files";
 import { Icon } from "./icons";
-import { PANEL } from "./panel";
 import { playing, project } from "./studio";
-import { close, closeOthers, gameScene, isFile, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panes, playable, ratio, togglePlay } from "./tabs";
+import { close, closeOthers, gameScene, isFile, isUnsaved, kindOf, menuOn, move, nameOf, open, openToSide, panelOn, panelSide, panelWidth, panes, playable, ratio, togglePlay } from "./tabs";
 import { IconButton, Item, POPUP, RING } from "./ui";
 
 export const TOP = 40;
@@ -192,10 +191,10 @@ function MenuRow() {
           onOpenChange={({ reason }) => reason === "select" && menuOn.set(false)}
           trigger={<View role="button" accessibilityLabel={m} class={`h-8 px-2.5 justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`}><Text class="text-sm text-foreground">{m}</Text></View>}
         >
-          {COMMANDS.filter((c) => c.menu === m).map((c) => (
+          {everyCommand().filter((c) => c.menu === m).map((c) => (
             <View>
               {c.line ? <MenuSeparator class="my-1 h-px bg-border" /> : null}
-              <Item label={labelOf(c)} keys={c.keys} off={c.off?.()} onSelect={c.run} />
+              <Item label={c.short ?? labelOf(c)} keys={c.keys} off={c.off?.()} onSelect={c.run} />
             </View>
           ))}
         </Menu>
@@ -211,17 +210,22 @@ export function TopRow() {
   const two = computed(() => panes().length > 1 && !menuOn());
   const none = computed(() => !project());
   const buttons = signal(220);
-  /** Room for the row's buttons, which stand over the panel while it shows. */
-  const right = () => (panelOn() && !none() ? Math.max(PANEL, buttons()) : buttons());
+  /** How wide the panel is at this side. The tabs stand over the pages, not over the panel. */
+  const panel = (side: "left" | "right") => (panelOn() && !none() && panelSide() === side ? panelWidth() : 0);
+  /** Room for the row's buttons, which stand over a panel at the right. */
+  const right = () => Math.max(panel("right"), buttons());
+  const row = signal(0);
+  /** With two sides, where the right one begins. Its tabs always keep a little room. */
+  const middle = () => Math.max(panel("left") + NARROW, Math.min(panel("left") + ratio() * (row() - panel("left") - panel("right")), row() - right() - NARROW));
   return (
-    <View desktop={{ windowDrag: true }} class="flex-row bg-sidebar" style={{ height: TOP, paddingRight: right() }}>
-      <View class="min-w-0 flex-row" style={{ flexGrow: two() ? ratio() : 1, flexShrink: 1, flexBasis: 0 }}>
-        <View class="shrink-0 pr-1.5 justify-center" style={{ paddingLeft: titleBar().left + 6 }}>
+    <View desktop={{ windowDrag: true }} class="flex-row bg-sidebar" style={{ height: TOP, paddingRight: right() }} onLayout={({ bounds }) => row.set(bounds.size.width)}>
+      <View class="min-w-0 flex-row" style={{ flexGrow: two() ? 0 : 1, flexShrink: 1, flexBasis: two() ? middle() : 0 }}>
+        <View class="shrink-0 pr-1.5 flex-row items-center" style={{ paddingLeft: titleBar().left + 6, minWidth: menuOn() ? 0 : panel("left") }}>
           <IconButton icon="menu" label="Menu" on={menuOn()} onPress={() => menuOn.update((on) => !on)} />
         </View>
         {menuOn() ? <MenuRow /> : <Tabs pane={0} />}
       </View>
-      {two() ? <View class="min-w-0 flex-row" style={{ flexGrow: 1 - ratio(), flexShrink: 1, flexBasis: 0 }}><Tabs pane={1} /></View> : null}
+      {two() ? <View class="min-w-0 flex-row" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}><Tabs pane={1} /></View> : null}
       <View class="absolute top-0 bottom-0 right-0 pl-1.5 flex-row items-center gap-1" style={{ paddingRight: titleBar().right + 6 }} onLayout={({ bounds }) => buttons.set(bounds.size.width)}>
         <View
           role="button"

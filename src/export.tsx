@@ -3,6 +3,7 @@ import { computed, signal, Text, untracked, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { FileDialog } from "nsh/desktop";
 import { exists } from "fs/promises";
+import { isWritten, setting } from "./settings";
 import { job, playFrame, playing, project, scene, sizeOf, startExport, tell, useScene } from "./studio";
 import { exportDir, nameOf, playable, remember } from "./tabs";
 import { Button, Line, Scrub } from "./ui";
@@ -26,7 +27,8 @@ function Form(props: { format: Format; path: string }) {
   const s = untracked(scene)!;
   const fit = (b: { w: number; h: number }) => even(w * Math.min(b.w / w, b.h / h));
   const sizes = [{ label: "As drawn", width: even(w) }, ...BOXES.map((b) => ({ label: b.label, width: fit(b) })).filter((b) => b.width !== even(w))];
-  const width = signal(fit(BOXES[1]));
+  // A width somebody asked for counts as it is. Otherwise it is Full HD, whichever way up the scene is.
+  const width = signal(isWritten("export.width") ? even(setting<number>("export.width")) : fit(BOXES[1]));
   const here = untracked(() => (playing() ? playFrame() : s.frame));
   const from = signal(1);
   const to = signal(s.length);

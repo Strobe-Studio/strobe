@@ -11,7 +11,7 @@ pub mod settings;
 pub mod yaml;
 
 pub use check::{Checker, Finding, check};
-pub use editor::{Command, Editor, fit};
+pub use editor::{Command, Drawing, Editor, fit};
 pub use live::Live;
 pub use project::Project;
 pub use scenes::Scenes;

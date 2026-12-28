@@ -1,5 +1,6 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
 use crate::scene_text::{self, Notes};
+use crate::settings::Settings;
 use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -139,11 +140,28 @@ fn handles(s: &Shape, unit: f32) -> Vec<(Handle, P)> {
     out
 }
 
+/// What new shapes look like, until something else is chosen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawing { pub fill: Option<String>, pub outline: Option<String>, pub width: f32, pub opacity: f32 }
+
+impl Default for Drawing {
+    fn default() -> Self { Drawing { fill: Some("#3b82f6".into()), outline: None, width: 4.0, opacity: 1.0 } }
+}
+
+impl Drawing {
+    pub fn of(settings: &Settings) -> Drawing {
+        let get = |n: &str| settings.get(&format!("drawing.{n}")).map(|g| g.value).unwrap_or_default();
+        let color = |n| get(n).as_str().filter(|c| *c != "none").map(str::to_owned);
+        let number = |n, or: f32| get(n).as_f64().map_or(or, |n| n as f32);
+        Drawing { fill: color("fill"), outline: color("outline"), width: number("width", 4.0), opacity: number("opacity", 1.0) }
+    }
+}
+
 impl Editor {
-    pub fn open(project: Project, path: &str) -> Result<Self, String> {
+    pub fn open(project: Project, path: &str, drawing: Drawing) -> Result<Self, String> {
         let (scene, notes, stamp) = project.noted(path)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, notes: Arc::new(notes), undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: Some("#3b82f6".into()), stroke: None, width: 4.0, opacity: 1.0, drag: None, draft: None };
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, notes: Arc::new(notes), undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: drawing.fill, stroke: drawing.outline, width: drawing.width, opacity: drawing.opacity, drag: None, draft: None };
         e.read_art();
         Ok(e)
     }
@@ -579,8 +597,8 @@ impl Editor {
         })
     }
 
-    /// Draws a view of w by h pixels. Playing shows only the scene, at the moment given; otherwise also what is selected or being drawn.
-    pub fn paint(&self, p: &mut Painter, w: f32, h: f32, ratio: f32, playing: Option<Now>) {
+    /// Draws a view of w by h pixels, with this color around the scene. Playing shows only the scene, at the moment given; otherwise also what is selected or being drawn.
+    pub fn paint(&self, p: &mut Painter, w: f32, h: f32, ratio: f32, around: [f32; 3], playing: Option<Now>) {
         let (o, k) = fit(self.scene.size, w, h, MARGIN * ratio);
         p.begin(o, k);
         let [sw, sh] = self.scene.size;
@@ -590,7 +608,7 @@ impl Editor {
         if let Some(d) = &self.draft { p.shape(d, &self.art); }
         // What is outside the frame shows faintly while editing, and not at all while playing.
         let (l, t) = (o[0] / k + 1.0, o[1] / k + 1.0);
-        let shade = ink(if playing.is_some() { "#17181c" } else { "#17181cd0" });
+        let shade = [around[0], around[1], around[2], if playing.is_some() { 1.0 } else { 0.8 }];
         for (x, y, w, h) in [(-l, -t, l, sh + t * 2.0), (sw, -t, l, sh + t * 2.0), (0.0, -t, sw, t), (0.0, sh, sw, t)] { p.fill(&Shape::new("", Kind::Rect, x, y, w, h).path(), shade); }
         if playing.is_some() { return }
         let (unit, blue) = (ratio / k, ink("#4c9dff"));

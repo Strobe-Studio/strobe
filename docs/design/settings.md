@@ -77,6 +77,12 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `scene.speed` | 24 | 1 to 120 frames a second | both |
 | `scene.length` | 48 | 1 to 100000 frames | both |
 | `export.width` | 1920 | 16 to 7680 | both |
+| `layouts.*.panel` | right | right, left, hidden | yours |
+| `layouts.*.width` | 276 | 200 to 480 | yours |
+| `layouts.*.show` | files | files, properties, both | yours |
+| `layouts.*.share` | 0.45 | 0.2 to 0.8, the files' part of the height with both | yours |
+| `layouts.*.split` | none | 0.2 to 0.8, the left side's part of the width, or none | yours |
+| `layouts.*.footer` | true | true, false | yours |
 | `name` | the folder's name | words | project |
 
 `scene.*` counts for new scenes only. Colors have quotes, because `#` begins a comment in YAML.
@@ -119,7 +125,7 @@ Night:
   split: 0.6                  # the left side's part of the width, 0.2 to 0.8, or none
 ```
 
-Drawing, Code and Directing come with Strobe and can be overwritten. Dragging a border changes only what is remembered; **Save this layout** writes here.
+Drawing, Code and Directing come with Strobe and can be overwritten. Dragging a border changes only what is remembered; **Save this layout** writes here. What a layout leaves out has the default above. The three that come with Strobe are in `NAMED`, beside `SETTINGS`.
 
 ## shortcuts.yaml
 

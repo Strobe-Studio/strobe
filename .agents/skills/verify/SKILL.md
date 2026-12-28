@@ -27,11 +27,12 @@ test("shows the thing", async () => {
 
 ```sh
 cp -r examples/first-bounce /some/temporary/folder
-STROBE_MUTE=1 STROBE_PROJECT=/some/temporary/folder bin/hidden nsh test --target linux Something.test.tsx
+STROBE_STATE=fresh STROBE_MUTE=1 STROBE_PROJECT=/some/temporary/folder bin/hidden nsh test --target linux Something.test.tsx
 ```
 
 - The third argument of `test` is its time limit in milliseconds. The default is 30 seconds.
 - A test file cannot import `strobe-native` or see the app's variables. Test through the window.
+- With `STROBE_STATE=fresh` each start has settings and remembered things of its own. `open("./App.tsx", { storage: before.storage() })` goes on where another start stopped. A test cannot read or write files; `src/try-settings.tsx` does it for `Settings.test.tsx`.
 - `bin/test` runs every `*.test.tsx` in the root on the same copy of the example. Make a scene of your own with a name of its own, and leave no problems behind: `App.test.tsx` expects exactly one.
 - `role:button[New file]` is there only while the panel shows Files. `role:tab` counts the panel's tabs too.
 - A menu line with a shortcut is found by `text:Its label`. Menus and other popups are windows of their own, so `app.screenshot` may miss them.

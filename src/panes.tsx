@@ -43,7 +43,7 @@ function Page(props: { pane: number }) {
       {on() ? null : (
         <View class="flex-1 items-center justify-center gap-1.5">
           <Text class="text-sm text-muted-foreground">Nothing is open here.</Text>
-          <Text class="text-sm text-muted-foreground">Press Ctrl+K to find a file, or choose one at the right.</Text>
+          <Text class="text-sm text-muted-foreground">Press Ctrl+K to find a file, or choose one in the panel.</Text>
         </View>
       )}
       {over() ? <View class="absolute top-0 bottom-0 bg-primary/15" style={{ pointerEvents: "none", left: over() === "right" ? "50%" : 0, right: over() === "left" ? "50%" : 0 }} /> : null}

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_core::{Command, Editor, Project, Scenes, check, fit};
-use strobe_player::{Kind, Library, Painter, Scene, Setting, Shape};
+use strobe_player::{Kind, Library, Now, Painter, Scene, Setting, Shape};
 
 struct Dir(PathBuf);
 impl Dir {
@@ -15,11 +15,13 @@ impl Dir {
         Dir(d)
     }
     fn project(&self) -> Project { Project::create(self.0.to_str().unwrap()).unwrap() }
-    fn editor(&self) -> Editor { Editor::open(self.project(), SCENE).unwrap() }
+    fn editor(&self) -> Editor { Editor::open(self.project(), SCENE, Default::default()).unwrap() }
 }
 impl Drop for Dir { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
 
 const SCENE: &str = "scenes/scene-1.scene.yaml";
+/// The color around a scene.
+const DARK: [f32; 3] = [0.1, 0.3, 0.2];
 const VIEW: (f32, f32) = (1000.0, 700.0);
 
 fn run(e: &mut Editor, json: &str) { e.run(serde_json::from_str::<Command>(json).unwrap()).unwrap(); }
@@ -56,8 +58,13 @@ fn draw_a_start_and_an_end_and_the_middle_appears() {
     assert!(e.scene.layers[0].keys[0].tween.is_some());
     // What is on screen is made of triangles inside a sensible area.
     let mut p = Painter::new();
-    e.paint(&mut p, 2000.0, 1400.0, 2.0, None);
+    e.paint(&mut p, 2000.0, 1400.0, 2.0, DARK, None);
     assert!(p.mesh.indices.len() > 100 && p.mesh.vertices.iter().all(|v| v.pos.iter().all(|n| n.is_finite())));
+    // What is outside the scene takes the color around it: faint while editing, solid while playing.
+    let around = |p: &Painter, solid: f32| p.mesh.vertices.iter().filter(|v| v.color == [DARK[0], DARK[1], DARK[2], solid]).count();
+    assert!(around(&p, 0.8) >= 16);
+    e.paint(&mut p, 2000.0, 1400.0, 2.0, DARK, Some(Now { frame: 1, passed: 0, fps: 24.0 }));
+    assert!(around(&p, 1.0) >= 16);
 }
 
 #[test]
@@ -395,7 +402,7 @@ fn clips_bring_what_is_in_them() {
     let (library, problems) = strobe_core::project::library(&p, &s);
     assert_eq!((held(&library), library.art.len(), problems.len()), (vec!["library/Dog.clip.json", "library/Ear.clip.json"], 1, 0));
     assert_eq!(check(&p), []);
-    let mut e = Editor::open(p.clone(), SCENE).unwrap();
+    let mut e = Editor::open(p.clone(), SCENE, Default::default()).unwrap();
     assert_eq!((held(&e.art), e.art.art.len()), (held(&library), 1));
     // The inner clip changes on disk, and the outer one stays as it was read.
     let dog = e.art.clips["library/Dog.clip.json"].clone();
@@ -425,7 +432,7 @@ fn a_clip_inside_itself_is_left_out_and_said() {
     // Around a corner too. Once the other clip is mended, both are back.
     put("Ball", &["Box"]);
     put("Box", &["Ball"]);
-    let mut e = Editor::open(p.clone(), SCENE).unwrap();
+    let mut e = Editor::open(p.clone(), SCENE, Default::default()).unwrap();
     assert_eq!(held(&e.art), ["library/Box.clip.json"]);
     let says = |p: &Project| check(p).iter().map(|f| f.to_string()).collect::<Vec<_>>();
     assert_eq!(says(&p), ["library/Ball.clip.json: is inside itself", "library/Box.clip.json: is inside itself"]);
@@ -451,7 +458,7 @@ fn an_instance_is_picked_where_its_clip_is_drawn() {
     c.layers[0].keys.push(late);
     p.write("library/Ball.clip.json", &c.to_text(), None).unwrap();
     uses(&p, &["Ball"]);
-    let mut e = Editor::open(p, SCENE).unwrap();
+    let mut e = Editor::open(p, SCENE, Default::default()).unwrap();
     for (frame, [left, right]) in [(1, [1, 0]), (3, [1, 0]), (4, [0, 1]), (7, [1, 0])] {
         run(&mut e, &format!(r#"{{"do":"set_frame","frame":{frame}}}"#));
         for (x, want) in [(120.0, left), (180.0, right)] {
@@ -460,9 +467,9 @@ fn an_instance_is_picked_where_its_clip_is_drawn() {
         }
     }
     // A clip opens like a scene. Nothing is behind it, so it is drawn on white.
-    let mut e = Editor::open(Project::open(d.0.to_str().unwrap()).unwrap(), "library/Ball.clip.json").unwrap();
+    let mut e = Editor::open(Project::open(d.0.to_str().unwrap()).unwrap(), "library/Ball.clip.json", Default::default()).unwrap();
     let mut p = Painter::new();
-    e.paint(&mut p, 200.0, 200.0, 1.0, None);
+    e.paint(&mut p, 200.0, 200.0, 1.0, DARK, None);
     assert_eq!(p.mesh.vertices[0].color, [1.0; 4]);
     drag(&mut e, &[[20.0, 20.0], [30.0, 20.0]]);
     run(&mut e, r#"{"do":"save"}"#);
@@ -491,7 +498,7 @@ fn files_that_settings_name_are_read() {
     let mut s = uses(&p, &["Card"]);
     s.layers[0].keys[0].shapes[0] = with(instance("Card", 0.0), r#"{"icon":"library/Play.clip.json","face":"library/b.png","label":"Export .png"}"#);
     p.write(SCENE, &s.to_text(), None).unwrap();
-    let e = Editor::open(p.clone(), SCENE).unwrap();
+    let e = Editor::open(p.clone(), SCENE, Default::default()).unwrap();
     assert_eq!((held(&e.art), e.art.pictures.len()), (vec!["library/Card.clip.json", "library/Play.clip.json", "library/Star.clip.json"], 2));
     // Words are no file, however they end.
     assert_eq!(says(&p), Vec::<String>::new());
@@ -589,7 +596,7 @@ fn an_instance_is_picked_where_its_pins_and_ties_put_it() {
     let hidden = Shape { id: "off".into(), y: 400.0, ..with(wide.clone(), r#"{"on_":false}"#) };
     s.layers[0].keys[0].shapes = vec![wide, hidden];
     p.write(SCENE, &s.to_text(), None).unwrap();
-    let mut e = Editor::open(p, SCENE).unwrap();
+    let mut e = Editor::open(p, SCENE, Default::default()).unwrap();
     // 200 wider, so the bar is at 200 to 220 of it. Stretched, it would be at 0 to 60.
     for ([x, y], want) in [([310.0, 150.0], 1), ([140.0, 150.0], 0), ([330.0, 150.0], 0), ([310.0, 450.0], 0)] {
         drag(&mut e, &[[x, y]; 2]);

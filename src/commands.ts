@@ -1,15 +1,16 @@
 // Everything the menu, the finder and the keyboard can do. Only what works today is listed.
-import { cleanup, effect, type KeyBindingOptions, keymap } from "nsh";
+import { cleanup, computed, effect, type KeyBindingOptions, keymap } from "nsh";
 import { exporting } from "./export";
 import { gameKeys } from "./game";
-import { captionsOn, looping, run, saveAll, scene } from "./studio";
+import { layouts } from "./settings";
+import { captionsOn, looping, project, run, saveAll, scene } from "./studio";
 import {
-  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
+  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, panelOn, panes, pickLayout, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
 } from "./tabs";
 import { TOOLS } from "./tools";
 
 export type Command = {
-  id: string; label: string | (() => string); menu: "File" | "Edit" | "View" | "Insert" | "Help" | "Tools";
+  id: string; label: string | (() => string); menu: "File" | "Edit" | "View" | "Insert" | "Help" | "Tools" | "Layouts"; /** What a menu says, when it is less. */ short?: string;
   keys?: string; also?: string; repeat?: boolean; off?: () => boolean; /** A line above it in the menu. */ line?: boolean; run: () => void;
 };
 export const MENUS = ["File", "Edit", "View", "Insert", "Help"] as const;
@@ -37,7 +38,7 @@ export const COMMANDS: Command[] = [
   { id: "delete", label: "Delete", menu: "Edit", keys: "delete", also: "backspace", off: () => noScene() || !scene()?.selected, run: () => run({ do: "delete" }) },
 
   { id: "find", label: "Find a file or a command", menu: "View", keys: "mod+k", run: () => finderOn.update((on) => !on) },
-  { id: "panel", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), menu: "View", keys: "mod+b", line: true, run: () => panelOn.update((on) => !on) },
+  { id: "panel", label: () => (panelOn() ? "Hide the panel" : "Show the panel"), menu: "View", keys: "mod+b", line: true, run: () => (panelOn.update((on) => !on), remember()) },
   { id: "focus", label: () => (focusMode() ? "Show everything" : "Only the page"), menu: "View", keys: "mod+.", run: () => focusMode.update((on) => !on) },
   { id: "split", label: () => (split() ? "Close the split" : "Split"), menu: "View", keys: "mod+\\", run: toggleSplit },
   { id: "next", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
@@ -63,6 +64,15 @@ export const COMMANDS: Command[] = [
   ...TOOLS.map((t): Command => ({ id: t.id, label: `${t.label} tool`, menu: "Tools", keys: t.key, off: noScene, run: () => run({ do: "tool", tool: t.id }) })),
 ];
 
+/** As many layouts as the menu shows. The finder has them all. */
+const MOST = 9;
+/** The layouts, worked out from the settings, and a way to save one. */
+export const LAYOUTS = computed((): Command[] => [
+  ...layouts().map(({ name }, i): Command => ({ id: `layout:${name}`, label: `Layout: ${name}`, short: name, menu: i < MOST ? "View" : "Layouts", line: !i, off: () => !project(), run: () => pickLayout(name) })),
+  { id: "save-layout", label: "Save this layout", menu: "View", off: () => !project(), run: () => naming.set("layout") },
+]);
+export const everyCommand = () => [...COMMANDS, ...LAYOUTS()];
+
 export const labelOf = (c: Command) => (typeof c.label === "string" ? c.label : c.label());
 export const command = (id: string) => COMMANDS.find((c) => c.id === id)!;
 
@@ -73,14 +83,17 @@ function bindBesideGame(keys: string, act: () => void, options: KeyBindingOption
   });
 }
 
+function bind(c: Command) {
+  const act = () => !c.off?.() && c.run();
+  const plain = !c.keys?.includes("+") || c.id === "undo" || c.id === "redo" || c.id === "blank";
+  const options = plain ? ({ when: "notEditing", repeat: c.repeat, overFocused: c.keys === "space" ? "pointer" : false } as const) : ({ when: "always", overFocused: true } as const);
+  for (const keys of [c.keys, c.also]) if (keys) /\b(mod|ctrl)\+/.test(keys) ? cleanup(keymap.bind(keys, act, options)) : bindBesideGame(keys, act, options);
+}
+
 /** Listens to every shortcut. Plain letters and Undo are left to a text that is being written, and all keys without Ctrl or
  * Cmd to a game that has the keys. */
 export function bindKeys() {
-  for (const c of COMMANDS) {
-    const act = () => !c.off?.() && c.run();
-    const plain = !c.keys?.includes("+") || c.id === "undo" || c.id === "redo" || c.id === "blank";
-    const options = plain ? ({ when: "notEditing", repeat: c.repeat, overFocused: c.keys === "space" ? "pointer" : false } as const) : ({ when: "always", overFocused: true } as const);
-    for (const keys of [c.keys, c.also]) if (keys) /\b(mod|ctrl)\+/.test(keys) ? keymap.bind(keys, act, options) : bindBesideGame(keys, act, options);
-  }
+  COMMANDS.forEach(bind);
+  effect(() => LAYOUTS().forEach(bind));
   bindBesideGame("escape", () => (menuOn() ? menuOn.set(false) : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] })), { when: "notEditing" });
 }

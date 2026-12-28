@@ -19,6 +19,8 @@ pub enum Place { Mine, Project, Both }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind { YesNo, Number { min: f64, max: f64, whole: bool }, Words, Color { none: bool }, Choice(&'static [&'static str]),
+    /// A share of the whole, or none.
+    Part { min: f64, max: f64 },
     /// Two whole numbers.
     Size { min: f64, max: f64 } }
 
@@ -55,7 +57,22 @@ pub const SETTINGS: &[Setting] = &[
     one("scene.speed", "How many frames a second new scenes have.", number(1.0, 120.0), "24", Place::Both, "General"),
     one("scene.length", "How many frames new scenes are long.", whole(1.0, 100_000.0), "48", Place::Both, "General"),
     one("export.width", "How wide exported pictures and videos are.", whole(16.0, 7680.0), "1920", Place::Both, "Export"),
+    one("layouts.*.panel", "Where the panel stands.", Kind::Choice(&["right", "left", "hidden"]), "right", Place::Mine, "Layouts"),
+    one("layouts.*.width", "How wide the panel is.", whole(200.0, 480.0), "276", Place::Mine, "Layouts"),
+    one("layouts.*.show", "What the panel shows.", Kind::Choice(&["files", "properties", "both"]), "files", Place::Mine, "Layouts"),
+    one("layouts.*.share", "How much of the panel's height the files have when it shows both.", number(0.2, 0.8), "0.45", Place::Mine, "Layouts"),
+    one("layouts.*.split", "How much of the width the left side has. With none there is one side.", Kind::Part { min: 0.2, max: 0.8 }, "none", Place::Mine, "Layouts"),
+    one("layouts.*.footer", "Whether the row at the bottom shows.", Kind::YesNo, "true", Place::Mine, "Layouts"),
     one(NAME, "What the project is called. Left out, it is the name of its folder.", Kind::Words, "\"\"", Place::Project, "General"),
+];
+
+/// Defaults for whole names, where a name that people choose comes with Strobe. What is left out has the default of its
+/// setting, but each name stands here at least once: that is what makes it be there.
+pub const NAMED: &[(&str, &str)] = &[
+    ("layouts.Drawing.show", "both"),
+    ("layouts.Code.panel", "left"),
+    ("layouts.Code.width", "260"),
+    ("layouts.Directing.split", "0.45"),
 ];
 
 /// The project's name. Its default is the folder's name, so the list cannot hold it.
@@ -91,6 +108,7 @@ impl Kind {
             Kind::Words => "words".into(),
             Kind::Color { none } => format!("a color in quotes, such as \"#3b82f6\"{}", if none { ", or none" } else { "" }),
             Kind::Choice(of) => format!("one of {}", of.join(", ")),
+            Kind::Part { min, max } => format!("a number from {min} to {max}, or none"),
             Kind::Size { min, max } => format!("two whole numbers from {min} to {max}, such as [1280, 720]"),
         }
     }
@@ -108,6 +126,8 @@ impl Kind {
             (Kind::Words, Value::String(_)) => v.clone(),
             (Kind::Color { none }, Value::String(s)) if (none && s == "none") || strobe_player::format::color(s).is_some() => v.clone(),
             (Kind::Choice(of), Value::String(s)) if of.contains(&s.as_str()) => v.clone(),
+            (Kind::Part { .. }, Value::String(s)) if s == "none" => v.clone(),
+            (Kind::Part { min, max }, v) => within(v, min, max, false)?,
             (Kind::Size { min, max }, Value::Array(a)) if a.len() == 2 => a.iter().map(|v| within(v, min, max, true)).collect::<Option<_>>()?,
             _ => return None,
         };
@@ -116,7 +136,7 @@ impl Kind {
 }
 
 impl Setting {
-    /// The default as a value.
+    /// The default as a value, for a name without one of its own in NAMED.
     pub fn usual(&self) -> Value { yaml::read(self.default).unwrap_or(Value::Null) }
     fn parts(&self) -> Vec<String> { self.name.split('.').map(str::to_owned).collect() }
     /// Whether this is the setting for a name, or, when the name is shorter, whether it is a section around it.
@@ -135,6 +155,9 @@ fn split(name: &str) -> Result<Vec<String>, String> {
 
 fn joined(parts: &[String]) -> String { parts.iter().map(|p| if p.contains(['.', ' ']) { format!("\"{p}\"") } else { p.clone() }).collect::<Vec<_>>().join(".") }
 
+/// What comes with Strobe under a name of this setting, and those names.
+fn named(s: &Setting) -> impl Iterator<Item = (Vec<String>, &'static str)> { NAMED.iter().map(|(n, v)| (n.split('.').map(str::to_owned).collect::<Vec<_>>(), *v)).filter(|(n, _)| s.is(n)) }
+
 /// Where Strobe keeps what is yours: settings, and what it only remembers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Home { pub config: PathBuf, pub state: PathBuf }
@@ -149,6 +172,11 @@ impl Home {
         else { Home { config: folder("STROBE_CONFIG", "XDG_CONFIG_HOME", ".config"), state: folder("STROBE_STATE", "XDG_STATE_HOME", ".local/state") } }
     }
 
+    /// The file with what is remembered of the window.
+    pub fn window(&self) -> PathBuf { self.state.join("window.yaml") }
+    /// The file with what is remembered of a project.
+    pub fn project(&self, root: &Path) -> PathBuf { self.about(root, ".yaml") }
+
     /// The file about a project in the state folder: its name, and a number made from the whole path, for two with one name.
     fn about(&self, project: &Path, end: &str) -> PathBuf {
         let number = project.to_string_lossy().bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193));
@@ -156,6 +184,12 @@ impl Home {
         self.state.join("projects").join(format!("{name}-{number:08x}{end}"))
     }
 }
+
+/// What a file in the state folder says. One that cannot be read is as good as none.
+pub fn recall(path: &Path) -> Option<Value> { understood(&load(path).ok().filter(|t| !blank(t))?, false).ok() }
+
+/// Writes a file in the state folder, whole.
+pub fn keep(path: &Path, value: &Value) -> Result<(), String> { put_file(path, &path.file_name().unwrap_or_default().to_string_lossy(), &yaml::text(value), None, false) }
 
 /// Where a value comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -348,7 +382,7 @@ impl Settings {
 
     pub fn get(&self, name: &str) -> Result<Got, String> { Ok(self.find(self.setting(name)?, &split(name)?)) }
 
-    /// Every setting. Those with a free name are there once for each name that is written.
+    /// Every setting. Those with a free name are there once for each name that is written or comes with Strobe.
     pub fn all(&self) -> Vec<Got> { self.names().into_iter().map(|(s, n)| self.find(s, &n)).collect() }
 
     fn held(&self, file: File) -> Option<&Held> { self.files.iter().find(|h| h.file == file) }
@@ -360,13 +394,17 @@ impl Settings {
         project.map(|h| (From::Project, h)).into_iter().chain(mine.map(|h| (From::Mine, h)))
     }
 
-    /// What counts when nobody wrote anything.
-    pub fn usual(&self, s: &Setting) -> Value {
-        match &self.project { Some(root) if s.name == NAME => folder_name(root).into(), _ => s.usual() }
+    /// What counts for a name when nobody wrote anything.
+    pub fn usual(&self, s: &Setting, name: &str) -> Value { self.unwritten(s, &split(name).unwrap_or_default()) }
+    fn unwritten(&self, s: &Setting, name: &[String]) -> Value {
+        match &self.project {
+            Some(root) if s.name == NAME => folder_name(root).into(),
+            _ => named(s).find(|(n, _)| n == name).and_then(|(_, v)| yaml::read(v).ok()).unwrap_or_else(|| s.usual()),
+        }
     }
 
     fn find(&self, s: &Setting, name: &[String]) -> Got {
-        let usual = self.usual(s);
+        let usual = self.unwritten(s, name);
         for (from, h) in self.sources(s, name) {
             let Some((value, _)) = h.find(name).and_then(|v| s.kind.read(v)).filter(|(v, _)| !v.as_str().is_some_and(blank)) else { continue };
             return Got { name: joined(name), changed: !same(&value, &usual), value, from, file: Some(h.path.clone()), line: h.line(name) }
@@ -382,10 +420,13 @@ impl Settings {
             for (i, p) in parts.iter().enumerate() {
                 names = names.into_iter().flat_map(|n| {
                     let next: Vec<String> = if p != "*" { vec![p.clone()] } else {
-                        let mut all: Vec<String> = self.sources(s, &parts).filter_map(|(_, h)| Some(h.find(&n)?.as_object()?.keys().cloned().collect::<Vec<_>>())).flatten().collect();
+                        // Those that come with Strobe are first, and there without a file.
+                        let ours: Vec<String> = NAMED.iter().map(|(name, _)| name.split('.').map(str::to_owned).collect::<Vec<_>>()).filter(|name| name.len() == parts.len() && name[..i] == n[..] && s.name.split('.').take(i).eq(name[..i].iter())).map(|name| name[i].clone()).collect();
+                        let written = self.sources(s, &parts).filter_map(|(_, h)| Some(h.find(&n)?.as_object()?.keys().cloned().collect::<Vec<_>>())).flatten();
+                        let mut all: Vec<String> = ours.iter().cloned().chain(written).collect();
                         let mut seen = std::collections::HashSet::new();
                         // Only a section can have more in it.
-                        all.retain(|k| seen.insert(k.clone()) && (i + 1 == parts.len() || self.sources(s, &parts).any(|(_, h)| h.find(&[n.as_slice(), &[k.clone()]].concat()).is_some_and(Value::is_object))));
+                        all.retain(|k| seen.insert(k.clone()) && (ours.contains(k) || i + 1 == parts.len() || self.sources(s, &parts).any(|(_, h)| h.find(&[n.as_slice(), &[k.clone()]].concat()).is_some_and(Value::is_object))));
                         all
                     };
                     next.into_iter().map(move |k| [n.as_slice(), &[k]].concat()).collect::<Vec<_>>()
@@ -490,6 +531,8 @@ mod tests {
         let h = Home { config: "/c".into(), state: "/s".into() };
         let (a, b) = (h.about(Path::new("/x/My Game"), ".lock"), h.about(Path::new("/y/My Game"), ".lock"));
         assert!(a != b && a.to_string_lossy().starts_with("/s/projects/my-game-") && a.to_string_lossy().ends_with(".lock"), "{a:?}");
+        // FNV-1a of the whole path. It must never change, or everybody's tabs are gone.
+        assert_eq!((h.project(Path::new("/x/My Game")), h.project(Path::new("/y/My Game"))), ("/s/projects/my-game-346f4035.yaml".into(), "/s/projects/my-game-4e576bd2.yaml".into()));
     }
 
     #[test]

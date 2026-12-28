@@ -3,6 +3,7 @@ mod flash;
 mod play;
 mod render;
 mod settings;
+mod test;
 mod to_yaml;
 
 use std::path::Path;
@@ -15,6 +16,8 @@ strobe play [folder] --all [--json]                      play every script in te
 strobe play [folder] --scene <name> [--steps N] [--hold right,a] [--picture out.png]   play a scene without a script
     --seconds <N> goes with each: how long one may take, 60 when left out
     --seed <N> goes with each: where chance begins, or else what the script says, or 1
+strobe test [folder] [words]                             check the project, run its rule tests (*.test.ts) and play its scripts; words choose by a part of the path or name
+    --only check|rules|play, --json, and --seconds <N>: how long all of it may take, 300 when left out
 strobe settings                                         your settings and the project's: what is not the default
 strobe settings list [word] | get <name> | set <name> <value> | unset <name> | check | example <file> | files
     --here goes with set and unset, for this project; --json goes with each
@@ -30,6 +33,7 @@ strobe render <scene.yaml> <out.png> --from N          one frame";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "play") { std::process::exit(play::run(&args[1..])) }
+    if args.first().is_some_and(|a| a == "test") { std::process::exit(test::run(&args[1..])) }
     if args.first().is_some_and(|a| a == "settings") { std::process::exit(settings::run(&args[1..])) }
     if args.first().is_some_and(|a| a == "to-yaml") { if let Err(e) = to_yaml::run(&args[1..]) { eprintln!("{e}"); std::process::exit(1) } return }
     if let Err(e) = run(args) { eprintln!("{e}"); std::process::exit(1) }

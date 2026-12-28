@@ -203,8 +203,11 @@ pub fn step(world: &mut World, input: &Input) -> (String, Vec<News>) {
 
 /// The place in the project that a stack of calls leads to: the first of the game's own files in it, whose modules are
 /// called `strobe:library/Ball`. A place without line and column is 0.
-pub fn place(stack: &str) -> Option<(String, u32, u32)> {
-    stack.lines().find_map(|line| {
+pub fn place(stack: &str) -> Option<(String, u32, u32)> { places(stack).next() }
+
+/// All places in the project that a stack goes through, the last call first.
+pub fn places(stack: &str) -> impl Iterator<Item = (String, u32, u32)> {
+    stack.lines().filter_map(|line| {
         let (_, at) = line.split_once("strobe:")?;
         let at = at.trim_end().trim_end_matches(')');
         let mut parts = at.rsplitn(3, ':');

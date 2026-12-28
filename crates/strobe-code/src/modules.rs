@@ -3,6 +3,7 @@ use crate::strip::{Code, Wrong, read, wrong};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use strobe_core::Project;
 use strobe_game::apart;
+use strobe_game::quick::{TEST_END, TEST_MODULES};
 use strobe_player::names::{both, is_scene};
 
 /// One file as JavaScript. `needs` names the project's modules it imports, not "strobe".
@@ -17,17 +18,26 @@ pub struct Program { pub modules: Vec<Module>, pub classes: BTreeMap<String, Str
 /// A file that could be read: its module, and the place of the word for each one it needs.
 struct File { path: String, module: Module, places: Vec<(String, Wrong)> }
 
-pub fn program(project: &Project) -> Program {
+/// The code of the game, without its tests.
+pub fn program(project: &Project) -> Program { gather(project, false) }
+
+/// The same with its rule tests. Those may import some modules of Node, which strobe-game brings, and "strobe/test".
+pub fn with_tests(project: &Project) -> Program { gather(project, true) }
+
+/// Whether a file holds rule tests, or helps those that do.
+pub(crate) fn is_rules(path: &str) -> bool { path.ends_with(TEST_END) && ["tests/", "logic/"].iter().any(|f| path.starts_with(f)) }
+
+fn gather(project: &Project, tests: bool) -> Program {
     let files = project.list(usize::MAX);
     let there: BTreeSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
     let code: BTreeSet<&str> = files.iter().filter(|f| f.kind == "code" && !f.path.ends_with(".d.ts")).map(|f| f.path.as_str()).collect();
     let mut out = Program::default();
-    let mut left: VecDeque<String> = code.iter().filter(|p| !is_test(p) && (p.starts_with("logic/") || !owners(p, &there).is_empty())).map(|p| p.to_string()).collect();
+    let mut left: VecDeque<String> = code.iter().filter(|p| if is_test(p) { tests && is_rules(p) } else { p.starts_with("logic/") || !owners(p, &there).is_empty() }).map(|p| p.to_string()).collect();
     let mut seen: HashSet<String> = left.iter().cloned().collect();
     let mut done: BTreeMap<String, File> = BTreeMap::new();
     while let Some(path) = left.pop_front() {
         let source = match project.read(&path) { Ok((text, _)) => text, Err(e) => { out.wrong.push(wrong(&path, "", 0, e)); continue } };
-        let Code { mut text, words, default } = match read(&path, &source) { Ok(c) => c, Err(e) => { out.wrong.extend(e); continue } };
+        let Code { mut text, words, takes, default } = match read(&path, &source) { Ok(c) => c, Err(e) => { out.wrong.extend(e); continue } };
         let name = stem(&path).to_owned();
         for owner in owners(&path, &there) {
             match default {
@@ -37,7 +47,18 @@ pub fn program(project: &Project) -> Program {
         }
         let mut module = Module { name: name.clone(), code: String::new(), needs: vec![] };
         let (mut places, mut changes) = (vec![], vec![]);
-        for (place, word) in words.into_iter().filter(|w| w.1 != "strobe") {
+        let is_rules = tests && is_rules(&path);
+        if is_rules {
+            for (at, module, name) in takes {
+                let Some((_, names)) = TEST_MODULES.iter().find(|m| m.0 == module) else { continue };
+                if !names.contains(&name.as_str()) { out.wrong.push(wrong(&path, &text, at, format!("{module}'s {name} is not here. These are: {}.", names.iter().filter(|n| **n != "default").copied().collect::<Vec<_>>().join(", ")))); }
+            }
+        }
+        for (place, word) in words.into_iter().filter(|w| w.1 != "strobe" && !(is_rules && TEST_MODULES.iter().any(|m| m.0 == w.1))) {
+            if is_rules && (word.starts_with("node:") || word.starts_with("strobe/")) {
+                out.wrong.push(wrong(&path, &text, place.start, format!("{word} is not here. A test can import {} and strobe.", TEST_MODULES.iter().map(|m| m.0).collect::<Vec<_>>().join(", "))));
+                continue
+            }
             match find(project, &path, &word, &code, &there) {
                 Ok(file) => {
                     let need = stem(&file).to_owned();

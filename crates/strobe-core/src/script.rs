@@ -9,6 +9,8 @@ use strobe_player::names;
 
 /// How the name of a play script ends.
 pub const END: &str = ".play.json";
+/// How it begins when a picture cannot be drawn because this computer has nothing to draw with.
+pub const NO_CARD: &str = "No graphics card to draw with";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Script {

@@ -38,6 +38,8 @@ pub fn strip(path: &str, source: &str) -> Result<String, Vec<Wrong>> { read(path
 pub(crate) struct Code { pub text: String,
     /// The words that name other modules, with their quotes, in the order they are written.
     pub words: Vec<(Range<usize>, String)>,
+    /// What it takes from which module: where that stands, the module's word and the name.
+    pub takes: Vec<(usize, String, String)>,
     /// The `default` export, if there is one: where it is, and whether it is a class.
     pub default: Option<(usize, bool)> }
 
@@ -57,7 +59,7 @@ pub(crate) fn read(path: &str, source: &str) -> Result<Code, Vec<Wrong>> {
         if !text.is_empty() && !text.ends_with('\n') { text.push('\n'); }
         text += GAME_MATH;
     }
-    Ok(Code { text, words: look.words, default })
+    Ok(Code { text, words: look.words, takes: look.takes, default })
 }
 
 /// A mistake at a place, in bytes, of a file.
@@ -131,7 +133,7 @@ fn parse(text: &str, syntax: Syntax) -> Result<(swc_ecma_ast::Module, BytePos), 
 
 /// Goes through a file for the names of modules and for `Math`.
 #[derive(Default)]
-struct Look { start: BytePos, words: Vec<(Range<usize>, String)>,
+struct Look { start: BytePos, words: Vec<(Range<usize>, String)>, takes: Vec<(usize, String, String)>,
     /// It uses `Math.random`.
     random: bool,
     /// It has a `Math` of its own at the top, beside which another could not be imported.
@@ -142,6 +144,7 @@ struct Look { start: BytePos, words: Vec<(Range<usize>, String)>,
 impl Look {
     fn at(&self, span: Span) -> usize { (span.lo.0 - self.start.0) as usize }
     fn word(&mut self, span: Span, word: String) { let at = self.at(span); self.words.push((at..at + (span.hi.0 - span.lo.0) as usize, word)); }
+    fn take(&mut self, span: Span, from: &Str, name: String) { let at = self.at(span); self.takes.push((at, from.value.to_string_lossy().into_owned(), name)); }
     fn deeper(&mut self, functions: u32, inside: impl FnOnce(&mut Self)) {
         self.functions += functions;
         self.blocks += 1;
@@ -152,14 +155,27 @@ impl Look {
     fn names(&mut self, name: &Ident) { self.own |= self.blocks == 0 && &*name.sym == "Math"; }
 }
 
+fn named(n: &ModuleExportName) -> String { match n { ModuleExportName::Ident(i) => i.sym.to_string(), ModuleExportName::Str(s) => s.value.to_string_lossy().into_owned() } }
+
 fn is_math(e: &Expr) -> bool { matches!(e, Expr::Ident(i) if &*i.sym == "Math") }
 
 impl Visit for Look {
     fn visit_import_decl(&mut self, n: &ImportDecl) {
         self.word(n.src.span, n.src.value.to_string_lossy().into_owned());
         for s in &n.specifiers { self.names(match s { ImportSpecifier::Named(s) => &s.local, ImportSpecifier::Default(s) => &s.local, ImportSpecifier::Namespace(s) => &s.local }); }
+        for s in &n.specifiers {
+            match s {
+                ImportSpecifier::Named(s) => self.take(s.span, &n.src, s.imported.as_ref().map_or_else(|| s.local.sym.to_string(), named)),
+                ImportSpecifier::Default(s) => self.take(s.span, &n.src, "default".into()),
+                ImportSpecifier::Namespace(_) => {}
+            }
+        }
     }
-    fn visit_named_export(&mut self, n: &NamedExport) { if let Some(s) = &n.src { self.word(s.span, s.value.to_string_lossy().into_owned()); } }
+    fn visit_named_export(&mut self, n: &NamedExport) {
+        let Some(src) = &n.src else { return };
+        self.word(src.span, src.value.to_string_lossy().into_owned());
+        for s in &n.specifiers { if let ExportSpecifier::Named(s) = s { self.take(s.span, src, named(&s.orig)); } }
+    }
     fn visit_export_all(&mut self, n: &ExportAll) { self.word(n.src.span, n.src.value.to_string_lossy().into_owned()); }
     fn visit_call_expr(&mut self, n: &CallExpr) {
         if let (Callee::Import(_), Some(first)) = (&n.callee, n.args.first()) && let Expr::Lit(Lit::Str(s)) = &*first.expr { self.word(s.span, s.value.to_string_lossy().into_owned()); }
@@ -229,8 +245,7 @@ fn default(module: &swc_ecma_ast::Module) -> Option<(Span, bool)> {
             ModuleDecl::ExportNamed(n) => n.specifiers.iter().find_map(|s| {
                 // `export { default } from "./x"` is not looked into, and is no class here.
                 let ExportSpecifier::Named(s) = s else { return None };
-                let name = |n: &ModuleExportName| match n { ModuleExportName::Ident(i) => i.sym.to_string(), ModuleExportName::Str(s) => s.value.to_string_lossy().into_owned() };
-                (name(s.exported.as_ref().unwrap_or(&s.orig)) == "default").then(|| (s.span, n.src.is_none() && called(module, &name(&s.orig))))
+                (named(s.exported.as_ref().unwrap_or(&s.orig)) == "default").then(|| (s.span, n.src.is_none() && called(module, &named(&s.orig))))
             }),
             _ => None,
         }

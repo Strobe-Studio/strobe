@@ -3,13 +3,14 @@ use crate::host;
 use crate::input::Input;
 use crate::world::{Files, News, World};
 use rquickjs::loader::{BuiltinLoader, BuiltinResolver};
-use rquickjs::{CatchResultExt, CaughtError, Coerced, Context, Ctx, Function, Module, Object, Persistent, Runtime, Value};
+use rquickjs::{CatchResultExt, CaughtError, Coerced, Context, Ctx, Function, Module, Object, Persistent, Promise, Runtime, Value};
 use std::cell::{Cell, RefCell, RefMut};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use strobe_player::{Library, Scene};
 
 const MEMORY: usize = 256 << 20;
 const STACK: usize = 1 << 20;
@@ -71,6 +72,10 @@ struct Shared { world: RefCell<World>, input: RefCell<Input>, out: RefCell<Vec<O
     lost: RefCell<Vec<[Persistent<Value<'static>>; 2]>> }
 
 impl Shared {
+    fn new(world: World, halt: Halt, limit: Duration) -> Self {
+        Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: limit.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default(), lost: Default::default() }
+    }
+
     /// Whether the call that runs has to stop. The engine asks this now and then.
     fn is_over(&self) -> bool {
         if self.is_halted() { self.stopped.set(true); return true }
@@ -128,6 +133,23 @@ impl Shared {
     }
 }
 
+/// An engine that stops code which takes too long. `names` are all modules there will be: each is there before one that
+/// needs it, so nothing is ever left to load.
+fn engine(shared: &Rc<Shared>, names: impl Iterator<Item = String>) -> rquickjs::Result<(Runtime, Context)> {
+    let runtime = Runtime::new()?;
+    runtime.set_memory_limit(MEMORY);
+    runtime.set_max_stack_size(STACK);
+    let clock = shared.clone();
+    runtime.set_interrupt_handler(Some(Box::new(move || clock.is_over())));
+    let failed = shared.clone();
+    runtime.set_host_promise_rejection_tracker(Some(Box::new(move |ctx, promise, error, caught| failed.lose(&ctx, promise, error, caught))));
+    let mut known = BuiltinResolver::default();
+    for name in names { known.add_module(name); }
+    runtime.set_loader(known, BuiltinLoader::default());
+    let context = Context::full(&runtime)?;
+    Ok((runtime, context))
+}
+
 /// A running game with its code.
 pub struct Game { shared: Rc<Shared>,
     /// It was told that jobs wait without end.
@@ -147,21 +169,9 @@ impl Game {
     pub fn open_with(files: Box<dyn Files>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, scene: &str, step: u32, start: Start) -> Result<Game, Trouble> {
         let Start { halt, data, seed } = start;
         let world = World::open(files, scene, step).map_err(|says| Trouble { path: scene.into(), says, ..Default::default() })?;
-        let shared = Rc::new(Shared { world: world.into(), input: Default::default(), out: Default::default(), halt, limit: LIMIT.into(), since: None.into(), stopped: false.into(), stopped_at: Default::default(), lost: Default::default() });
-        let engine = |e: rquickjs::Error| Trouble { says: format!("The game's code cannot start: {e}"), ..Default::default() };
-        let runtime = Runtime::new().map_err(engine)?;
-        runtime.set_memory_limit(MEMORY);
-        runtime.set_max_stack_size(STACK);
-        let clock = shared.clone();
-        runtime.set_interrupt_handler(Some(Box::new(move || clock.is_over())));
-        let failed = shared.clone();
-        runtime.set_host_promise_rejection_tracker(Some(Box::new(move |ctx, promise, error, caught| failed.lose(&ctx, promise, error, caught))));
-        // Every module is there before one that needs it, so nothing is ever left to load.
-        let mut names = BuiltinResolver::default();
-        names.add_module("strobe");
-        for (name, _) in &modules { names.add_module(format!("strobe:{name}")); }
-        runtime.set_loader(names, BuiltinLoader::default());
-        let context = Context::full(&runtime).map_err(engine)?;
+        let shared = Rc::new(Shared::new(world, halt, LIMIT));
+        let names = modules.iter().map(|(name, _)| format!("strobe:{name}")).chain(["strobe".into()]);
+        let (runtime, context) = engine(&shared, names).map_err(|e| Trouble { says: format!("The game's code cannot start: {e}"), ..Default::default() })?;
         let loaded = context.with(|ctx| {
             let loaded = load(&ctx, &shared, modules, classes, data, seed);
             match &loaded { Ok([_, tell, _]) => shared.tell_lost(&ctx, tell), Err(_) => { shared.lost.take(); } }
@@ -282,23 +292,30 @@ fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, d
     Ok(host)
 }
 
+/// The library, whose `api` is what "strobe" gives to a game.
+fn library<'js>(ctx: &Ctx<'js>, host: Object<'js>) -> rquickjs::Result<Object<'js>> {
+    ctx.eval::<Function, _>(AROUND)?.call::<_, ()>((host.get::<_, Function>("say")?,))?;
+    let (library, done) = Module::declare(ctx.clone(), "strobe.js", host::LIBRARY)?.eval()?;
+    done.finish::<()>()?;
+    library.get::<_, Function>("strobe")?.call((host,))
+}
+
+/// Makes a module of what is in an object. It is put where only this module sees it, for the moment it takes.
+fn module<'js>(ctx: &Ctx<'js>, name: &str, exports: Object<'js>) -> rquickjs::Result<()> {
+    let mut names: Vec<String> = exports.keys::<String>().collect::<rquickjs::Result<_>>()?;
+    let default = names.iter().position(|n| n == "default").map(|i| { names.remove(i); "export default globalThis.strobe.default;" });
+    ctx.globals().set("strobe", exports)?;
+    Module::evaluate(ctx.clone(), name, format!("export const {{ {} }} = globalThis.strobe; {}", names.join(", "), default.unwrap_or("")))?.finish::<()>()?;
+    ctx.globals().remove("strobe")
+}
+
 /// Loads the library and the game's modules. Gives the library's `step`, `lost` and `look`.
 fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes: BTreeMap<String, String>, data: Option<serde_json::Value>, seed: Option<u32>) -> Result<[Persistent<Function<'static>>; 3], Trouble> {
     let own = |e: CaughtError| Trouble { says: format!("The game's code cannot start: {}", trouble(&e, "").says), ..Default::default() };
     let known = Object::new(ctx.clone()).catch(ctx).map_err(own)?;
     let start = || -> rquickjs::Result<[Function; 3]> {
-        let host = host_object(ctx, shared, known.clone(), data, seed)?;
-        ctx.eval::<Function, _>(AROUND)?.call::<_, ()>((host.get::<_, Function>("say")?,))?;
-        let library = Module::declare(ctx.clone(), "strobe.js", host::LIBRARY)?;
-        let (library, done) = library.eval()?;
-        done.finish::<()>()?;
-        let library: Object = library.get::<_, Function>("strobe")?.call((host,))?;
-        // What "strobe" exports is put where only this module sees it, for the moment it takes.
-        let api: Object = library.get("api")?;
-        let names: Vec<String> = api.keys::<String>().collect::<rquickjs::Result<_>>()?;
-        ctx.globals().set("strobe", api)?;
-        Module::evaluate(ctx.clone(), "strobe", format!("export const {{ {} }} = globalThis.strobe;", names.join(", ")))?.finish::<()>()?;
-        ctx.globals().remove("strobe")?;
+        let library = library(ctx, host_object(ctx, shared, known.clone(), data, seed)?)?;
+        module(ctx, "strobe", library.get("api")?)?;
         Ok([library.get("step")?, library.get("lost")?, library.get("look")?])
     };
     let calls = start().catch(ctx).map_err(own)?;
@@ -317,4 +334,196 @@ fn load(ctx: &Ctx, shared: &Rc<Shared>, modules: Vec<(String, String)>, classes:
         })?;
     }
     Ok(calls.map(|f| Persistent::save(ctx, f)))
+}
+
+/// What a file of rule tests can import besides the project's files, and the names in it. js/test.js makes them.
+pub const TEST_MODULES: &[(&str, &[&str])] = &[
+    ("node:test", &["default", "test", "it", "describe", "before", "after", "beforeEach", "afterEach"]),
+    ("node:assert/strict", ASSERT),
+    ("node:assert", ASSERT),
+    ("node:fs", &["readFileSync"]),
+    ("strobe/test", &["near"]),
+];
+const ASSERT: &[&str] = &["default", "ok", "equal", "notEqual", "deepEqual", "notDeepEqual", "strictEqual", "deepStrictEqual", "match", "doesNotMatch", "throws", "doesNotThrow", "rejects", "fail"];
+/// How the name of a file with rule tests ends.
+pub const TEST_END: &str = ".test.ts";
+
+/// A test in a file. Its name begins with those of the `describe` around it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found { pub name: String, pub line: u32, pub skip: bool, pub only: bool, pub limit: Option<Duration> }
+
+/// Why a test or its file failed, and where. `from` is the test's own place when the error came from the game's code.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fault { pub path: String, pub line: u32, pub from: Option<(String, u32)>, pub says: String, pub expected: Option<String>, pub came: Option<String> }
+
+/// A file with rule tests, loaded into an engine of its own, without a scene. For each test it is loaded again.
+pub struct Tests<'a> { shared: Rc<Shared>, file: &'a str,
+    // The engine goes last: these lie in it.
+    run: Persistent<Function<'static>>, tell: Persistent<Function<'static>>, list: Persistent<Function<'static>>, context: Context, runtime: Runtime }
+
+/// The project's files, for code that has no scene.
+struct NoScene(Box<dyn Files>);
+impl Files for NoScene {
+    fn scene(&mut self, _: &str) -> Result<Arc<Scene>, String> { Ok(Scene::new("").into()) }
+    fn find(&mut self, _: &str, _: &str) -> Option<String> { None }
+    fn library(&mut self, path: &str) -> &Library { self.0.library(path) }
+    fn text(&mut self, path: &str) -> Result<String, String> { self.0.text(path) }
+    fn tables(&mut self) -> Option<Vec<String>> { self.0.tables() }
+}
+
+/// What js/test.js says of an error.
+#[derive(serde::Deserialize)]
+struct Told { says: String, stack: String, expected: Option<String>, came: Option<String>, #[serde(default)] assertion: bool }
+
+impl Told {
+    /// `line` is that of the test in its file, or 0.
+    fn fault(self, file: &str, line: u32) -> Fault {
+        let first = host::place(&self.stack).map(|p| (p.0, p.1));
+        let own = host::places(&self.stack).find(|p| p.0 == file).map(|p| p.1);
+        let at = (file.to_owned(), own.unwrap_or(line));
+        let ((path, line), from) = match first {
+            Some(f) if !self.assertion && !f.0.ends_with(TEST_END) => (f, (at.1 > 0).then_some(at)),
+            // In a helper, and behind an await nobody knows any more who called it.
+            Some(f) if own.is_none() => if line == 0 { (f, None) } else { (at, Some(f)) },
+            _ => (at, None),
+        };
+        Fault { path, line, from, says: self.says, expected: self.expected, came: self.came }
+    }
+}
+
+fn seconds(limit: Duration) -> String { let s = limit.as_secs_f32(); format!("{s} second{}", if s == 1.0 { "" } else { "s" }) }
+
+impl<'a> Tests<'a> {
+    /// Loads `file` with the modules it needs, each after those it needs itself.
+    pub fn load(files: Box<dyn Files>, modules: &[&(String, String)], file: &'a str, limit: Duration, halt: Halt) -> Result<Self, Fault> {
+        let start = |says: String| Fault { path: file.into(), says: format!("The test cannot start: {says}"), ..Default::default() };
+        let world = World::open(Box::new(NoScene(files)), "", 60).map_err(start)?;
+        let shared = Rc::new(Shared::new(world, halt, limit));
+        let names = modules.iter().map(|m| format!("strobe:{}", m.0)).chain(["strobe".into()]).chain(TEST_MODULES.iter().map(|m| m.0.into()));
+        let (runtime, context) = engine(&shared, names).map_err(|e| start(e.to_string()))?;
+        let calls = context.with(|ctx| {
+            let begin = || -> rquickjs::Result<[Function; 3]> {
+                let host = host_object(&ctx, &shared, Object::new(ctx.clone())?, None, Some(1))?;
+                let s = shared.clone();
+                host.set("text", Function::new(ctx.clone(), move |path: String| text(&mut *s.world.borrow_mut().files, &path))?)?;
+                host.set("names", ctx.json_parse(serde_json::Value::from_iter(TEST_MODULES.iter().map(|(m, names)| (*m, *names))).to_string())?)?;
+                let api: Object = library(&ctx, host.clone())?.get("api")?;
+                let (js, done) = Module::declare(ctx.clone(), "test.js", TESTS)?.eval()?;
+                done.finish::<()>()?;
+                let tests: Object = js.get::<_, Function>("tests")?.call((host, api))?;
+                for one in tests.get::<_, Object>("modules")?.props::<String, Object>() { let (name, exports) = one?; module(&ctx, &name, exports)?; }
+                Ok([tests.get("run")?, tests.get("tell")?, tests.get("list")?])
+            };
+            let calls = begin().catch(&ctx).map_err(|e| start(trouble(&e, "").says))?;
+            for (name, code) in modules {
+                shared.begin();
+                let run = || -> rquickjs::Result<()> {
+                    let module = Module::declare(ctx.clone(), format!("strobe:{name}"), code.as_str())?;
+                    let path = format!("{name}.ts");
+                    if path.ends_with(TEST_END) { module.meta()?.set("url", format!("file:///{}", encoded(&path)))?; }
+                    module.eval()?.1.finish::<()>()
+                };
+                run().catch(&ctx).map_err(|e| shared.fault(&ctx, &calls[1], &e, file, 0, &format!("{name}.ts")))?;
+            }
+            shared.lost_fault(&ctx, &calls[1], file, 0).map_or(Ok(()), Err)?;
+            Ok(calls.map(|f| Persistent::save(&ctx, f)))
+        });
+        // What was kept of the engine has to go before it does.
+        if calls.is_err() { shared.lost.take(); }
+        let [run, tell, list] = calls?;
+        Ok(Tests { shared, file, run, tell, list, context, runtime })
+    }
+
+    /// The tests in the order in which the file has them.
+    pub fn list(&self) -> Result<Vec<Found>, String> {
+        #[derive(serde::Deserialize)]
+        struct One { name: String, stack: String, skip: bool, only: bool, timeout: Option<f64> }
+        let text = self.context.with(|ctx| self.list.clone().restore(&ctx).and_then(|f| f.call::<_, String>(())).catch(&ctx).map_err(|e| trouble(&e, "").says))?;
+        let all: Vec<One> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        Ok(all.into_iter().map(|t| Found {
+            line: host::places(&t.stack).find(|p| p.0 == self.file).map_or(0, |p| p.1),
+            name: t.name, skip: t.skip, only: t.only, limit: t.timeout.map(|ms| Duration::from_secs_f64(ms / 1000.0)),
+        }).collect())
+    }
+
+    /// Runs one of them, by its place in the list. It may take as long as `limit` says.
+    pub fn run(&mut self, index: usize, test: &Found, limit: Duration) -> Result<(), Fault> {
+        self.shared.limit.set(limit);
+        self.shared.begin();
+        let (file, line) = (self.file, test.line);
+        let promise = self.context.with(|ctx| {
+            let tell = self.tell.clone().restore(&ctx);
+            let run = self.run.clone().restore(&ctx).and_then(|f| f.call::<_, Promise>((index as u32, test.name.as_str())));
+            run.map(|p| Persistent::save(&ctx, p)).catch(&ctx).map_err(|e| self.shared.fault_of(&ctx, tell.ok().as_ref(), &e, file, line))
+        })?;
+        // All that waits, also what the test itself does not wait for.
+        loop {
+            match self.runtime.execute_pending_job() {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(job) => return Err(job.0.with(|ctx| {
+                    drop(promise.clone().restore(&ctx));
+                    self.shared.fault_of(&ctx, None, &CaughtError::from_error(&ctx, rquickjs::Error::Exception), file, line)
+                })),
+            }
+        }
+        self.context.with(|ctx| {
+            let fault = |says: String| Fault { path: file.into(), line, says, ..Default::default() };
+            let tell = self.tell.clone().restore(&ctx).map_err(|e| fault(e.to_string()))?;
+            match promise.restore(&ctx).map_err(|e| fault(e.to_string()))?.result::<String>() {
+                None => return Err(fault("The test waits for something that never comes.".into())),
+                Some(Ok(says)) if says.is_empty() => {}
+                Some(Ok(says)) => return Err(serde_json::from_str::<Told>(&says).map_or_else(|e| fault(e.to_string()), |t| t.fault(file, line))),
+                Some(Err(e)) => return Err(fault(e.to_string())),
+            }
+            self.shared.lost_fault(&ctx, &tell, file, line).map_or(Ok(()), Err)
+        })
+    }
+
+    /// What the code has printed, a line for each call.
+    pub fn printed(&self) -> Vec<String> { self.shared.out.borrow().iter().filter_map(|o| if let Out::Line { at, .. } = o { Some(at.says.clone()) } else { None }).collect() }
+}
+
+impl Drop for Tests<'_> { fn drop(&mut self) { self.shared.lost.take(); } }
+
+impl Shared {
+    /// What to say of an error that ended the code of a test, with its place from js/test.js.
+    fn fault_of<'js>(&self, ctx: &Ctx<'js>, tell: Option<&Function<'js>>, e: &CaughtError<'js>, file: &str, line: u32) -> Fault {
+        if self.stopped.get() {
+            return Told { says: format!("longer than {}. Is there a loop that never ends?", seconds(self.limit.get())), stack: stack(e), expected: None, came: None, assertion: false }.fault(file, line)
+        }
+        let error = match e { CaughtError::Exception(e) => Some(e.as_value().clone()), CaughtError::Value(v) => Some(v.clone()), CaughtError::Error(_) => None };
+        let told = error.zip(tell).and_then(|(e, tell)| tell.call::<_, String>((e,)).catch(ctx).ok()).and_then(|t| serde_json::from_str(&t).ok());
+        told.unwrap_or_else(|| Told { says: trouble(e, "").says, stack: stack(e), expected: None, came: None, assertion: false }).fault(file, line)
+    }
+
+    /// The same for a module that could not be loaded. `path` is its file.
+    fn fault<'js>(&self, ctx: &Ctx<'js>, tell: &Function<'js>, e: &CaughtError<'js>, file: &str, line: u32, path: &str) -> Fault {
+        let mut fault = self.fault_of(ctx, Some(tell), e, file, line);
+        if !self.stopped.get() && matches!(e, CaughtError::Error(rquickjs::Error::WouldBlock)) { fault.says = "The file waits for something that never comes.".into(); }
+        // "Could not find export 'x' in module 'strobe:logic/rules'"
+        fault.says = fault.says.replace("strobe:", "");
+        if fault.line == 0 { fault.path = path.into(); }
+        fault
+    }
+
+    /// The first promise that failed while nobody caught it.
+    fn lost_fault<'js>(&self, ctx: &Ctx<'js>, tell: &Function<'js>, file: &str, line: u32) -> Option<Fault> {
+        let [_, error] = self.lost.take().into_iter().next()?;
+        let text = error.restore(ctx).and_then(|e| tell.call::<_, String>((e,))).ok()?;
+        Some(serde_json::from_str::<Told>(&text).ok()?.fault(file, line))
+    }
+}
+
+/// The library of rule tests. It exports `tests(host, api)`.
+const TESTS: &str = include_str!("../js/test.js");
+
+/// Answers readFileSync: `{"ok":…}`, or `{"error":…}`, with "missing" when there is no such file.
+fn text(files: &mut dyn Files, path: &str) -> String {
+    match files.text(path) { Ok(t) => serde_json::json!({ "ok": t }), Err(e) => serde_json::json!({ "error": e, "missing": e.contains("could not be read") }) }.to_string()
+}
+
+/// A path as it stands in an address.
+fn encoded(path: &str) -> String {
+    path.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }

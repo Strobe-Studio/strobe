@@ -3,10 +3,11 @@
 use crate::{Wrong, open_with};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use strobe_core::script::{Is, Script, Step, Term, Test, What};
+use strobe_core::script::{self, Is, Script, Step, Term, Test, What};
 use strobe_core::{Live, Project};
-use strobe_game::quick::{Game, Kind, Out, Start};
+use strobe_game::quick::{Game, Halt, Kind, Out, Start};
 use strobe_game::{Files, Finger, Input, Key, News, Value, World};
 
 /// What happened. It went well when nothing failed and no code had an error.
@@ -46,10 +47,22 @@ pub struct With<'a> {
     /// How long it may take in real time.
     pub most: Duration,
     /// Where chance begins, whatever the script says. It is 1 when that says nothing either.
-    pub seed: Option<u32> }
+    pub seed: Option<u32>,
+    /// Another thread may stop it with this.
+    pub halt: Halt }
 
 /// Numbers are the same when they are this near.
 const NEAR: f64 = 0.001;
+
+/// Reads a script and plays it. `path` is what to call it, and is empty for one that is no file. Gives the scene as well.
+pub fn play_text(project: &Project, path: &str, text: Result<String, String>, with: With) -> (String, Report) {
+    let wrong = |line, says| Wrong { path: path.into(), line, column: 0, says };
+    let read = text.map_err(|e| vec![wrong(0, e)]).and_then(|t| script::read(&t, &project.list(usize::MAX)).map_err(|f| f.into_iter().map(|f| wrong(if path.is_empty() { 0 } else { f.line }, f.says)).collect()));
+    match read {
+        Ok(s) => { let r = play(project, &s, with); (s.scene, r) }
+        Err(errors) => (String::new(), Report { errors, ..Report::default() }),
+    }
+}
 
 /// Plays a script from its beginning. A failed `expect` is noted and the play goes on. Any other failure ends it, since
 /// what follows would only tell of the same thing again.
@@ -57,7 +70,7 @@ pub fn play(project: &Project, script: &Script, with: With) -> Report {
     let mut out = Report::default();
     let mut files = Live::new(project.clone());
     let kept = files.again();
-    let start = Start { data: script.data.clone(), seed: with.seed.or(script.seed).or(Some(1)), ..Default::default() };
+    let start = Start { data: script.data.clone(), seed: with.seed.or(script.seed).or(Some(1)), halt: with.halt.clone() };
     let stem = format!("scenes/{}", script.scene);
     let scene = files.find(&stem, "scene").unwrap_or(stem);
     let mut game = match open_with(project, files, &scene, start) {
@@ -65,7 +78,7 @@ pub fn play(project: &Project, script: &Script, with: With) -> Report {
         Err(wrong) => { out.errors = wrong; return out }
     };
     out.started = true;
-    let mut p = Player { game: &mut game, out, held: vec![], at: [0.0; 2], began: Instant::now(), most: with.most };
+    let mut p = Player { game: &mut game, out, held: vec![], at: [0.0; 2], began: Instant::now(), most: with.most, halt: with.halt };
     for (n, step) in (1..).zip(&script.steps) {
         let says = match p.run(step, with.draw, with.beside, n) { Ok(()) => continue, Err(End::Code) => break, Err(End::Says(says)) => says };
         p.out.failed.push(Failed { step: n, line: step.line, says });
@@ -92,10 +105,10 @@ struct Player<'a> { game: &'a mut Game, out: Report,
     held: Vec<Key>,
     /// Where the mouse is.
     at: [f32; 2],
-    began: Instant, most: Duration }
+    began: Instant, most: Duration, halt: Halt }
 
 impl Player<'_> {
-    fn is_late(&self) -> bool { self.began.elapsed() >= self.most }
+    fn is_late(&self) -> bool { self.began.elapsed() >= self.most || self.halt.load(Ordering::Relaxed) }
 
     fn run(&mut self, step: &Step, draw: Draw, beside: &Path, number: u32) -> Result<(), End> {
         match &step.what {

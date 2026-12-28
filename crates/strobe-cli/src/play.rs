@@ -3,16 +3,13 @@ use serde::Serialize;
 use serde_json::json;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use strobe_code::play::{Report, With, play, shown};
+use strobe_code::play::{Report, With, play_text, shown};
+use strobe_code::tests::{at_once, scripts};
 use strobe_code::Wrong;
 use strobe_core::{Project, script};
 use strobe_game::World;
 
-/// A game's code needs some room, also on threads of our own.
-const STACK: usize = 8 << 20;
 const FAILED: i32 = 1;
 const NOT_STARTED: i32 = 2;
 
@@ -75,7 +72,7 @@ struct All<'a> { ok: bool, scripts: Vec<Named<'a>> }
 #[derive(Serialize)]
 struct Named<'a> { path: &'a str, #[serde(flatten)] report: &'a Report }
 
-fn data(what: &impl Serialize) -> String { serde_json::to_string(what).unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string()) }
+pub fn data(what: &impl Serialize) -> String { serde_json::to_string(what).unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }).to_string()) }
 
 fn refused(errors: Vec<Wrong>) -> Report { Report { errors, ..Report::default() } }
 fn code(r: &Report) -> i32 { if !r.started { NOT_STARTED } else if r.ok { 0 } else { FAILED } }
@@ -83,16 +80,11 @@ fn code(r: &Report) -> i32 { if !r.started { NOT_STARTED } else if r.ok { 0 } el
 /// Plays one from its text. `path` is what to call it, and is empty for what the options say.
 fn from_text(project: &Project, path: &str, text: Result<String, String>, beside: &Path, how: How) -> Played {
     let began = Instant::now();
-    let wrong = |line, says| Wrong { path: path.into(), line, column: 0, says };
-    let read = text.map_err(|e| vec![wrong(0, e)]).and_then(|t| script::read(&t, &project.list(usize::MAX)).map_err(|f| f.into_iter().map(|f| wrong(if path.is_empty() { 0 } else { f.line }, f.says)).collect()));
-    let (scene, report) = match read {
-        Ok(s) => { let r = play(project, &s, With { draw: &mut draw, beside, most: how.most, seed: how.seed }); (s.scene, r) }
-        Err(errors) => (String::new(), refused(errors)),
-    };
+    let (scene, report) = play_text(project, path, text, With { draw: &mut draw, beside, most: how.most, seed: how.seed, halt: Default::default() });
     Played { path: path.into(), scene, took: began.elapsed(), report }
 }
 
-fn draw(world: &mut World, out: &Path) -> Result<(), String> {
+pub fn draw(world: &mut World, out: &Path) -> Result<(), String> {
     let (size, back) = (world.scene().size, world.scene().background.clone());
     strobe_export::still(size, &back, out, |p, w, h| world.paint(p, w, h))
 }
@@ -121,19 +113,12 @@ fn one(project: &Project, a: &Args, how: How) -> Played {
 /// Plays every script in tests/, as many at once as there are processors.
 fn all(project: &Project, how: How, json: bool) -> i32 {
     let began = Instant::now();
-    let paths: Vec<String> = project.list(usize::MAX).into_iter().map(|f| f.path).filter(|p| p.starts_with("tests/") && p.ends_with(script::END)).collect();
-    let (next, done) = (AtomicUsize::new(0), Mutex::new(vec![]));
-    let work = || while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
-        let file = project.root().join(path);
-        let one = from_text(project, path, project.read(path).map(|t| t.0), file.parent().unwrap_or(project.root()), how);
-        done.lock().unwrap_or_else(|e| e.into_inner()).push(one);
-    };
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(paths.len());
-    std::thread::scope(|s| {
-        let started = (0..threads).filter(|_| std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, work).is_ok()).count();
-        if started == 0 { work(); }
-    });
-    let mut done = done.into_inner().unwrap_or_else(|e| e.into_inner());
+    let paths = scripts(project);
+    let mut done = vec![];
+    at_once(paths.len(), |i| {
+        let file = project.root().join(&paths[i]);
+        from_text(project, &paths[i], project.read(&paths[i]).map(|t| t.0), file.parent().unwrap_or(project.root()), how)
+    }, |_, one| done.push(one));
     done.sort_by(|a, b| a.path.cmp(&b.path));
     let well = done.iter().filter(|d| d.report.ok).count();
     if json {
@@ -153,7 +138,7 @@ fn all(project: &Project, how: How, json: bool) -> i32 {
     done.iter().map(|d| code(&d.report)).max().unwrap_or(0)
 }
 
-fn place(path: &str, line: u32, column: u32) -> String {
+pub fn place(path: &str, line: u32, column: u32) -> String {
     let mut out = path.to_owned();
     for n in [line, column] { if n == 0 { break } if !out.is_empty() { out.push(':'); out += &n.to_string(); } }
     out

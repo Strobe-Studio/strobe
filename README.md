@@ -57,9 +57,12 @@ target/release/strobe import-fla old.fla my-game --swf game.swf   # the same, wi
 target/release/strobe import-swf --again my-game                  # follow the names and choices you wrote into its lists
 target/release/strobe render my-film/scenes/main.scene.yaml film.mp4 --width 1920
 target/release/strobe to-yaml my-old-film                         # scenes and clips of an older project as YAML files
+target/release/strobe test my-game                                    # check it, run its rule tests and play its scripts
 target/release/strobe play my-game --script tests/level-1.play.json   # play a game by a script, without a screen
 target/release/strobe play my-game --all                              # every script in tests/
 ```
+
+`strobe test` answers in one line when all is well, and else says what failed, in which file and line, what was expected and what came. Rule tests are files called `name.test.ts` in `tests/` or `logic/`, written as for Node with `node:test` and `node:assert/strict`, but they need no Node. `strobe test my-game shooting` runs only those with that word in their path or name, `--only rules` leaves out the rest, and `--json` gives everything as data.
 
 A play script holds keys, presses things by name and checks what happened, as fast as the computer can. It gives the same result every time. `strobe play` says which line failed and what the value was, shows the console and errors in the code, and can take pictures. The guide in each project, `.agents/skills/game-code/SKILL.md`, has all of it.
 

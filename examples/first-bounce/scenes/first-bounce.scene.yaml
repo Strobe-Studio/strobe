@@ -1,0 +1,66 @@
+strobe: 1
+name: First bounce
+size: [1280, 720]
+fps: 24
+length: 48
+background: "#fde7c3"
+audio:
+  - {src: audio/bounce.wav, at: 13}
+layers:
+  - id: layer-1
+    name: Background
+    keys:
+      - at: 1
+        shapes:
+          - {id: ground, kind: rect, x: 0, y: 560, w: 1280, h: 160, fill: "#92400e"}
+  - id: layer-2
+    name: Sun
+    keys:
+      - at: 1
+        tween: smooth
+        shapes:
+          - {id: sun, kind: ellipse, x: 930, y: 80, w: 170, h: 170, fill: "#facc15"}
+      - at: 24
+        tween: smooth
+        shapes:
+          - {id: star, kind: path, x: 931.3, y: 77, w: 167.4, h: 159.2, fill: "#f97316", points: [[83.7, 0], [106, 57.3], [167.4, 60.8], [119.8, 99.7], [135.4, 159.2], [83.7, 126], [32, 159.2], [47.6, 99.7], [0, 60.8], [61.4, 57.3]], closed: true}
+      - at: 48
+        shapes:
+          - {id: sun, kind: ellipse, x: 930, y: 80, w: 170, h: 170, fill: "#facc15"}
+  - id: layer-3
+    name: Ball
+    keys:
+      - at: 1
+        tween: in
+        shapes:
+          - {id: shadow, kind: ellipse, x: 525, y: 566, w: 70, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 500, y: 140, w: 120, h: 120, fill: "#ef4444"}
+      - at: 12
+        tween: out
+        shapes:
+          - {id: shadow, kind: ellipse, x: 485, y: 566, w: 150, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 504, y: 440, w: 112, h: 132, fill: "#ef4444"}
+      - at: 14
+        tween: out
+        shapes:
+          - {id: shadow, kind: ellipse, x: 475, y: 566, w: 170, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 480, y: 490, w: 160, h: 84, fill: "#ef4444"}
+      - at: 17
+        tween: out
+        shapes:
+          - {id: shadow, kind: ellipse, x: 485, y: 566, w: 150, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 506, y: 430, w: 108, h: 136, fill: "#ef4444"}
+      - at: 28
+        tween: in
+        shapes:
+          - {id: shadow, kind: ellipse, x: 520, y: 566, w: 80, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 500, y: 210, w: 120, h: 120, fill: "#ef4444"}
+      - at: 38
+        tween: out
+        shapes:
+          - {id: shadow, kind: ellipse, x: 477.5, y: 566, w: 165, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 487, y: 478, w: 146, h: 96, fill: "#ef4444"}
+      - at: 48
+        shapes:
+          - {id: shadow, kind: ellipse, x: 525, y: 566, w: 70, h: 18, fill: "#1f243055"}
+          - {id: ball, kind: ellipse, x: 500, y: 140, w: 120, h: 120, fill: "#ef4444"}

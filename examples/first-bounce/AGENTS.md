@@ -10,8 +10,8 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 |---|---|
 | `docs/` | Documents (`.md`): the design, the art style, a page for each character and mechanic. Pictures shown in them. |
 | `boards/` | Storyboards and sketches of screens: pictures, with notes in `.md`. |
-| `scenes/` | Scenes, as `name.scene.json`, and beside a scene its code: `name.ts`. Nothing else. |
-| `library/` | Clips, as `Name.clip.json`, and beside a clip its code: `Name.ts`. Drawings that scenes use (`.svg`) and other pictures for the game. |
+| `scenes/` | Scenes, as `name.scene.yaml`, and beside a scene its code: `name.ts`. Nothing else. |
+| `library/` | Clips, as `Name.clip.yaml`, and beside a clip its code: `Name.ts`. Drawings that scenes use (`.svg`) and other pictures for the game. |
 | `audio/` | Sound effects, voices and recorded music: `.wav`, `.mp3`, `.ogg`, `.flac`. |
 | `music/` | MIDI files (`.mid`), and recordings made from them. |
 | `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
@@ -25,7 +25,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 - Game code: beside its clip or scene, or in `logic/`.
 - `art/` exists only in projects imported from Flash, and holds their drawings.
 - Only `strobe.json`, `README.md`, these guides and finished films belong in the top folder. Trial pictures and videos go outside the project.
-- Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.json`. Never two names that differ only in capital letters.
+- Name files in small letters with dashes, after what they show: `library/hero/hero-run-1.svg`, not `Final2 (new).svg`. Only clips are named as people say it, with a capital: `library/Ball.clip.yaml`. Never two names that differ only in capital letters.
 - When you move or rename a file, change every scene and `[[link]]` that names it.
 
 ## Rules
@@ -38,7 +38,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 
 ```sh
 strobe check                                                   # in the project's folder
-strobe render scenes/scene-1.scene.json /tmp/look.png --from 12   # one frame, to look at
+strobe render scenes/scene-1.scene.yaml /tmp/look.png --from 12   # one frame, to look at
 strobe play --all                                              # every play script in tests/, after changing code
 ```
 

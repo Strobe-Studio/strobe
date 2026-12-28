@@ -76,7 +76,7 @@ fn owners(path: &str, there: &BTreeSet<&str>) -> Vec<String> {
     ["clip", "scene"].iter().flat_map(|what| both(stem, what)).filter(|p| there.contains(p.as_str())).collect()
 }
 
-/// "library/play button.clip.json" needs a class PlayButton.
+/// "library/play button.clip.yaml" needs a class PlayButton.
 fn needs_class(owner: &str) -> String {
     let base = if is_scene(owner) { "Scene" } else { "Clip" };
     let file = owner.rsplit('/').next().unwrap_or(owner).split('.').next().unwrap_or("");

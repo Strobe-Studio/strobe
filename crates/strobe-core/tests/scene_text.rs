@@ -44,7 +44,7 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The scenes in the example, in the guides, and between r#" and "# in the engine's code and tests.
+/// As JSON, the scenes in the example, in the guides, and between r#" and "# in the engine's code and tests.
 fn scenes() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut all = vec![];
@@ -55,8 +55,11 @@ fn scenes() -> Vec<(String, String)> {
         let Ok(text) = fs::read_to_string(&path) else { continue };
         let mut parts: Vec<&str> = vec![];
         if name.ends_with(".json") { parts.push(&text); }
-        if name.ends_with(".md") { parts.extend(text.split("```json").skip(1).filter_map(|p| p.split("```").next())); }
         if name.ends_with(".rs") { for marks in ["#", "##"] { parts.extend(text.split(&format!("r{marks}\"")).skip(1).filter_map(|p| p.split(&format!("\"{marks}")).next())); } }
+        let mut written: Vec<&str> = vec![];
+        if name.ends_with(".scene.yaml") || name.ends_with(".clip.yaml") { written.push(&text); }
+        if name.ends_with(".md") { written.extend(text.split("```yaml\n").skip(1).filter_map(|p| p.split("```").next())); }
+        out.extend(written.into_iter().filter_map(|p| read("a.yaml", p).ok()).map(|s| (name.clone(), s.to_text())));
         out.extend(parts.into_iter().filter(|p| Scene::parse(p).is_ok()).map(|p| (name.clone(), p.to_owned())));
     }
     out

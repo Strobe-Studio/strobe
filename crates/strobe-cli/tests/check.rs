@@ -21,7 +21,7 @@ fn a_new_project_passes_the_check_until_something_is_wrong() {
 
 #[test]
 fn a_video_without_ffmpeg_says_what_to_install() {
-    let scene = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce/scenes/first-bounce.scene.json");
+    let scene = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce/scenes/first-bounce.scene.yaml");
     let out = std::env::temp_dir().join(format!("strobe-no-ffmpeg-{}.mp4", std::process::id()));
     let r = Command::new(env!("CARGO_BIN_EXE_strobe")).args(["render", scene, out.to_str().unwrap()]).env("PATH", "").output().unwrap();
     let says = String::from_utf8(r.stderr).unwrap();

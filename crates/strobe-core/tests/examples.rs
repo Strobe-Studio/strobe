@@ -2,8 +2,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use strobe_core::project::{GUIDES, STARTERS};
-use strobe_core::{Project, check};
-use strobe_player::{Art, Scene};
+use strobe_core::{Project, check, scene_text};
+use strobe_player::Art;
 
 const EXAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce");
 const TEMPLATE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/template");
@@ -19,11 +19,21 @@ fn all(dir: &Path) -> Vec<PathBuf> { fs::read_dir(dir).unwrap().flat_map(|e| { l
 /// What stands in a document's code blocks of one language.
 fn blocks<'a>(text: &'a str, language: &str) -> Vec<&'a str> { text.split(&format!("```{language}\n")).skip(1).map(|t| t.split("\n```").next().unwrap()).collect() }
 
+/// A scene or a clip in the form Strobe writes, with its comments.
+fn tidy(text: &str) -> Result<String, String> { scene_text::open("a.scene.yaml", text).map(|(scene, notes)| scene_text::write("a.scene.yaml", &scene, &notes)) }
+
+/// A whole scene around an example that shows only shapes, or only some fields of the file. The shapes may be tied to okLabel and color.
+fn whole(block: &str) -> String {
+    let head = if block.starts_with("strobe:") { "" } else { "strobe: 1\nname: Part\nsize: [1280, 720]\nfps: 24\nlength: 24\n" };
+    if block.contains("\nlayers:\n") { block.to_string() + "\n" }
+    else if block.starts_with("- ") { format!("{head}settings:\n  - {{name: okLabel, type: text, value: OK}}\n  - {{name: color, type: color, value: \"#ffcf3f\"}}\nlayers:\n  - id: layer-1\n    name: Part\n    keys:\n      - at: 1\n        shapes:\n{}", block.lines().map(|l| format!("          {l}\n")).collect::<String>()) }
+    else { format!("{head}{block}\nlayers:\n  - id: layer-1\n    name: Part\n    keys:\n      - at: 1\n        shapes: []\n") }
+}
+
 #[test]
 fn examples_are_tidy() {
-    let path = Path::new(EXAMPLE).join("scenes/first-bounce.scene.json");
-    let tidy = Scene::parse(&fs::read_to_string(&path).unwrap()).unwrap().to_text();
-    same(path, &tidy);
+    let path = Path::new(EXAMPLE).join("scenes/first-bounce.scene.yaml");
+    same(path.clone(), &tidy(&fs::read_to_string(&path).unwrap()).unwrap());
 }
 
 #[test]
@@ -42,8 +52,13 @@ fn the_template_is_whole_and_its_examples_work() {
     assert_eq!(files, known, "every file in template/ is listed in project.rs");
     let (mut scenes, mut drawings) = (0, 0);
     for (path, text) in GUIDES {
-        // Play scripts are played by a test of the command.
-        for b in blocks(text, "json").into_iter().filter(|b| !b.contains("\"steps\"")) { scenes += 1; if let Err(e) = Scene::parse(b) { panic!("{path}: {e}") } }
+        // The settings in their own guide are read in settings.rs. Play scripts, the only JSON, are played by a test of the command.
+        for b in blocks(text, "yaml").into_iter().filter(|_| !path.contains("/settings/")) {
+            scenes += 1;
+            let text = whole(b);
+            assert_eq!(tidy(&text).unwrap_or_else(|e| panic!("{path}: {e}\n{text}")), text, "{path}: not in the form that Strobe writes");
+        }
+        for b in blocks(text, "json") { assert!(b.contains("\"steps\""), "{path}: scenes are YAML\n{b}"); }
         for b in blocks(text, "svg") { drawings += 1; if let Err(e) = Art::parse(b) { panic!("{path}: {e}") } }
         if path.ends_with("SKILL.md") {
             let name = path.split('/').nth(2).unwrap();

@@ -451,8 +451,8 @@ fn the_same_steps_give_the_same_news() {
 
 #[test]
 fn the_example_looks_the_same() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce/scenes/first-bounce.scene.json")).unwrap();
-    let scene = Scene::parse(&text).unwrap();
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/first-bounce/scenes/first-bounce.scene.yaml")).unwrap();
+    let scene = strobe_core::scene_text::read("a.yaml", &text).unwrap();
     let mut w = open(&scene, &[], 60);
     steps(&mut w, 20);
     assert_eq!(frame(&w, 0), 9);

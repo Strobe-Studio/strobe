@@ -29,7 +29,7 @@ A set of ordinary clips with ordinary code, written with nothing but what every 
 
 | Clip | What |
 |---|---|
-| `MapEditor.clip.json` and `.ts` | all of it, 1280 by 720, with pins so that it fits other sizes |
+| `MapEditor.clip.yaml` and `.ts` | all of it, 1280 by 720, with pins so that it fits other sizes |
 | `ToolButton` | a button with the settings `icon`, `label`, `chosen` |
 | `TileButton` | shows a tile, with its name |
 | `TileList` | rows of `TileButton` that can be scrolled by wheel and by finger |

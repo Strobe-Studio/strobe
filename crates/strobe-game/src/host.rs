@@ -166,7 +166,7 @@ fn part(n: &Node) -> Option<&str> {
     n.clip.scene.labels.iter().filter(|l| l.at <= now).max_by_key(|l| l.at).map(|l| l.name.as_str())
 }
 
-/// "Frame 13 of library/Ball.clip.json", or the button in it that is pressed for it.
+/// "Frame 13 of library/Ball.clip.yaml", or the button in it that is pressed for it.
 fn caller(n: &Node, name: &str) -> String {
     let is = |a: &Action| matches!(a, Action::Call(c) if c == name);
     match n.clip.scene.calls.iter().find(|c| is(&c.action)) {

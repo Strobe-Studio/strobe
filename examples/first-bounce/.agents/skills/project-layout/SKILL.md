@@ -11,9 +11,9 @@ The table of folders is in `AGENTS.md`. Folders inside those are yours to make: 
 |---|---|
 | A character's page | `docs/hero.md` |
 | The drawings of that character | `library/hero/hero-idle.svg`, `library/hero/hero-run-1.svg` |
-| Something used twice, or that moves inside itself | `library/Ball.clip.json` |
-| A shot | `scenes/forest-chase.scene.json` |
-| Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.json`, `logic/score.ts` |
+| Something used twice, or that moves inside itself | `library/Ball.clip.yaml` |
+| A shot | `scenes/forest-chase.scene.yaml` |
+| Code of a clip or scene, and code of no clip | `library/Ball.ts` beside `library/Ball.clip.yaml`, `logic/score.ts` |
 | A script that plays a level and checks it | `tests/level-1.play.json` |
 | A jump sound | `audio/jump.wav` |
 | A song as notes, and as a recording | `music/theme.mid`, `music/theme.ogg` |
@@ -25,7 +25,7 @@ The table of folders is in `AGENTS.md`. Folders inside those are yours to make: 
 
 - A scene names files from the project's top folder, with `/`: `library/hero/hero-idle.svg`. Never `../`, never a full path.
 - Scenes never use files from `references/`. Copy what you need to `library/` or `audio/` first, if the person agrees.
-- Clips are `library/<Name>.clip.json`, named as people say it, with a capital: `library/Ball.clip.json`. They go nowhere else.
+- Clips are `library/<Name>.clip.yaml`, named as people say it, with a capital: `library/Ball.clip.yaml`. They go nowhere else.
 - Everything else: small letters, dashes, no spaces. Numbers at the end for a series: `hero-run-1.svg`, `hero-run-2.svg`.
 - Folders and files that start with a dot, `node_modules` and `target` are not shown in Strobe.
 - Do not keep copies such as `hero-old.svg`. Ask before you delete what someone else made.

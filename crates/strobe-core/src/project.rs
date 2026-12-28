@@ -401,7 +401,7 @@ impl Together {
     }
 }
 
-/// Gives a clip another file, such as library/soldier/walk.clip.json, and changes every scene and clip that names it.
+/// Gives a clip another file, such as library/soldier/walk.clip.yaml, and changes every scene and clip that names it.
 /// Gives the files that were changed.
 pub fn rename_clip(project: &Project, from: &str, to: &str) -> Result<Vec<String>, String> {
     if from == to { return Ok(vec![]) }

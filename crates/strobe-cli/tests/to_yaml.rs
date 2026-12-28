@@ -70,9 +70,10 @@ fn copy(from: &Path, to: &Path) {
 fn the_example_becomes_yaml_and_shows_the_same() {
     let t = Temp::new("example");
     copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-bounce"), &t.0);
-    // The example itself may be YAML one day.
+    // The example itself is YAML, so an old one is made of it.
     let (old, new) = ("scenes/first-bounce.scene.json", "scenes/first-bounce.scene.yaml");
-    if !t.0.join(old).exists() { t.put(old, &read(new, &t.read(new)).unwrap().to_text()); fs::remove_file(t.0.join(new)).unwrap(); }
+    t.put(old, &read(new, &t.read(new)).unwrap().to_text());
+    fs::remove_file(t.0.join(new)).unwrap();
     let scene = read(old, &t.read(old)).unwrap();
     let see = |path: &str| ["1", "10", "20"].map(|f| t.picture(path, f));
     let script = t.files().into_keys().find(|p| p.starts_with("tests/")).unwrap();

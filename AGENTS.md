@@ -9,7 +9,7 @@
 - 2D only. Vector shapes and tweens are the default look; pixel art is a choice.
 - The window never uses function keys as shortcuts. The list is in `docs/design/window.md`.
 - Whatever the window can do, the `strobe` command and MCP can do too. A new feature adds its settings and commands to the one list of each: `docs/design/settings.md`. (Plans 062 to 069 build these lists.)
-- What people or agents write by hand (settings, scenes, clips, boards, maps, songs, layered sounds, play scripts, text styles) is YAML, read and changed only through `yaml.rs` of `strobe-core`, which keeps comments. It must be easy enough for a small model: few quotes and brackets, and a mistake is named with its line. Scenes and clips are still JSON until plans 056 to 058 are done; only programs exchange JSON, and finished games contain it. Why: `docs/design/settings.md`.
+- What people or agents write by hand (settings, scenes, clips, boards, maps, songs, layered sounds, play scripts, text styles) is YAML, read and changed only through `yaml.rs` of `strobe-core`, which keeps comments. It must be easy enough for a small model: few quotes and brackets, and a mistake is named with its line. Old projects may still have scenes and clips as JSON; `strobe to-yaml` changes them over. Only programs exchange JSON, and finished games contain it. Why: `docs/design/settings.md`.
 - Words on screen are short and plain. Errors say what happened and what to do.
 - No cost, rights or safety features; those are the user's business.
 - The editor is AGPL-3.0. `strobe-player`, `strobe-gpu`, `strobe-sound`, `strobe-table` and `strobe-game` ship inside people's games, so they are Apache-2.0 and must not depend on `strobe-core`.

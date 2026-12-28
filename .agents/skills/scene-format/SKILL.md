@@ -5,7 +5,7 @@ description: Use when changing the scene file format, adding a kind of shape or 
 
 # Changing the scene format
 
-The format is `crates/strobe-player/src/format.rs`. Files are small JSON that a person or an agent can read and edit by hand, so names are plain words and defaults are left out.
+The format is `crates/strobe-player/src/format.rs`. Files are YAML that a person or an agent can read and edit by hand, so names are plain words and defaults are left out. `strobe-player` reads only JSON; `scene_text.rs` of `strobe-core` turns YAML into it and writes the files, with a line for each shape and the comments kept. Old `.scene.json` and `.clip.json` files stay JSON when saved.
 
 ## Rules
 
@@ -23,7 +23,8 @@ The format is `crates/strobe-player/src/format.rs`. Files are small JSON that a 
 3. `paint.rs` or `art.rs`: how it is drawn. Editor, video export and web must look the same, so draw it only here.
    What a clip's instance shows is worked out in `play::open` (layers, tween, pins, ties), which drawing and pointer hits share.
    A running game (`strobe-game`) keeps its own clocks and uses `play::beat` and `play::lay`; both draw through `Painter::contents`.
-4. `strobe-core/src/editor.rs`: the command, with undo. One drag is one undo step.
-5. The state sent to the window, and its type in `src/studio.ts`.
-6. Tests: a round trip through JSON, a tween halfway, and the command followed by undo.
-7. The format's description for agents, in the project template's skills. `examples/first-bounce` holds copies of them: run `STROBE_TIDY=1 cargo test -q -p strobe-core` once.
+4. `strobe-core/src/scene_text.rs`: a new list whose entries each get a line goes into `ROWS`. A new field needs nothing.
+5. `strobe-core/src/editor.rs`: the command, with undo. One drag is one undo step.
+6. The state sent to the window, and its type in `src/studio.ts`.
+7. Tests: a round trip through JSON and through `scene_text`, a tween halfway, and the command followed by undo.
+8. The format's description for agents, in the project template's skills. Its examples are in the form Strobe writes; `examples.rs` reads them. `examples/first-bounce` holds copies of them: run `STROBE_TIDY=1 cargo test -q -p strobe-core` once.

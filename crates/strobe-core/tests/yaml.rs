@@ -181,8 +181,8 @@ fn json_is_yaml_too() {
     assert_eq!(read(text).unwrap(), serde_json::from_str::<Value>(text).unwrap());
     let out = set(text, &["b", "e"], Some(&json!(1))).unwrap();
     assert_eq!(out, text.replace("\"d\":[]", "\"d\":[], e: 1"));
-    let scene = include_str!("../../../examples/first-bounce/scenes/first-bounce.scene.json");
-    assert_eq!(read(scene).unwrap(), serde_json::from_str::<Value>(scene).unwrap());
+    let scene = strobe_core::scene_text::read("a.yaml", include_str!("../../../examples/first-bounce/scenes/first-bounce.scene.yaml")).unwrap().to_text();
+    assert_eq!(read(&scene).unwrap(), serde_json::from_str::<Value>(&scene).unwrap());
 }
 
 /// A random file and what it says. Each entry of the top has its lines.

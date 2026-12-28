@@ -5,7 +5,7 @@ description: Use when writing or changing the code of a game in a Strobe project
 
 # Game code
 
-TypeScript, one file beside each clip or scene that needs one: `library/Hero.ts` beside `library/Hero.clip.json`, `scenes/level-1.ts` beside `scenes/level-1.scene.json`. Code of no clip goes in `logic/`. A clip without a file still plays. There are no packages.
+TypeScript, one file beside each clip or scene that needs one: `library/Hero.ts` beside `library/Hero.clip.yaml`, `scenes/level-1.ts` beside `scenes/level-1.scene.yaml`. Code of no clip goes in `logic/`. A clip without a file still plays. There are no packages.
 
 `library/Hero.ts`:
 
@@ -62,7 +62,7 @@ export default class Level1 extends Scene<"level-1"> {
 }
 ```
 
-`this.hero` is the instance with `"name": "hero"` in the scene file.
+`this.hero` is the instance with `name: hero` in the scene file.
 
 ## A clip
 
@@ -85,7 +85,7 @@ A scene is a clip with `goto("level-2", { lives: 3 })` for another scene, `data`
 - `table("guns")` reads `data/guns.csv`, whose first line has the names: `.get("rifle").price` by the first column (`undefined` when it is not there), `.find((r) => r.price < 10)`, `.filter`, `.rows`, `.length`, `for (const r of table("guns"))`. `table("levels/waves")` is one elsewhere. Cells are numbers, `true` or `false`, or text, empty ones `null`; one word in a column makes all of it text. Formulas are not worked out yet. `data("story")` gives what is in `data/story.json`. Neither can be changed: copy a row with `{ ...row }`.
 - **Not there yet:** sounds from code, gamepads, saving, maps, touching and walls. Compare places instead.
 
-**Without code:** `"press": { "goto": "level-1" }` on an instance, `"calls": [{ "at": 13, "call": "land" }]` in a scene or clip file. `call` runs the method of that name. See Buttons and actions in `.agents/skills/scenes/SKILL.md`.
+**Without code:** `press: {goto: level-1}` on an instance, `- {at: 13, call: land}` under `calls:` in a scene or clip file. `call` runs the method of that name. See Buttons and actions in `.agents/skills/scenes/SKILL.md`.
 
 ## Rules
 

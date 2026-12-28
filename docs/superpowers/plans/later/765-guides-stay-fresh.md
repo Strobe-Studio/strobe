@@ -1,6 +1,6 @@
 # Older projects get the newer guides
 
-<!-- dangle: depends=760 -->
+<!-- dangle: depends=720,755 -->
 
 Carries out "Guides in the project" of `docs/design/agents.md`.
 
@@ -30,17 +30,17 @@ For each guide in a project:
 
 Line ends do not count: hash with `\n`.
 
-- **When:** on opening a project in the window, and with `strobe guides` (`--check` only says). Not in agents' copies and never in the middle of an agent's turn.
+- **When:** on opening a project in the window, and with `strobe guides` (`--check` only says). Each time as one step of the history (072, `together`).
 - `strobe check` has a note, not an error: "The scenes skill is older than this Strobe. Run: strobe guides."
 - A project without any guide is left alone. `strobe guides --add` puts them in.
 
 ## In the window
 
-When something was written: one quiet line at the bottom of Files, "Guides for agents were updated", with **See** and a cross. For changed ones: "The scenes skill has a newer version. You changed yours." with **Compare**, **Take the new one** and **Leave it** (kept in `.strobe/guides.json` as the hash that was declined, so it asks again only at the next version). Compare is the page from 755. **Put together** uses `merge` with the version from the history if its text is known. Keep the texts of old versions out of the program: only when the old text cannot be had, the button is not there.
+When something was written: one quiet line at the bottom of Files, "Guides for agents were updated", with **See** and a cross. For changed ones: "The scenes skill has a newer version. You changed yours." with **Compare**, **Take the new one** and **Leave it** (kept in `.strobe/guides.json` as the hash that was declined, so it asks again only at the next version). Compare is the page from 755. **Put together** uses `merge` (720) with the old version if its text is known. Keep the texts of old versions out of the program: only when the old text cannot be had, the button is not there.
 
 ## The template itself
 
-Go through all skills once, now that commands, MCP, comments and copies exist:
+Go through all skills once, now that commands, MCP, history and notes exist. The skill `strobe` for the whole computer (071) is checked too: the two may not say the same thing twice:
 
 - Each has a `description` in its first lines that says **when** to read it, in one sentence, since agents choose by that alone.
 - None is longer than 150 lines. None names something that does not work yet. Every example in them is run by a test: collect the code blocks marked `json scene` and `sh strobe` and try them on a copy of the example project.

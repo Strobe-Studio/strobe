@@ -1,17 +1,19 @@
-# Agents, models and keys: their files and their page
+# Models and keys: their files and their page
 <!-- dangle: depends=065 -->
 
-Read first: `AGENTS.md`, `docs/design/settings.md` ("agents.yaml", "models.yaml", "keys.yaml"), `docs/design/agents.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
+Read first: `AGENTS.md`, `docs/design/settings.md` ("models.yaml", "keys.yaml"), `docs/design/agents.md` ("Models"), `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
 
 ## Goal
 
-A person writes down once which agents they have, what makes their pictures, video and sound, and their keys. **What works when this lands:** the three files with their checks, the page, `strobe settings` for all of it, finding out whether an agent's program is there, and trying a model behind a web address with one real request. **What does not work yet:** Strobe starts no agent (740), and programs and ComfyUI are only checked, not run (790).
+A person writes down once what makes their pictures, video and sound, and their keys. **What works when this lands:** the two files with their checks, the page, `strobe settings` for all of it, and trying a model behind a web address with one real request. **What does not work yet:** programs and ComfyUI are only checked, not run (790).
+
+Strobe starts no agents of its own (`docs/design/agents.md`). 062 made room for a file `agents.yaml` in `settings.rs` (`File::Agents`): take it out, with every mention, since nothing uses it. Do not touch the part "Agents" of Preferences: 069 puts **Connect an agent** there.
 
 Files: `crates/strobe-core/Cargo.toml`, `src/settings.rs`, new `src/keys.rs`, new `src/web.rs`, new `tests/web.rs`; `crates/strobe-cli/src/settings.rs`; `ext/strobe-native/src/lib.rs`; `src/preferences.tsx`, `src/settings.ts`; `Preferences.test.tsx`; the template's `settings` skill.
 
 ## The files
 
-`SETTINGS` gets the names of `settings.md`: `agents.use`, `agents.*.run`, `.model`, `.keep`, `.env`; `models.<slot>.use` and the fields of an entry; `keys.*`. New kinds: `Command` (words, or a list), `Pairs` (names with words), `Free` (any value, for `send`), `Key`. In the project only `agents.use` and `models.<slot>` with a name as its value. Anything else of these in `strobe.yaml`: "strobe.yaml:7: an address does not belong in a project. Put it into your own models.yaml, and only its name here."
+`SETTINGS` gets the names of `settings.md`: `models.<slot>.use` and the fields of an entry; `keys.*`. New kinds: `Command` (words, or a list), `Free` (any value, for `send`), `Key`. In the project only `models.<slot>` with a name as its value. Anything else of these in `strobe.yaml`: "strobe.yaml:7: an address does not belong in a project. Put it into your own models.yaml, and only its name here."
 
 Checks that need more than one value: `use` names an entry that is there; an entry has one of `url`, `comfy`, `run`; `key` is a name in `keys.yaml` or the environment (a remark, not a mistake); `{words}` in `send` are known ones; `workflow` is a file that is there. An entry with a mistake is not used; the others are.
 
@@ -36,8 +38,6 @@ Do what "A web address" in `settings.md` says, field by field. Then: the kind of
 
 ## The page
 
-**Agents:** a row for each entry: name, its command, model, "Keep by itself", which is the usual one, Remove. **Add** offers the known ones and "Another command". The known ones are a list in `settings.rs` (name, command, the program to look for), the table in plan 740; check the commands against https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json and say in the report what you found. **Is it there?** looks for the program on the PATH and says "Found: /usr/bin/opencode" or "opencode is not on this computer." It does not say that it works. Above the rows, one line: "Strobe does not start agents yet. Agents in a terminal can use it today."; 740 takes the line away.
-
 **Models:** the eight slots, each with one line on what it is for, its entries, the usual one, **Add** (Web address, ComfyUI, Program). A web address is a form: address, model, key (a menu of names, and "New key…"), and folded: how to send, where the result is, later. **Try it** is there for a web address only: it sends "a red ball on a white ground" (for sound "a short knock", for voice the text "Hello"), and shows the picture, plays the sound or shows the error, with "Copy the answer" for finding out `result`. It says before the first time that this asks the service and may cost something. ComfyUI and a program say "Checked: the file is there." 790 adds their Try it.
 
 **Keys:** names with "set" and where, Replace, Remove. The field for a key shows dots and is empty again after Enter.
@@ -50,11 +50,11 @@ Do what "A web address" in `settings.md` says, field by field. Then: the kind of
 - **No key comes out:** set one, then search the output of every `strobe settings` command with and without `--json`, `Studio::settings()`, the messages, and all files of a project for it. The file's rights are 0600.
 - The environment wins over the file. Checks: each one named above, with its line.
 - `strobe.yaml` with `models: {image: drawings}` on a computer that has it and on one that does not.
-- The page with a server of the test: add an address, a key, Try it, the picture is shown; and one that fails. `Is it there?` with a program made for the test. Pictures at both sizes.
+- The page with a server of the test: add an address, a key, Try it, the picture is shown; and one that fails. Pictures at both sizes.
 
 ## Left out
 
-Starting agents, making things into takes, `strobe make`, ComfyUI and programs (740, 790), prices, picking a model by itself.
+Agents, making things into takes, `strobe make`, ComfyUI and programs (790), prices, picking a model by itself.
 
 ## When you are done
 

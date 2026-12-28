@@ -42,8 +42,7 @@ strobe window picture --of window --out /tmp/w.png
 - Without a window: "Strobe is not open. Everything but window works without it." Never start one.
 - The answer comes after the window has done it, with the new state in short.
 - **`change`, `write` and `settings` and an open window:** when the window has this project open, `change` and `write` first ask it to save (`save`), so both do not write at once, and ask it afterwards to look (`look`), so the change is seen at once and not after a second. Without an answer in one second they go on as before.
-- Over MCP a call without a project takes the one the window has open, after the current folder. `Place::home` is not touched.
-
+- Over MCP a call without a project takes the one the window has open, after the current folder.
 **Pictures.** `stage`: the scene as it is on the stage, with what is not saved, through `strobe-export`. `window`: nsh 0.11 has a way only for its tests. On Linux `shot()` in `nsh-platform-linux/src/synth.rs` shows what is needed: on the main thread (`run_on_main_thread`), a `gtk::Snapshot` of the window's child, `renderer().render_texture`, `save_to_png_bytes`. Write our own with the same version of `gtk4` that nsh uses (`cargo tree -i gtk4` must show one). Look whether the nsh in use has a call for it by now, and take that. On Mac and Windows, if there is none: "The whole window cannot be pictured on this system yet. Ask for the stage." Say in the report which it is.
 
 ## Nothing missing

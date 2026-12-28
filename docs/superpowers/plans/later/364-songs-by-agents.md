@@ -13,13 +13,13 @@ Files: new `crates/strobe-core/src/songs/ask.rs`, `takes.rs`; `crates/strobe-cli
 
 ## Asking
 
-- **On the page:** the field of Mark… gets the button Ask. With nothing marked it is about the whole song. "Another one like this" in the menu of a song, a part and a pattern.
-- What the agent gets: the path of the song, the marks with their words, what is locked, `strobe music look`, and the skill. It works on a copy in the take's folder.
+- **On the page:** the field of Mark… gets the button Ask, which writes the wish into `.strobe/jobs/` (as 780 does) and shows **Give this to your agent** (073): "In /home/me/my-game, run `strobe music ask next` and do what it says." With nothing marked it is about the whole song. "Another one like this" in the menu of a song, a part and a pattern.
+- What the agent gets: the path of the song, the marks with their words, what is locked, `strobe music look`, and the skill. It works in a take (770).
 - `strobe music ask theme "less busy" --at "fight"`, and the same over MCP, for agents that ask others.
 
 ## What comes back is looked over
 
-1. `strobe check` finds no mistake; else the agent is told once and tries again.
+1. `strobe check` finds no mistake; else `take finish` refuses it and says why.
 2. **Outside the marks everything is the same, note for note** (`SongFile::same`, 342). If marks were given, everything else counts as locked. A difference is put back from the old file where that can be done bar by bar, and said: "Bar 7 was changed as well. It was put back."
 3. Marks that were answered are gone in the take, and stay in the song until it is kept.
 

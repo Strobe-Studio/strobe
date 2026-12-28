@@ -41,7 +41,7 @@ Tried with a real game: its 49 tests, written for Node, ran unchanged in the eng
 
 - `AGENTS.md` in every project says it near the top; the skill `game-testing` says how. Its description names the moments that call it up.
 - `strobe test` is a tool over MCP as well, through the one list of commands (067, 068; 566 adds it), with a short answer.
-- When an agent in Strobe stops after changing code, levels or tables, Strobe runs the tests in the agent's own copy and shows one quiet line with the change: "41 tests passed", or "2 of 41 tests failed" with **Send back** (740, 750). Keep works either way.
+- Strobe runs no tests by itself after an agent changed something: the agent does, because the guides tell it to. A person runs them in the window (569).
 
 ## What a test cannot tell
 

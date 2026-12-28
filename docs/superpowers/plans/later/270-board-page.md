@@ -57,6 +57,8 @@ With several frames chosen: What it is, Lasts, Color, and "3 shots, 4.2 seconds"
 
 Grids and snapping (132, 134) work here; a frame's edges and middles count as page edges for snapping.
 
+**Notes** (074): a hook for `on: {shot}` and `on: {shot, area}`: **Note** in the right click menu of a frame, hold C and drag for an area, and a yellow dot at the name of a frame that has one.
+
 ## Tests (Board.test.tsx)
 
 - New board, see three empty frames, picture.
@@ -70,7 +72,7 @@ Grids and snapping (132, 134) work here; a frame's edges and middles count as pa
 
 ## Left out
 
-The list of layers (294), links to the script (292), arrows (280), playing (290), agents and comments on a board, pages or sections, a small map of the whole board.
+The list of layers (294), links to the script (292), arrows (280), playing (290), takes on a board (775), pages or sections, a small map of the whole board.
 
 ## When you are done
 

@@ -29,12 +29,10 @@ The crate's macros make one tool out of one function. We have a list already, so
 ```sh
 strobe mcp                                   # the project around the current folder, if there is one
 strobe mcp --project /path                   # that one
-strobe mcp --project /copy --home /path --agent bounce-timing     # how Strobe starts it for its own agents
 strobe mcp --setup [name]                    # the lines to paste, and nothing else
 ```
 
-Agents such as Hermes and Codex keep their servers in the person's own settings and start them anywhere. **So the server starts without a project,** and every tool has one more field, `project`: a folder. Order: the call's, `--project`, the one around the current folder. 069 adds the one in the open window. None: "Which project? Give project, such as /home/me/my-game." With `--agent` the field is refused: an agent in its own copy stays there.
-
+Agents such as Hermes and Codex keep their servers in the person's own settings and start them anywhere. **So the server starts without a project,** and every tool has one more field, `project`: a folder. Order: the call's, `--project`, the one around the current folder. 069 adds the one in the open window. None: "Which project? Give project, such as /home/me/my-game."
 - The instructions sent with the server's info, at most 8 lines: what Strobe is, start with `strobe_project`, read `AGENTS.md`, use `strobe_change` for scenes and ordinary editing for text, look at `strobe_picture` before saying it is done, `strobe_commands` for everything else, settings too.
 - Work runs in `spawn_blocking`, one call at a time for each file. A panic becomes an error result; the server lives on.
 - **Nothing but the protocol goes to stdout.** Search `tools.rs`, `render.rs` and what they call for `println!` and turn what is reached from tools into `text` or `eprintln!`.

@@ -32,7 +32,7 @@ references:
 ```
 
 - `take` is free text; the window suggests `colors, shapes, movement, timing, mood, sound, story`. `for` is a list of paths or paths with `#id`; left out: the whole project.
-- `pub fn that_apply(p, path) -> Vec<Reference>`: those for the project, for the file, for clips it uses, and for its shot. The tool `references {path}` gives them with ready pictures: a picture as it is, a video as a sheet of 8 frames over `from` to `to` with their times. The brief of 780 and an agent's first message about a file use the same.
+- `pub fn that_apply(p, path) -> Vec<Reference>`: those for the project, for the file, for clips it uses, and for its shot. The tool `references {path}` gives them with ready pictures: a picture as it is, a video as a sheet of 8 frames over `from` to `to` with their times. The brief of 780 and a note (074) use the same.
 - Files in `references/` that are not on the list are found too and count for the project, without a note. `strobe check` reports entries without a file.
 
 **The page:** `references.yaml` opens as a wall of plates: picture, note below, what to take and for what as small buttons. Drop files or a link anywhere on it. In the Properties of a scene or clip: a section **References** with the ones that apply, and **Add**.

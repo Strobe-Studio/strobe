@@ -87,7 +87,7 @@ Keep the script and the commands under `crates/strobe-cli/tests/script-to-board/
 
 ## Left out
 
-Pictures of things in a table, taking rows out, agents that start by themselves (782), reading PDFs or Word files.
+Pictures of things in a table, taking rows out, the buttons for it (782), reading PDFs or Word files.
 
 ## When you are done
 

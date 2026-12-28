@@ -2,6 +2,8 @@
 
 <!-- dangle: depends=740 -->
 
+> **Put aside on 27 December 2026.** Strobe has no chat; people bring their own agent. Why, and when to take this up again: `docs/design/agents-inside.md`. No other plan may wait for this one. Written before 071 to 074 and the new 770: correct it against the code first.
+
 Carries out "In the window" of `docs/design/agents.md`, without Compare. Picture: `docs/design/ui-mockup.html#agent` and its bottom row.
 
 **Goal:** start an agent, see it work, answer it, keep or drop its change, in an ordinary tab that can stand beside any file.

@@ -1,20 +1,20 @@
 # Takes: results that wait
 
-<!-- dangle: depends=765 -->
+<!-- dangle: depends=765,720,072 -->
 
 Carries out "Takes" of `docs/design/agents.md`, without the window.
 
 **Goal:** an agent delivers a result as a take; nothing in the project changes until it is kept; a redo keeps hand edits; a take knows when its source has changed.
 
-Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.md`, `crates/strobe-core/src/merge.rs`, `change.rs` (`keep`, `take_back`), `crates/strobe-cli/src/tools.rs`, `docs/design/text-and-boards.md` (`board.frames`).
+Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.md`, `crates/strobe-core/src/merge.rs`, `history.rs` (`together`, `back`), `crates/strobe-cli/src/tools.rs`, `docs/design/text-and-boards.md` (`board.frames`).
 
 ## Files
 
-New `crates/strobe-core/src/takes.rs` and `tests/takes.rs`; `project.rs`; `crates/strobe-cli/src/tools.rs`; `crates/strobe-agents/src/run.rs`; the template: a new skill `takes`.
+New `crates/strobe-core/src/takes.rs` and `tests/takes.rs`; `project.rs`; `crates/strobe-cli/src/tools.rs`, `main.rs`, `mcp.rs`; the template: a new skill `takes`.
 
 ## The file
 
-`.strobe/takes/<id>/take.json` and `files/`, as in the design note. The id is made from what it is for and a letter: `story-shot-2-a`, `-b` … `-z`, `-aa`. Fields: `strobe, id, for, stage, title, note, agent, model, made, state, files, sources, references, from, about`; `stage` is `timing`, `final` or left out; `state` is `waiting`, `kept` or `dropped`. Unknown fields are kept and written back, because other programs write these too.
+`.strobe/takes/<id>/take.json` and `files/`, as in the design note. The id is made from what it is for and a letter: `story-shot-2-a`, `-b` … `-z`, `-aa`. Fields: `strobe, id, for, stage, title, note, agent, model, made, state, files, sources, references, from, about`; `stage` is `timing`, `final` or left out; `state` is `making`, `waiting`, `kept` or `dropped`. Unknown fields are kept and written back, because other programs write these too.
 
 `for` names a source: a path, or a path and `#` with the id of a frame on a board (`boards/story.board.yaml#shot-2`), a layer or a clip's name.
 
@@ -23,7 +23,7 @@ New `crates/strobe-core/src/takes.rs` and `tests/takes.rs`; `project.rs`; `crate
 ```rust
 pub fn list(p: &Project, r#for: Option<&str>) -> Vec<Take>;                 // newest first
 pub fn add(p: &Project, new: NewTake, from: &Path) -> Result<Take, String>;  // copies the files in
-pub fn keep(p: &Project, id: &str, picks: &HashMap<String, Pick>) -> Result<Kept, String>;
+pub fn keep(p: &Project, id: &str, picks: &HashMap<String, Side>) -> Result<Kept, String>;
 pub fn drop(p: &Project, id: &str) -> Result<(), String>;      // and wake(): waiting again
 pub fn hand_edits(p: &Project, id: &str) -> Vec<Changed>;      // since it was kept
 pub fn again(p: &Project, id: &str) -> Result<Again, String>;  // what a redo needs
@@ -38,7 +38,7 @@ pub fn made_from(p: &Project, path: &str) -> Option<Take>;     // the kept take 
 1. A file that did not exist when the take was made and does not now: write it.
 2. One that is as it was then: write it.
 3. One that changed since: `merge` (was: the file then, which `add` stores under `was/`; mine: now; theirs: the take's). Clashes go back to the caller.
-4. All as one step of `change::keep`, so `take_back` works; then the take waits again.
+4. All as one step of the history (`together`). `takes back <id>` puts that step back; then the take waits again.
 5. Another kept take `for` the same source becomes `waiting`. Its files that the new one does not have stay, and are named in the answer.
 
 Before writing, run `strobe check`'s test on the take's files as if they were in the project. What is broken is named, and the take is not kept.
@@ -51,10 +51,23 @@ Before writing, run `strobe check`'s test on the take's files as if they were in
 
 | Tool | Input |
 |---|---|
-| `take` | `for`, `title`, `files` (paths in the copy), `stage`, `note`, `model`, `references`, `from` |
-| `takes` | `for`, `state`; each with what changed in its sources |
+| `take` | `do`: `begin` with `for`, `stage`, `from`; `finish` with `id`, `title`, `note`, `model`, `references`; `add`: both at once, with `in`, a folder; `again` with `id`: the brief for doing it again, as text |
+| `takes` | `do`: `list` with `for`, `state`; `keep`, `drop`, `wake`, `back` with `id`. Each with what changed in its sources |
 
-For an agent with a copy, `take` takes the files out of the copy, puts the copy back as it was for them, and stores the take in `home`. So they do not turn up again in the agent's change. For an outside agent in the project itself, a file that the project already had is put back the same way from `.strobe`'s knowledge if there is any; otherwise `take` says: write to `/tmp` or any other folder and give `--in <folder>`, where paths are as they would be in the project.
+**Working in a take.** An agent works on the person's own files, so a result that should wait must be made somewhere else, and still find the project's clips and pictures:
+
+```sh
+strobe take begin --for boards/story.board.yaml#shot-2          # story-shot-2-b
+strobe add scene shot-2 --take story-shot-2-b
+strobe change scenes/shot-2.scene.yaml - --take story-shot-2-b
+strobe picture scenes/shot-2.scene.yaml --take story-shot-2-b
+strobe take finish story-shot-2-b --title "Flat squash, 3 frames"
+```
+
+- Every tool with a project gets one more field, `take`. Paths stay as they are in the project. **Reading** looks into the take's `files/` first, then into the project; **writing** goes only into the take. Build it into `Project` (`Project::over(folder)`, used by `resolve`, `read`, `write`, `list`), not into each tool; `Place` gets `take`. Tools that make no sense there (`history`, `notes`, `window`) refuse it.
+- An agent that edits files by itself writes into `.strobe/takes/<id>/files/`, with paths as in the project. `begin` prints that folder.
+- Until `finish` the state is `making`: it is in no list of the window but as "1 is being made". `finish` checks it as **keep** does and names what is broken. One that was not touched for 7 days is thrown away.
+- `keep` and `drop` answer: "Kept. Do this only when the person said so."
 
 `stage`, title and picture for the lists: `pub fn face(take) -> (path, frame)` gives the scene or picture that stands for it: the first scene, its middle frame.
 
@@ -69,7 +82,7 @@ For an agent with a copy, `take` takes the files out of the copy, puts the copy 
 3. Keep, change the ball's color by hand, do it again with a new squash: the new one has the color and the squash. With the switch off: only the squash.
 4. Change shot 2's drawing: its take is old, shot 1's is not. Move shot 2 on the board: not old. Change `docs/art-style.md` that both name: both old, with words.
 5. A take with a scene that does not load is not kept, and the sentence names it.
-6. Through MCP with a copy: after `take`, the agent's change is empty.
+6. Through MCP with `take`: a scene is made, changed and pictured with a clip of the project and one that is only in the take; not one file of the project changes before `keep`.
 
 ## Left out
 

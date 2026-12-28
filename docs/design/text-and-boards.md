@@ -102,7 +102,7 @@ One kind of file, `boards/story.board.yaml`, for storyboards, screens, character
 - **Play the shots:** a rough film in the same view: one shot after the other, cut at its frame, with its sounds. Clips in it play.
 - **Layers:** a new board has Notes, Characters, Things and Background.
 - **From a script:** a frame can hold the passage it came from (`script`), and what an agent drew on it (`made`). See `script-to-boards.md`.
-- Nothing starts an agent. **Make scenes** belongs to step 780.
+- Nothing starts an agent, here or anywhere in Strobe. **Make scenes** belongs to step 780.
 
 Ids of frames are stable: takes and comments point at `boards/story.board.yaml#shot-2`.
 

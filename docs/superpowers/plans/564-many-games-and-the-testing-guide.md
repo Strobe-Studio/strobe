@@ -81,7 +81,7 @@ If `crates/strobe-cli/src/tools.rs` is there (067), `guides` with `add` is an en
 
 ## Left out
 
-Making old guides new by itself, comparing changed ones (765); kept pictures (568); the tool `test` over MCP (566); tests after an agent's turn (740, 750); making a failing game smaller by itself.
+Making old guides new by itself, comparing changed ones (765); kept pictures (568); the tool `test` over MCP (566); making a failing game smaller by itself.
 
 ## When you are done
 

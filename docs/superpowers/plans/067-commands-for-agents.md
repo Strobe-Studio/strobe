@@ -5,7 +5,7 @@ Read first: `AGENTS.md`, `docs/design/agents.md`, `docs/design/settings.md` ("Ad
 
 ## Goal
 
-An agent in a terminal can look at a project, a scene and a frame in short, make and read files, change a scene with the same commands the window uses, see a picture of the result, export, and change settings. All of it is one list, which 068 puts behind MCP. **Adding a command later is one entry in it.** It carries out "Two ways in, one set of commands" of `docs/design/agents.md`.
+An agent in a terminal can look at a project, a scene and a frame in short, make and read files, change a scene with the same commands the window uses, see a picture of the result, export, and change settings. All of it is one list, which 068 puts behind MCP. **Adding a command later is one entry in it.** It carries out "The rule" of `docs/design/agents.md`: an agent from outside can do everything the window can. Strobe has no agent of its own, so this list is how every agent works.
 
 Files: `crates/strobe-cli/Cargo.toml` (also a library, `[lib] path = "src/lib.rs"`), new `src/lib.rs` (`pub mod tools; pub mod render; pub mod flash; pub mod settings;`), new `src/tools.rs`, `src/main.rs`, new `tests/tools.rs`; new `crates/strobe-core/src/summary.rs`, `editor.rs` (`EXAMPLES`); the template's `check-your-work` and `scenes` skills.
 
@@ -14,8 +14,8 @@ Files: `crates/strobe-cli/Cargo.toml` (also a library, `[lib] path = "src/lib.rs
 ```rust
 pub struct Tool { pub name: &'static str, pub about: &'static str, pub input: fn() -> Value, pub example: &'static str,
                   pub changes: bool, pub front: bool, pub args: &'static [&'static str], pub run: fn(&Place, Value) -> Result<Answer, String> }
-/// Where the work happens. home is the project the person has open; it differs from project in an agent's own copy.
-pub struct Place { pub project: Option<Project>, pub home: Option<Project>, pub agent: Option<String> }
+/// Where the work happens.
+pub struct Place { pub project: Option<Project> }
 pub struct Answer { pub text: String, pub data: Option<Value>, pub pictures: Vec<PathBuf> }
 pub const TOOLS: &[Tool];
 pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, String>;
@@ -23,8 +23,7 @@ pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, String>;
 
 - `input()` is a JSON Schema written by hand with `json!`; unknown fields are an error that lists the known ones. `example` is a JSON input that works on the example project; a test runs each.
 - `front`: over MCP the tool is one of its own; the others are found through `commands` and run through `do` (068). Keep `front` for what an agent needs in nearly every task, at most 9 in all.
-- `args`: which fields may stand without `--name` in the shell, in order. Nothing is kept between two calls. `home` and `agent` are used by later plans.
-
+- `args`: which fields may stand without `--name` in the shell, in order. Nothing is kept between two calls.
 | Tool | front | Input | Does |
 |---|---|---|---|
 | `project` | yes | | name, how many files of each kind, the documents with their first heading, the scenes with size and length, how many things `check` finds |
@@ -41,7 +40,7 @@ pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, String>;
 | `export` | | `path`, `out`, `from`, `to`, `width`, `wait` | a picture or a video. `"wait": false` starts it in a process of its own and answers at once; `<out>.log` says how far it is, and at the end "done" or what went wrong |
 | `settings` | | `do` (list, get, set, unset, check, example, files), `name`, `value`, `here`, `about` | what `strobe settings` (062) does, keys never shown |
 
-Later plans add theirs: `test` (566, front), `play` (567), `window` (069), tables, sounds, boards, takes, comments, `make`.
+Later plans add theirs: `test` (566, front), `play` (567), `window` (069), `skill` (071), `history` (072), `notes` (074), tables, sounds, boards, takes, `make`.
 
 ## In the shell
 
@@ -82,7 +81,7 @@ More than 12 keys on a layer: the first 5, "… 4,981 more …", the last 2. Wit
 
 1. Open an `Editor` on the file, run each command, stop at the first error. The error names the command by its number: "Command 2: there is no shape called \"bal\"." Then nothing is saved.
 2. Save with the stamp. When the file changed in the meantime, open it again and run all commands once more; when that fails too, say that the file is being changed by someone else.
-3. Answer with what is different, from comparing the scene before and after: "Frame 13 on Ball: ball is 40 high (was 84)." At most 20 lines. `summary::difference(&Scene, &Scene) -> Vec<Difference>` with `Difference { layer, frame, id, says }`; plans 730 and 755 use it too.
+3. Answer with what is different, from comparing the scene before and after: "Frame 13 on Ball: ball is 40 high (was 84)." At most 20 lines. `summary::difference(&Scene, &Scene) -> Vec<Difference>` with `Difference { layer, frame, id, says }`; plans 072 and 755 use it too.
 
 `pointer`, `undo`, `redo`, `save`, `reload`, `overwrite` and `state` make no sense here; `change` refuses them with that reason.
 
@@ -105,7 +104,7 @@ In the skills: `strobe look` comes before reading a scene file, and show `change
 
 ## Left out
 
-MCP (068), the open window (069), tests (566), comments, takes, references and models (each adds its own tool later).
+MCP (068), the open window (069), tests (566), notes, takes, references and models (each adds its own tool later).
 
 ## When you are done
 

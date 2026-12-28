@@ -4,16 +4,16 @@
 
 Carries out "Scenes from a board" of `docs/design/agents.md`.
 
-**Goal:** press **Make scenes** on a board: an agent first makes the rough timing of all shots, then, after approval, one shot in final art, then the rest.
+**Goal:** press **Make scenes** on a board and hand one sentence to your agent. It first makes the rough timing of all shots, then, after approval, one shot in final art, then the rest. Strobe starts no agent.
 
-Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.md`, `docs/design/text-and-boards.md` (Boards), `crates/strobe-core/src/takes.rs`, `crates/strobe-agents/src/lib.rs`, the template's skills `scenes`, `drawing`, `takes`.
+Read first: `AGENTS.md`, `.agents/skills/verify/SKILL.md`, `docs/design/agents.md`, `docs/design/text-and-boards.md` (Boards), `crates/strobe-core/src/takes.rs`, `src/hand-over.tsx` (073), the template's skills `scenes`, `drawing`, `takes`.
 
 ## The job
 
 `.strobe/jobs/<board>.json`:
 
 ```json
-{ "strobe": 1, "board": "boards/story.board.yaml", "agent": "scenes-from-story", "step": "timing",
+{ "strobe": 1, "board": "boards/story.board.yaml", "step": "timing",
   "first": "shot-2", "note": "Keep it silly.",
   "shots": {
     "shot-1": { "scene": "scenes/story-1.scene.yaml", "timing": "story-shot-1-a", "timingOk": true, "final": null },
@@ -44,23 +44,25 @@ What `next` gives with `Make`, as text of under 80 lines plus pictures: the shot
 **Timing:** grey shapes only, right lengths, right places and camera, sounds in place, no details. Length equals the shot's seconds to the frame.
 **Final:** keep the timing's keys unless told otherwise; use clips from the library before drawing new ones; a new figure becomes a clip; colors from the art style.
 
-Tool `job {board, do: "next" | "approve"}` in `tools.rs`; the shell form is `strobe job boards/story.board.yaml next`. An outside agent can therefore do the whole job too. `approve` by an agent is refused when `Place.agent` is set: that is the person's part.
+Tool `job {board, do: "next" | "approve"}` in `tools.rs`; the shell form is `strobe job boards/story.board.yaml next`. Any agent can do the job, and another can go on with it. `Wait` says: "Tell the person, and stop." `approve` is the person's part: its answer and the skill `takes` say to use it only when the person said so in the talk.
+
+`next` with `Make` begins the take by itself (`take begin`, 770) and gives its id, so that the agent works in it from the first command. Asked twice, it gives the same shot and the same take again.
 
 After each take the program itself checks it: the scene loads, its length is the shot's, its size is the project's. A miss goes back to the agent as the tool's answer, and the take is not stored.
 
 ## In the window
 
-- **Make scenes** at the top right of a board: a small page: which shots (all ticked, small pictures, their kinds), which first (the longest note is suggested), a note, the agent. **Start with the timing**.
+- **Make scenes** at the top right of a board: a small page: which shots (all ticked, small pictures, their kinds), which first (the longest note is suggested), a note. **Start with the timing** writes the job and shows **Give this to your agent** (073): "In /home/me/my-film, run `strobe job boards/story.board.yaml next` and do what it says. Go on until it says that it waits or is done."
 - On the board while a job runs, a thin line on top with its three steps: **Timing 3 of 8**, **First shot**, **The rest**, the present one in the accent color; at the right what waits for the person, as a button. Under each shot a small sign: grey bar (timing), picture (final waits), green tick (kept).
 - **Watch the timing** plays all timing takes as one film in the page from 775, with the names of shots along the time bar. **Approve**, or a field "What should change?" that names the shot under the playhead.
-- Stop and Go on. After a restart the job goes on with `next`.
+- After **Approve**, and whenever something is to be made and no take was touched for 2 minutes, the line on top has the same plate behind **Give this to your agent**. **Stop** ends the job; its takes stay.
 
 Kept scenes play one after another by the project's own means (`goto` of the 500s). Add at the end of the job **Join them**: a scene `scenes/<board>.scene.yaml` with each as a clip after the other, if scenes can be placed as clips by then; else leave it out and say so.
 
 ## Tests
 
 1. `jobs.rs` as a table: every step, a shot added in `rest`, one removed, one changed after its timing, the first one dropped twice.
-2. A scripted fake agent does a job of three shots on the example's board from start to end; the approvals come from the test.
+2. A script of `strobe` commands, in place of an agent, does a job of three shots on the example's board from start to end; the approvals come from the test.
 3. A timing take of the wrong length is refused, with the right length in the sentence.
 4. The window: start, approve, keep, go on after closing and opening the project. Pictures of the board in each step with `bin/hidden`.
 5. By hand with a real agent, if one is there: two shots of the example. Put the pictures in the report and say honestly how good they are.

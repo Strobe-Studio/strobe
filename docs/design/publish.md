@@ -102,7 +102,7 @@ Saved games on a `file://` page share one drawer in some browsers, so every key 
 
 **File > Publish** opens a page, not a dialog. Three large choices (Web page, One file, Programs), the scene to start with, name and icon. **Publish** writes to `published/` in the project and shows the size, what takes the most room, and what was left out. **Try it** opens the result. The same from the shell: `strobe publish <folder> --to web|html|windows|mac|linux|strobe`.
 
-`published/` is hidden from Files, from `strobe check` and from agents' copies.
+`published/` is hidden from Files, from `strobe check` and from the history.
 
 Settings live in `strobe.yaml` (`docs/design/settings.md`), and only what differs from the default is written. The packed game carries what it needs of them in its own index, never the YAML:
 

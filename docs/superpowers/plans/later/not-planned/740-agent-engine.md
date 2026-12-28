@@ -2,6 +2,8 @@
 
 <!-- dangle: depends=730,066 -->
 
+> **Put aside on 27 December 2026.** Strobe has no chat; people bring their own agent. Why, and when to take this up again: `docs/design/agents-inside.md`. No other plan may wait for this one. Written before 071 to 074 and the new 770: correct it against the code first.
+
 Carries out "The protocols" of `docs/design/agents.md`: the client's half of ACP, with no window.
 
 **Goal:** a crate that starts any agent that speaks ACP in its own copy of the project, sends messages, keeps what is said and done, and offers its change at the end.

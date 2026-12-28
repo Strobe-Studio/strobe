@@ -2,7 +2,7 @@
 
 <!-- dangle: depends=068,190 -->
 
-Carries out the last part of "An agent's own copy" in `docs/design/agents.md`. Takes (770) use it for hand edits.
+Takes (770) use it for hand edits (`docs/design/agents.md`, "Takes"), 765 for guides.
 
 **Goal:** given a file as it was, as I have it and as an agent has it, make one file with both changes, or say exactly what clashes. An engine module with tests; nothing uses it yet.
 
@@ -77,4 +77,4 @@ In `tests/merge.rs`, with small scenes built in the test:
 
 ## Left out
 
-The window, copying projects, asking the user (755), three or more sides at once.
+The window, asking the user (775), three or more sides at once.

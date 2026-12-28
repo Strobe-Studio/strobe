@@ -71,7 +71,7 @@ strobe make --list
 
 ## In the window
 
-The part Models of Preferences (066) has the slots and the forms already, and Try it for a web address. Add: for ComfyUI a list of its nodes' inputs, to connect each value by menu, and Try it for ComfyUI and programs. **Try it** makes one small thing and shows it or the error with its log. A running `make` shows as a button in the agents' row with its progress.
+The part Models of Preferences (066) has the slots and the forms already, and Try it for a web address. Add: for ComfyUI a list of its nodes' inputs, to connect each value by menu, and Try it for ComfyUI and programs. **Try it** makes one small thing and shows it or the error with its log. A running `make` shows in the footer with its progress, as an export does.
 
 In the Library's Add menu: **Make with a model…**: slot, words, references that apply (ticked), count. Results open in the takes page (775).
 

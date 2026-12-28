@@ -92,6 +92,8 @@ A map in a scene: a double press on it opens the map in a tab. Play in the map's
 
 **Saving** goes through `map_text` of 910 with the text as it was, so comments of people and agents stay, and only the layers that changed are written anew.
 
+**Notes** (074): **Note** in the right click menu of a chosen area makes one with `on: {cells}`; its area has a thin yellow outline.
+
 ## Tests
 
 1. `tests/maps.rs`: a stroke over ten cells is one undo step; the pointer on a hill of 3 steps picks the hill's cell, not the one behind; a box drag over a hill stays level; an outside change of the file with nothing unsaved is taken in, and with unsaved work is a conflict.

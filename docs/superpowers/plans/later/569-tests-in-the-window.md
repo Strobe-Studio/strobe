@@ -46,7 +46,7 @@ In `Tests.test.tsx`, on a copy of the example with one rule test and one play sc
 
 ## Left out
 
-Running at every change, a page of all tests, writing tests by pressing through a game, tests after an agent's turn (740, 750).
+Running at every change, a page of all tests, writing tests by pressing through a game, tests by themselves after an agent changed something.
 
 ## When you are done
 

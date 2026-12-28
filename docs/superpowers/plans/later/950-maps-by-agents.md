@@ -8,7 +8,7 @@ Carries out "An agent can make a map, or fill in a selected area" of `docs/desig
 
 Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-cli/src/main.rs`, `crates/strobe-map/src/check.rs` (`reach`, `Limits`) and `edit.rs` (`Change`).
 
-This plan needs **no** agent inside Strobe: those come much later (720 to 790). It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 067), add these as tools to its list; if not, add them to the command line in the same form, so that 067 can take them over.
+It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 067), add these as tools to its list; if not, add them to the command line in the same form, so that 067 can take them over.
 
 ## Files
 
@@ -64,7 +64,7 @@ See it with: strobe map look levels/hill.map.yaml --area 10,4,20,12
 What I want: 
 ```
 
-When agents live in Strobe (760), the same area becomes a place for a comment. The open map takes in the change from outside as one undo step (930 has this already), so Undo gives the old area back.
+**Note** in the same menu makes a note of the area (`cells`, 074), which agents find with `strobe notes`. The open map takes in the change from outside as one undo step (930 has this already), so Undo gives the old area back.
 
 ## The skill
 
@@ -88,4 +88,4 @@ Add to `maps`, in this order, in under 60 lines:
 
 ## Left out
 
-Generating with fixed recipes (caves, mazes), agents inside the window, making the tiles themselves.
+Generating with fixed recipes (caves, mazes), making the tiles themselves.

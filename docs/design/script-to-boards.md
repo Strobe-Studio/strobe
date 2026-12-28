@@ -7,10 +7,10 @@ What steps 292, 294, 296, 392 and 782 build. Boards are in `text-and-boards.md`,
 1. A person writes `docs/script.md`: scenes, dialogue, ideas, lists. It is an ordinary document with no special form.
 2. An agent reads it and makes a **list**: the shots with their lengths, the screens, the tables with their columns. It draws nothing yet.
 3. The person corrects the list.
-4. The agent draws and fills in. The results are takes, or in an outside agent's work changes that can be undone.
+4. The agent draws and fills in. The results are takes, or changes that the history can put back (072).
 5. Each shot, screen and row knows its passage of the script. When that changes, it is marked out of date. **Nothing is drawn again by itself.**
 
-Any agent can do all of it with the `strobe` command. The three buttons **Draw a storyboard**, **Draw the screens** and **Fill a table** are a short way to the same thing.
+Any agent can do all of it with the `strobe` command. The three buttons **Draw a storyboard**, **Draw the screens** and **Fill a table** are a short way to the same thing: they write the job down and show the sentence to give to your agent.
 
 ## Links back to the text
 

@@ -21,10 +21,10 @@ Status: the first version works. You can write documents, draw shapes, set start
 
 ## The window
 - Mockup: `docs/design/ui-mockup.html`.
-- One row of tabs on top, one panel on the right, a thin row of agents at the bottom. The left side is empty unless a drawing is open, when it holds the tools. The menu is hidden behind a button.
+- One row of tabs on top, one panel on the right. The left side is empty unless a drawing is open, when it holds the tools. The menu is hidden behind a button.
 - **The open file picks the view.** Text opens a page, an SVG or scene opens the vector tools, a PNG opens the pixel tools. The View menu can override this.
 - **Right panel, like Flash:** Properties on top, with numbers you drag to change. Files and Library share the space below. The Library has a preview, kinds and use counts. Layers live in the timeline.
-- An agent opens as a normal tab, which can sit beside any file.
+- No chat and no agent tabs: people bring the agent they already use, and see its work appear in the window.
 - Shortcuts never use function keys.
 
 ## Boards
@@ -90,10 +90,11 @@ Status: the first version works. You can write documents, draw shapes, set start
 
 ## Agents
 - One set of commands behind both a **CLI** and an **MCP server**.
-- **Agents in the footer:** each shows its task and state, and opens as a normal tab.
-- In-app agents connect through the Agent Client Protocol where they support it.
-- Each agent's changes arrive as one reviewable, undoable step. Two agents cannot silently overwrite the same item.
-- Swappable slots for agent, image, cut-out, video, music and sound models, local or hosted.
+- **Bring your own agent.** Strobe has no chat. Any agent that can run a command or speaks MCP can do everything the window can, and none is favoured. `strobe skill install` tells the agents on a computer about Strobe.
+- **Pointing instead of explaining:** an agent can ask what is open and selected. **Copy for AI** copies the same for pasting, **notes** are pinned to a place and answered there, and **Open my agent** starts your own command in your own terminal.
+- **History:** what an agent changes or deletes can be put back, even a whole project.
+- Agents inside Strobe are put aside, not ruled out (`docs/design/agents-inside.md`).
+- Swappable slots for image, cut-out, video, music and sound models, local or hosted.
 
 ## Export
 - **One file, like a SWF:** the whole game (art, sound, levels, logic) packs into a single `game.strobe`. A page adds one script, `strobe.js`, and a `<strobe-player src="game.strobe">` tag. The game embeds itself there. The script also turns a plain marked element into a player, so it works on sites that strip custom tags.
@@ -110,7 +111,7 @@ Status: the first version works. You can write documents, draw shapes, set start
 - **Licence:** AGPL-3.0 for the editor. Apache-2.0 for the player, because it ships inside people's games. Games made with Strobe belong to their makers.
 
 ## Build order
-**Before that, settings and outside agents:** YAML files for all settings, a Preferences page, and one list of commands behind the shell, MCP and the open window (plans 062 to 069).
+**Before that, settings and outside agents:** YAML files for all settings, a Preferences page, and one list of commands behind the shell, MCP and the open window (plans 062 to 069). Then a skill for the agents on your computer, history, Copy for AI and notes (071 to 074).
 
 **First goal: a playable first game inside Strobe,** an old isometric Flash game with its missions, modes, soldier setup and experience. After the clips, only what that game needs is built, in the shortest order: code, maps, the Flash import, Play in the window. The steps below then fill in the rest.
 
@@ -123,7 +124,7 @@ Status: the first version works. You can write documents, draw shapes, set start
 7. **Publish:** one-file web export, proven with the Showdown, then a native player.
 8. **Game logic, tile maps,** then one old isometric Flash game as a test. Only a base is brought over: art, clips, sounds, main rules and a few levels. An agent then remasters and remixes it.
 9. **Pixel tools.**
-10. **Agents inside Strobe:** agent tabs, project skills, takes, references, video guides. Then the AI remake of the Showdown.
+10. **Working with agents, the rest:** before and after, takes, scenes from a board, references, video guides. Then the AI remake of the Showdown.
 11. **Directed animation:** MIDI editor, lip sync, AI video.
 12. **Larger games:** levels, rule cards, saves, automatic player.
 

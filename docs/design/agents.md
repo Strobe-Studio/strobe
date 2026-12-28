@@ -1,79 +1,71 @@
 # Agents
 
-What plans 066 to 069 and 720 to 790 build. The pictures are `ui-mockup.html#agent`, `#takes` and `#board`. Where they differ, this file wins.
+What plans 067 to 074 and 720 to 790 build. **Strobe has no chat and starts no talk of its own.** People bring the agent they already use: Claude Code, Codex, opencode, Hermes or any other. The agent tabs and the agents' row in `ui-mockup.html` are put aside (`agents-inside.md`); for takes and boards the pictures still count. Where they differ, this file wins.
 
-## Two ways in, one set of commands
+## The rule
 
-| | Outside agent | Agent in Strobe |
+**An agent from outside can do everything the window can.** There is no better way in that only some agents have. Nothing in Strobe names one agent as the usual one.
+
+## How they work together
+
+| | What | Plan |
 |---|---|---|
-| What | Claude Code, Codex, opencode or any other, in its own terminal | The same agents, opened as a tab |
-| Connects by | `strobe` in the shell, or `strobe mcp` | Agent Client Protocol (ACP), and is handed `strobe mcp` by itself |
-| Works on | The project folder itself | Its own copy |
-| Changes arrive | At once. Strobe shows them, and never overwrites them | As one step, when you press Keep |
+| Commands | One list, behind the shell (`strobe`), MCP (`strobe mcp`) and the window. A test holds that nothing is missing | 067 to 069 |
+| Skill | `strobe skill install` tells the agents on this computer what Strobe is and how to begin | 071 |
+| History | Whatever changes from outside, the version before is kept and can be put back | 072, 755 |
+| Pointing | The agent asks what is open and selected (`strobe window`), or the person presses **Copy for AI** and pastes | 069, 073 |
+| Open my agent | One button starts the person's own command in their own terminal, in the project's folder. Nothing more | 073 |
+| Notes | The person pins a wish to a place; any agent reads and answers them | 074 |
+| Takes | Results that wait until the person keeps one | 770, 775 |
 
-The commands live in one list. The shell command, the MCP server and the window are three thin doors to them, so nothing can be done in one that is missing in the others, and a test holds it (069). That covers all settings too, and the window that is open: open a file, go to a frame, select, play, change the layout, take a picture. Over MCP an agent gets about ten tools and looks up the rest, so its memory is not filled with hundreds.
-
-Agents may also just edit the files. The commands are for what files are bad at: checking, drawing a picture of a frame, changing one shape in a scene of 5,000 frames, short summaries, takes and answers to comments.
-
-## The protocols, as they are in December 2026
-
-**ACP.** JSON-RPC over stdin and stdout, one message per line. Strobe starts the agent as a program and is the *client*. Version 1 is stable and what we use; version 2 is a preview that the same Rust crate will switch to later. We rely only on what both have:
-
-- `initialize`, `session/new` (with `cwd` and `mcpServers`), `session/prompt`, `session/cancel`, `session/update`, `session/request_permission`, and `session/load` where the agent says it can.
-- **Not** the client's file and terminal methods. Version 2 drops them, and an agent with its own copy does not need them.
-- Models and modes come from the agent as config options. Strobe shows what it is given and has no list of its own.
-
-Speaks ACP by itself: opencode (`opencode acp`), Gemini CLI (`gemini --acp`), Copilot CLI (`copilot --acp --stdio`), Cursor, Goose, Kimi, Qwen Code, Mistral Vibe and others. Through an adapter: Claude (`npx -y @agentclientprotocol/claude-agent-acp`), Codex (`npx -y @agentclientprotocol/codex-acp`). There is a public registry with the rest. Any other command can be typed in.
+Agents may also just edit the files. The commands are for what files are bad at: checking, drawing a picture of a frame, changing one shape in a scene of 5,000 frames, short summaries, takes and answers to notes. Over MCP an agent gets about ten tools and looks up the rest, so its memory is not filled with hundreds.
 
 **MCP.** Strobe is the *server*, over stdio. The version of 2026-07-28 has no opening handshake; most agents still speak 2025-11-25. The official Rust crate `rmcp` (3.x) answers both. A server may keep nothing between calls, so every tool names the file it works on.
 
-## An agent's own copy
+## Buttons that need an agent
 
-Two agents and a person can work on the same scene, without Git and without a remote.
+**Make scenes**, **Draw a storyboard**, **Do it again** and the like start nothing by themselves. Each writes what is wanted into a file of the project and shows **Give this to your agent**: one or two sentences naming the project and the command to run, with **Copy** and **Open my agent** (the part `src/hand-over.tsx`, 073).
 
-1. A new agent gets a copy of the project in the user's data folder, not inside the project. An agent inside a Git repository would otherwise find that repository and work on the wrong files. Copies share disk space where the file system can.
-2. Before each message, the copy is brought up to date with what the person changed since.
-3. When the agent stops, Strobe compares the copy with how it was. The difference is a **change**: a list of files, each with its text before and after.
-4. **Keep** puts the change into the project as one step that Undo takes back. **Drop** forgets it. The agent hears which, with your next message.
+> In /home/me/my-film, run `strobe job boards/story.board.yaml next` and do what it says. Go on until it says that it waits or is done.
 
-If the person changed the same file meanwhile, both changes are put together: in a scene shape by shape and key by key, in text line by line. Only when both changed the same thing does Strobe ask: **Yours**, **Theirs**, or **Theirs as a new file**. Nothing is ever overwritten without a word.
+The state lies in the project's files, never in the talk. So another agent can go on from there, and the window shows how far it is by looking at the files.
 
-An agent can be set to **Keep by itself**; then its change goes in at once, and Undo is there.
+What is the person's to decide (approve, keep) is a command too, for a person may say it to their agent. Its answer and the skills say: only when the person asked for it.
 
-## In the window
+## History
 
-**Bottom row.** One thin row, one button for each agent: a dot, its task, and what it waits for if it waits for you. Green and pulsing: working. Yellow: wants you. Grey: done. Red: stopped with an error. `+` starts a new one. The row is hidden while there are no agents.
+Outside agents change the project's own files at once. So Strobe keeps the version before.
 
-**The tab.** An ordinary tab named after the task, which can stand beside any file. From top to bottom:
+- It lies in the user's data folder, **not in the project**: it is there even when the whole folder was deleted.
+- One **step** is what changed in one go, with every file before and after. Putting back is a step too, so it can be taken back.
+- It works without Git and never touches Git.
+- The window looks every second while it is open, and every `strobe` command looks before it does anything. What an agent changes while neither runs is one step at the next look.
 
-- What you said, with a yellow line at its left and where it was said.
-- What the agent answers, as Markdown, as it comes in.
-- What it did, one dim line for each step, folded to **12 steps** once it is done.
-- The change: **2 files changed**, Drop, Keep. One row per file: a scene with its frames and **Compare**, a text with its lines added and removed. After a change of code, levels or tables one quiet line says how the project's tests went in the agent's copy, with **Send back** when some failed. It never stands in the way of Keep.
-- A question from the agent, with the agent's own answers as buttons.
-- At the bottom a box to reply in. Files, clips, frames and pictures can be dropped in. Under it the agent and model at the left, Send or Stop at the right.
+**Before and after** (755): a page with the steps, and any file then and now, side by side with one timeline for both. Texts show their changed lines.
 
-Strobe asks no permission questions of its own. When an agent asks, its question is shown with its own choices.
+## Notes
 
-**Compare.** Before and after, side by side, with one timeline for both. Frames that differ are marked. Texts show their changed lines.
+Select words in a document, a frame on the timeline or an area of the stage (hold C and drag), and write what should be different. Boards and maps get the same with their pages. Then tell any agent: "Do my open notes." Its answer appears under the note, and the place keeps a yellow mark until you press Done. A note is never sent by Strobe.
 
-## Comments
+One file for each, `.strobe/notes/<id>.yaml`:
 
-Select words in a document, a frame on the timeline, an area of the stage (hold C and drag) or a shot on a board, and write. **Send** gives it to an agent; **Save** only keeps it. The answer appears under the comment, and the place keeps a yellow mark until you press Done.
-
-One file for each, `.strobe/comments/<id>.json`:
-
-```json
-{ "strobe": 1, "id": "c-7k2", "path": "docs/game-design.md",
-  "on": { "text": "It hits the ground and squashes flat.", "before": "0.5s ", "after": "\n1.0s" },
-  "state": "open", "agent": "bounce-timing",
-  "says": [
-    { "who": "you", "at": "2026-12-27T10:00:00Z", "text": "Flatter, and hold it one frame longer." },
-    { "who": "Bounce timing", "at": "2026-12-27T10:02:10Z", "text": "Done. See frames 12 to 15." }
-  ] }
+```yaml
+strobe: 1
+path: docs/game-design.md
+on:
+  text: It hits the ground and squashes flat.
+  before: "0.5s "
+state: open
+says:
+  - who: you
+    at: 2026-12-27T10:00:00Z
+    text: Flatter, and hold it one frame longer.
+  - who: agent
+    at: 2026-12-27T10:02:10Z
+    text: Done. See frames 12 to 15.
 ```
 
-`on` is one of: `text` with what stood before and after it; `frame` with an optional `layer` and `to`; `frame` and `area` [x, y, w, h]; `shot`. When the words are gone, the comment moves to the top of the page and says so. The document itself is never touched.
+`on` is one of: `text` with what stood before and after it; `frame` with an optional `layer` and `to`; `frame` and `area` [x, y, w, h]; `shot`; `cells`; or left out for the whole file. When the words are gone, the note moves to the top of the page and says so. The document itself is never touched.
 
 ## Takes
 
@@ -91,13 +83,13 @@ A take is a result that waits. It lives in `.strobe/takes/<id>/`: `take.json`, a
 - `files` holds what each file in the project was when the take was made: a hash, or null when there was none.
 - `state`: `waiting`, `kept`, `dropped`. **Nothing in the project changes until a take is kept.** A dropped take can be picked up again.
 - A kept take goes to its normal place and is edited like anything else. The take stays, as the memory of what the result was made from and what the agent delivered.
-- **Hand edits:** what is in the project, compared with what the kept take delivered. **Doing it again** gives the agent both, and puts the hand edits back on the new take. The switch **Keep my changes** is on.
+- **Hand edits:** what is in the project, compared with what the kept take delivered. **Doing it again** gives an agent both, and puts the hand edits back on the new take. The switch **Keep my changes** is on.
 - **Out of date:** the hash of a source no longer matches. The scene's tab, its row in Files and its shot on the board get a small yellow clock: "Shot 2 changed since this was made." It never starts anything by itself.
 - `.strobe` is worth keeping under version control. Only copies of projects live outside it.
 
 ## Scenes from a board
 
-**Make scenes** on a board starts one agent with one job. The steps are fixed; the agent only does the current one.
+**Make scenes** on a board writes one job, and any agent does it. The steps are fixed; the agent only does the current one.
 
 1. **Rough timing** for all shots: grey shapes, right lengths, right camera, sound in place. It plays as one film. You approve, or say what to change.
 2. **One shot in final art.** The first, or the one you pick. This is where the style is settled.
@@ -121,12 +113,15 @@ An agent is one thing; what makes pictures, video, sound, music and voices is an
 - **a program** on this computer, which gets a JSON request and writes files into a folder.
 - **ComfyUI**, by address and a saved workflow.
 
-No company is named in the app, and no key is ever written into a project. Settings are per computer: `agents.yaml`, `models.yaml` and `keys.yaml` in the config folder; a project only names what it prefers. Agents use slots through `strobe make`; an agent that can make pictures by itself may do that instead. Everything made this way arrives as takes.
+No company is named in the app, and no key is ever written into a project. Settings are per computer: `models.yaml` and `keys.yaml` in the config folder; a project only names what it prefers. Agents use slots through `strobe make`; an agent that can make pictures by itself may do that instead. Everything made this way arrives as takes.
 
-## Guides in the project
+## Guides
 
-The template's `AGENTS.md` and skills name only what works. Every plan that adds something agents can use also adds it to the skill it belongs to. Older projects get the newer guides when opened, but only files nobody has changed; for the others Strobe offers the difference.
+Two kinds, and they do not repeat each other:
+
+- **In the project:** `AGENTS.md` and the skills in `.agents/skills`, from the template. They name only what works. Every plan that adds something agents can use also adds it to the skill it belongs to. Older projects get the newer guides when opened, but only files nobody has changed; for the others Strobe offers the difference (765).
+- **On the computer:** one short skill named `strobe`, put in by `strobe skill install` (071). It says when to use Strobe, how to begin, and to read the project's `AGENTS.md` for everything else.
 
 ## Left out
 
-Agents on another computer, agents that start by themselves, several people on one project, a list of prices.
+A chat in Strobe, agents in a tab, an agent's own copy of the project (`agents-inside.md`); a terminal inside Strobe; pushing words into another program's talk; several people on one project; a list of prices.

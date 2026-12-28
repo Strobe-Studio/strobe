@@ -2,6 +2,8 @@
 
 <!-- dangle: depends=068,720 -->
 
+> **Put aside on 27 December 2026.** Strobe has no chat; people bring their own agent. Why, and when to take this up again: `docs/design/agents-inside.md`. No other plan may wait for this one. Written before 071 to 074 and the new 770: correct it against the code first.
+
 Carries out "An agent's own copy" in `docs/design/agents.md`.
 
 **Goal:** a copy of a project that is kept up to date with it, and a list of what was changed in the copy, which goes into the project as one step that can be undone. Engine and shell only.

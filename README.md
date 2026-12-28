@@ -16,7 +16,7 @@ Write what should happen, draw the start and the end, and let the app or an AI a
 - play the scene, with its sound files and captions. Everything saves itself;
 - turn an old Flash film (`.swf`) into a project, or a Flash game into a library of clips, and a scene into an MP4 video, from the command line.
 
-AI agents, interactive websites, adding sound inside the app, levels, and web and native exports are planned and not built yet: see [the plan](docs/plan.md). Games with code can be tried in the window, but not given to others yet.
+Notes for AI agents, interactive websites, adding sound inside the app, levels, and web and native exports are planned and not built yet: see [the plan](docs/plan.md). Games with code can be tried in the window, but not given to others yet.
 
 ## An old Flash film, opened in Strobe
 

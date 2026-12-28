@@ -42,7 +42,7 @@ New `crates/strobe-core/src/figure.rs` and `tests/figure.rs`; `crates/strobe-cli
 
 ## In the window
 
-- On a board, right press on a frame of the kind `character`: **Make it a figure…**: which views, a note, the agent. The result is a take; its page (775) shows the drawing, the three poses and what `look` found.
+- On a board, right press on a frame of the kind `character`: **Make it a figure…**: which views, a note, and **Give this to your agent** (073). The result is a take; its page (775) shows the drawing, the three poses and what `look` found.
 - A clip with at least `body` and `head` gets the section **Figure** in Properties: the tree of parts, a press selects the part on the stage; **Show joints** draws dots at the joints and lines between them. Dragging a joint is the drag of `pivot` that exists.
 - With joints shown, dragging a part turns it around its joint and does not move it. The scene's keys and tweens do the rest: a turn between two keys goes the short way.
 - **Poses:** **Keep as a pose** writes the turns of all parts to `library/Hero.poses.json`; a press on one sets a key with it at this frame. The three test poses are there from the beginning.
@@ -57,7 +57,7 @@ New `crates/strobe-core/src/figure.rs` and `tests/figure.rs`; `crates/strobe-cli
 2. The poses' picture; look at it.
 3. A pose kept and set again gives the same turns; `undo` takes it back.
 4. Dragging the hand's group with joints shown turns only the hand; dragging the upper arm takes the hand along.
-5. The window: from a board's frame to a take with the fake agent; pictures with `bin/hidden`.
+5. The window: from a board's frame to a take made by a script of commands; pictures with `bin/hidden`.
 6. Your three figures, made the way that won: pictures of the poses in the report, with an honest judgement.
 
 ## Left out

@@ -47,7 +47,6 @@ A published game holds no YAML. `strobe-player`, `-gpu`, `-sound`, `-game`, `-ma
 | `grids.yaml` | named grids, snapping, rulers, guides. Comes with grids (132, 134) |
 | `layouts.yaml` | named layouts |
 | `shortcuts.yaml` | only the keys you changed |
-| `agents.yaml` | your agents |
 | `models.yaml` | what makes pictures, video, sound, music, voices, cut-outs, in-betweens, lip sync |
 | `keys.yaml` | API keys, and nothing else |
 | `strobe.yaml` in the project's folder | what goes with the project |
@@ -90,7 +89,7 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 
 Strobe's default, then yours, then the project's, then what the open scene says for itself. The later one wins, value by value: a project that sets `drawing.width` leaves your `drawing.fill` alone. A scene keeps its size, speed and grid in its own file, so it travels with the drawing.
 
-A setting "where: yours" in `strobe.yaml`, or the other way round, does nothing and is told as a mistake. **A project never says what to run, where to send something, or which key to use:** it only names one of your agents or models, such as `models.image: drawings`. Is there none of that name on this computer, yours is used and Strobe says so.
+A setting "where: yours" in `strobe.yaml`, or the other way round, does nothing and is told as a mistake. **A project never says what to run, where to send something, or which key to use:** it only names one of your models, such as `models.image: drawings`. Is there none of that name on this computer, yours is used and Strobe says so.
 
 ## strobe.yaml
 
@@ -101,8 +100,6 @@ scene:
   size: [1280, 720]
   speed: 24
 grid: Isometric 64 x 32       # a name from grids.yaml (132)
-agents:
-  use: claude                 # what this project prefers
 models:
   image: drawings
 game:                         # 410
@@ -134,19 +131,6 @@ redo: [ctrl+shift+z, ctrl+y]
 ```
 
 The names are those of `strobe commands`. `ctrl` is Cmd on a Mac. Function keys are refused.
-
-## agents.yaml
-
-```yaml
-use: claude                   # the one a new talk starts with
-claude:
-  run: npx -y @agentclientprotocol/claude-agent-acp
-  model: opus                 # left out: the agent's own choice
-  keep: ask                   # ask, or itself: its changes are kept without asking
-mine:
-  run: [/home/me/bin/my agent, --acp]    # a list when a part has a space
-  env: { API_TOKEN: "{key:example}" }    # filled in from keys.yaml when it starts
-```
 
 ## models.yaml
 

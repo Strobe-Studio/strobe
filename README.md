@@ -26,6 +26,17 @@ The Ultimate Showdown of Ultimate Destiny, imported from its `.swf`. Every drawi
 
 The film is by Altf4 (animation) and Lemon Demon (music). It is shown here as a demonstration, belongs to its makers, and is not covered by this project's licences.
 
+## An example game
+
+[![Slimebreak: the slime hops over crumbling stone, rides chains, sinks through a flooded crypt, pushes a crate and crosses a vault of acid](https://raw.githubusercontent.com/Strobe-Studio/slimebreak/main/docs/media/slimebreak.webp)](https://github.com/Strobe-Studio/slimebreak)
+
+[Slimebreak](https://github.com/Strobe-Studio/slimebreak) is a whole small platformer made with Strobe: six levels, music and sounds, a title and an end. Its levels are text files, its rules are short TypeScript, and its tests play every level to the end. To play it, set Strobe up as below, then:
+
+```sh
+git clone https://github.com/Strobe-Studio/slimebreak ../slimebreak
+bin/dev ../slimebreak      # open scenes/title.scene.yaml, then press Ctrl+Enter
+```
+
 ## Run it
 
 Strobe needs [Rust](https://rustup.rs) and [nsh](https://nsh.dev) 0.11. It has only been tried on Linux so far. The first build takes about 15 minutes; later ones take seconds.

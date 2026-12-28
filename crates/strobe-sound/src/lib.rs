@@ -3,6 +3,8 @@
 //! The speaker and a rendered video both ask a `Mix`, so they sound the same. The readers for MP3, OGG, FLAC and WAV
 //! are part of the program: nothing has to be installed on the system.
 pub mod mix;
+#[cfg(all(feature = "cpal", target_os = "linux"))]
+mod out;
 #[cfg(feature = "cpal")]
 mod speaker;
 pub mod take;

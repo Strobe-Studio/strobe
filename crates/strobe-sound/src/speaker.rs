@@ -3,7 +3,7 @@ use crate::mix::{Mix, Placed, placed};
 use crate::take::{self, Take, Takes};
 use crate::voice::{How, Tuning, Voice};
 use kira::backend::Backend;
-use kira::backend::cpal::{CpalBackend, CpalBackendSettings, cpal};
+use kira::backend::cpal::cpal;
 use kira::info::Info;
 use kira::sound::{Sound, SoundData};
 use kira::{AudioManager, AudioManagerSettings, Decibels, Frame, Tween};
@@ -19,8 +19,13 @@ use strobe_player::Scene;
 /// A sound file as it is now. The stamp changes whenever the file does.
 pub struct File { pub path: PathBuf, pub stamp: String, pub tuning: Tuning }
 
+#[cfg(target_os = "linux")]
+type Way = crate::out::Out;
+#[cfg(not(target_os = "linux"))]
+type Way = kira::backend::cpal::CpalBackend;
+
 /// The way out for sound. It is opened when something first plays, and tried again if that fails.
-pub struct Speaker<B: Backend = CpalBackend> { out: Option<AudioManager<B>>, playing: Option<Handle>, shelf: Shelf, pub muted: bool,
+pub struct Speaker<B: Backend = Way> { out: Option<AudioManager<B>>, playing: Option<Handle>, shelf: Shelf, pub muted: bool,
     /// The sounds of a game, beside those of a scene. It is there from the first of them on.
     live: Option<Live>,
     /// The game stands still, and so do its sounds.
@@ -55,12 +60,18 @@ impl Speaker {
 }
 
 /// The usual output, or else the first one that works.
-fn open() -> Result<AudioManager, String> {
-    use cpal::traits::HostTrait;
-    let why = match AudioManager::new(AudioManagerSettings::default()) { Ok(m) => return Ok(m), Err(e) => e };
+fn open() -> Result<AudioManager<Way>, String> {
+    let why = match AudioManager::<Way>::new(AudioManagerSettings::default()) { Ok(m) => return Ok(m), Err(e) => e };
     for id in cpal::available_hosts() {
-        let Some(device) = cpal::host_from_id(id).ok().and_then(|h| h.default_output_device()) else { continue };
-        let settings = AudioManagerSettings { backend_settings: CpalBackendSettings { device: Some(device), config: None }, ..Default::default() };
+        #[cfg(target_os = "linux")]
+        let to = Some(id);
+        #[cfg(not(target_os = "linux"))]
+        let to = {
+            use cpal::traits::HostTrait;
+            let Some(device) = cpal::host_from_id(id).ok().and_then(|h| h.default_output_device()) else { continue };
+            kira::backend::cpal::CpalBackendSettings { device: Some(device), config: None }
+        };
+        let settings = AudioManagerSettings { backend_settings: to, ..Default::default() };
         if let Ok(m) = AudioManager::new(settings) { return Ok(m); }
     }
     Err(format!("There is no sound: no speakers or headphones could be opened ({why})."))

@@ -45,8 +45,9 @@ pub fn serve(project: Option<String>) -> i32 {
             Err(e) => Err(e.to_string()),
         }
     });
-    // Work that nobody waits for any more must not keep the program.
-    runtime.shutdown_background();
+    // Work that nobody waits for any more must not keep the program. But threads that drew a picture get a moment to end: some
+    // graphics drivers crash when the program ends at the same time.
+    runtime.shutdown_timeout(std::time::Duration::from_millis(500));
     match ended { Ok(()) => 0, Err(e) => { complain!("strobe mcp ended: {e}"); 1 } }
 }
 
@@ -132,7 +133,7 @@ impl Server {
 
         let locks = self.locks(tool, &input, root);
         let _held: Vec<_> = locks.iter().map(|l| l.lock().unwrap_or_else(PoisonError::into_inner)).collect();
-        let answer = (tool.run)(&place, input.clone())?;
+        let answer = tools::run(tool, &place, input.clone())?;
         // While we still hold them: the next call may draw over the same picture.
         let mut content = vec![];
         let text = said(tool, &input, &answer);
@@ -189,7 +190,7 @@ fn paths(tool: &Tool, input: &mut Value, root: Option<&Path>) -> Result<(), Wron
         let rel = [Some(full), real.as_deref()].into_iter().flatten().find_map(|p| p.strip_prefix(root).ok()).map(|r| r.to_string_lossy().replace('\\', "/"));
         if let Some(rel) = rel { input[field] = rel.into(); }
     }
-    for field in ["out", "folder", "file"] {
+    for field in ["out", "folder", "into", "file"] {
         let Some(path) = input[field].as_str().filter(|p| !Path::new(p).is_absolute()) else { continue };
         let Some(root) = root else { return Err(Wrong::written(format!("{field} is \"{path}\", and {} does not know which folder that counts from.", tool.name), "Give the whole path, such as /home/me/my-game.")) };
         input[field] = root.join(path).to_string_lossy().into();

@@ -1766,6 +1766,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -3512,6 +3513,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "cfb",
+ "jiff",
  "png",
  "rmcp",
  "rpassword",
@@ -3546,6 +3548,7 @@ name = "strobe-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "blake3",
  "saphyr-parser",
  "serde",
  "serde_json",

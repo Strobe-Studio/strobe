@@ -163,6 +163,9 @@ impl Project {
         Ok(p)
     }
 
+    /// One whose folder may not be there, to put it back.
+    pub(crate) fn gone(root: PathBuf) -> Self { Project { root, changed_over: false } }
+
     /// Makes the new settings file of the old one, and takes the old one away once the new one says the same. True when it
     /// is gone. Whenever that does not go, the old one stays and counts. `written` is asked after the new file is there:
     /// false ends it at once, as a crash would.
@@ -244,6 +247,8 @@ impl Project {
         let rel = Path::new(path);
         let out = || format!("\"{path}\" is outside the project.");
         if path.is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) { return Err(out()) }
+        // Nothing is written into a folder that somebody took away: all of it can be put back.
+        if !self.root.is_dir() { return Err(format!("The project's folder is gone: {}", self.root.display())) }
         let full = self.root.join(rel);
         let mut there = full.as_path();
         while there.symlink_metadata().is_err() { there = there.parent().ok_or_else(out)?; }

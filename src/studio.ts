@@ -46,8 +46,8 @@ effect(() => {
   setting("stage.around");
   setTimeout(() => revision.update((r) => r + 1));
 });
-/** What to tell the user, with something they can do about it. */
-export const message = signal<{ text: string; label?: string; run?: () => void } | null>(null);
+/** What to tell the user, with something they can do about it. leave is what they can do in the place of Dismiss. */
+export const message = signal<{ text: string; label?: string; run?: () => void; leave?: { label: string; run: () => void } } | null>(null);
 /** The scenes that have changes no file has yet. */
 export const unsavedScenes = signal<Record<string, true>>({});
 
@@ -101,7 +101,7 @@ export function run(command: { do: string; [key: string]: unknown }) {
 
 export function saveScene() {
   const s = scene();
-  if (!s?.dirty || s.conflict) return;
+  if (!s?.dirty || s.conflict || folderGone) return;
   // In the middle of a drag, wait for it to end.
   if (s.dragging) sceneTimer = setTimeout(saveScene, saveAfter());
   else attempt(() => show(Studio.run('{"do":"save"}')));
@@ -249,7 +249,7 @@ export function typed(t: OpenText, text: string) {
 
 export function saveText(t: OpenText, over = false) {
   clearTimeout(t.timer);
-  if (!over && (t.saved() || t.conflict())) return;
+  if (folderGone || (!over && (t.saved() || t.conflict()))) return;
   const text = t.text();
   try {
     t.stamp = Studio.write(t.path, text, over ? null : t.stamp);
@@ -306,6 +306,9 @@ export function enter(root: string, create: boolean): Project | undefined {
       project.set(p);
     });
     sizes.clear();
+    folderGone = false;
+    left = "";
+    asked = null;
     checked = 0;
     checkSoon();
     return p;
@@ -409,15 +412,67 @@ export function useState(name: string | null) {
 }
 export const isGone = (path: string) => attempt(() => Studio.stamp(path)) === "";
 
-/** Shows what others (often agents) changed in the open files. */
-export function lookOutside() {
-  if (!project()) return;
+// ---- the history ----
+
+/** The project's folder is not there. Nothing is saved then, or it would come back with one file in it. */
+let folderGone = false;
+/** What the person wants to leave as it is. */
+let left = "";
+/** The question whether to put files back, while it stands. */
+let asked: { about: string; shown: object } | null = null;
+
+/** Keeps the versions before, and asks when many files are gone. True while everything has to stay as it is. */
+function lookAtHistory(): boolean {
+  const now = JSON.parse(Studio.historyLook()) as { folder: number | null; gone: { step: string; count: number } | null; error: string | null } | null;
+  const was = folderGone;
+  folderGone = now?.folder != null;
+  // What was typed meanwhile can be saved now.
+  if (was && !folderGone) saveAll();
+  if (now?.error) tell(now.error);
+  const count = now?.folder ?? now?.gone?.count;
+  const about = count == null ? "" : `${now!.gone?.step ?? "folder"} ${count}`;
+  if (!about || about === left) {
+    if (asked && message() === asked.shown) message.set(null);
+    asked = null;
+    if (!about) left = "";
+    return folderGone;
+  }
+  if (asked?.about !== about || message() !== asked.shown) {
+    const step = folderGone ? null : now!.gone!.step;
+    const leave = { label: "Leave it", run: () => ((left = about), message.set(null)) };
+    // Without a history there is nothing to put back.
+    const shown = count ? { text: `${count} ${count === 1 ? "file" : "files"} of this project are gone.`.replace("1 file of this project are", "1 file of this project is"), label: "Put them back", run: () => void putBack(step, about), leave } : { text: "The folder of this project is gone.", leave };
+    message.set(shown);
+    asked = { about, shown };
+  }
+  return true;
+}
+
+async function putBack(step: string | null, about: string) {
+  // Not asked again while it works.
+  left = about;
+  message.set(null);
+  try {
+    const missing = JSON.parse(await Studio.putBack(step)) as string[];
+    left = "";
+    lookOutside();
+    if (missing.length) tell(`${missing.join(", ")} could not be put back: it is larger than 50 MB, so it was not kept.`);
+  } catch (e) {
+    tell(words(e));
+  }
+}
+
+/** Shows what others (often agents) changed in the open files. True while files are gone and nothing may move. */
+export function lookOutside(): boolean {
+  if (!project()) return false;
+  if (lookAtHistory()) return true;
   refreshFiles();
   if (!playing()) {
     const changed = attempt(() => Studio.refresh());
     if (changed) show(changed);
   }
   lookAtTexts();
+  return false;
 }
 /** The open texts, among them your own settings files, which need no project. */
 export function lookAtTexts() {

@@ -78,6 +78,8 @@ export const CALLS: Record<keyof StudioModule, string> = {
   connect: "shell:mcp",
   skills: "tool:skill",
   installSkill: "tool:skill",
+  historyLook: "tool:history",
+  putBack: "tool:history",
   refresh: "tool:look",
 };
 

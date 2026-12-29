@@ -3,6 +3,7 @@
 pub mod check;
 pub mod editor;
 pub mod guides;
+pub mod history;
 pub mod keys;
 pub mod letters;
 pub mod live;
@@ -21,6 +22,7 @@ pub mod yaml;
 
 pub use check::{Checker, Finding, check};
 pub use editor::{Command, Drawing, Editor, fit};
+pub use history::History;
 pub use live::Live;
 pub use look::Look;
 pub use project::Project;

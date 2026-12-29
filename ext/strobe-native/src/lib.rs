@@ -2,6 +2,7 @@
 mod console;
 mod door;
 mod game;
+mod history;
 mod input;
 mod map;
 mod memory;
@@ -13,7 +14,7 @@ use nsh_gpu::GpuRegistry;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use strobe_core::settings::Place;
-use strobe_core::{Checker, Drawing, Editor, Project, Saves, Scenes, Settings};
+use strobe_core::{Checker, Command, Drawing, Editor, Project, Saves, Scenes, Settings};
 use strobe_export::{Export, Job, State};
 use strobe_sound::{File, Speaker};
 
@@ -53,6 +54,7 @@ fn enter(p: Project) -> String {
     *CHECKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Checker::new(p.clone()));
     memory::enter(&p);
     door::project(p.root());
+    history::enter(&p);
     *open() = Some(Scenes::new(p));
     memory::with(count);
     text.to_string()
@@ -95,7 +97,9 @@ impl Studio {
     /// Writes a value, as JSON, into your file, or with here into the project's. None takes it out. Answers like settings.
     pub fn set_setting(name: String, value: Option<String>, here: bool) -> Result<String, String> {
         let value = value.map(|v| serde_json::from_str(&v)).transpose().map_err(|e| e.to_string())?;
+        if here { history::before(strobe_core::project::FILE); }
         memory::with(|s| s.set(&name, value, if here { Place::Project } else { Place::Mine }))?;
+        if here { history::saved(strobe_core::project::FILE); }
         Ok(Self::settings())
     }
 
@@ -182,7 +186,10 @@ impl Studio {
 
     /// Saves a file that still has this stamp, and answers with the new one. Fails with "changed-on-disk" otherwise.
     pub fn write(path: String, text: String, stamp: Option<String>) -> Result<String, String> {
-        match memory::mine(&path) { Some(name) => memory::files().write(name, &text, stamp.as_deref()), None => project()?.write(&path, &text, stamp.as_deref()) }
+        if let Some(name) = memory::mine(&path) { return memory::files().write(name, &text, stamp.as_deref()) }
+        let p = project()?;
+        history::before(&path);
+        p.write(&path, &text, stamp.as_deref()).inspect(|_| history::saved(&path))
     }
 
     /// Changes whenever the file does.
@@ -232,13 +239,17 @@ impl Studio {
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {
         let path = format!("docs/{}.md", strobe_core::project::slug(&name)?);
-        project()?.add(&path, &format!("# {}\n\n", name.trim())).map(|()| path)
+        project()?.add(&path, &format!("# {}\n\n", name.trim()))?;
+        history::saved(&path);
+        Ok(path)
     }
 
     /// Makes a scene called this, as the settings say, and answers with its path.
     pub fn add_scene(name: String) -> Result<String, String> {
         let path = format!("scenes/{}.scene.yaml", strobe_core::project::slug(&name)?);
-        project()?.add(&path, &strobe_core::scene_text::write(&path, &memory::with(|s| strobe_core::project::new_scene(name.trim(), s)), &Default::default())).map(|()| path)
+        project()?.add(&path, &strobe_core::scene_text::write(&path, &memory::with(|s| strobe_core::project::new_scene(name.trim(), s)), &Default::default()))?;
+        history::saved(&path);
+        Ok(path)
     }
 
     /// Makes a scene the current one, which all other scene calls act on. Scenes opened before stay
@@ -260,10 +271,13 @@ impl Studio {
     /// Runs one editing command (see strobe-core's Command) and answers with what to show.
     /// "error" says what went wrong, when something did.
     pub fn run(command: String) -> Result<String, String> {
-        let command = serde_json::from_str(&command).map_err(|e| e.to_string())?;
+        let command = serde_json::from_str::<Command>(&command).map_err(|e| e.to_string())?;
         let mut o = open();
         let e = o.as_mut().and_then(Scenes::current_mut).ok_or("No scene is open.")?;
+        let saves = matches!(command, Command::Save {} | Command::Overwrite {});
+        if saves { history::before(&e.path); }
         let error = e.run(command).err();
+        if saves && error.is_none() && !e.conflict() { history::saved(&e.path); }
         Ok(with(e, error))
     }
 
@@ -393,6 +407,18 @@ impl Studio {
 
     /// For such a test: knocks at the door from outside, as src/door.rs of strobe-native says. Fails outside a test.
     pub async fn test_door(what: String) -> Result<String, String> { door::trying(what).await }
+
+    /// Keeps the versions before of the project's files, beside the window. Never waits: ask about once a second, for asking is
+    /// what starts a look. The answer is { folder, gone, error } or null without a project. folder is how many files there
+    /// were when the project's folder is gone, or null. gone is { step, count } when somebody took many files away, or null.
+    /// error is what went wrong with the history, told once.
+    pub fn history_look() -> String { history::look().to_string() }
+
+    /// Puts back what is gone: the files that this step took away, or without one the whole folder. Answers with a list of
+    /// the paths that had not been kept.
+    pub async fn put_back(step: Option<String>) -> Result<String, String> {
+        door::beside(move || history::put_back(step).map(|left| json!(left).to_string())).await.unwrap_or(Err("The files could not be put back.".into()))
+    }
 
     /// Picks up changes made to the open scene's file by others. Nothing when there are none.
     pub fn refresh() -> Option<String> {

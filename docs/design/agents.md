@@ -40,6 +40,10 @@ Outside agents change the project's own files at once. So Strobe keeps the versi
 - It lies in the user's data folder, **not in the project**: it is there even when the whole folder was deleted.
 - One **step** is what changed in one go, with every file before and after. Putting back is a step too, so it can be taken back.
 - It works without Git and never touches Git.
+- Changes from outside less than 10 seconds apart are one step. What the window saves is kept too, as at most one step in 10 minutes for each file.
+- `strobe history` lists the steps, shows one, and puts it back, or a whole folder that is gone. When many files are gone while the window is open, it asks whether to put them back.
+- All files but `.git`, `published`, `node_modules`, `target`, `.strobe/cache` and links. One over 50 MB is listed and not kept.
+- A folder with another name or place keeps its history when at least half of its own files are still in it.
 - The window looks every second while it is open, and every `strobe` command looks before it does anything. What an agent changes while neither runs is one step at the next look.
 
 **Before and after** (755): a page with the steps, and any file then and now, side by side with one timeline for both. Texts show their changed lines.

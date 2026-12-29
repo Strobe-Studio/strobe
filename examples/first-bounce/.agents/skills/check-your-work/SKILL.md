@@ -13,6 +13,8 @@ strobe check
 
 It prints one line for each thing that is wrong, such as `scenes/a.scene.yaml: uses audio/hit.wav, which does not exist`, and nothing when all is well. Fix what you caused. Tell the person about the rest.
 
+Something went wrong with a file? `strobe history <file>` has the versions before. Put back only what you changed yourself, unless the person asks.
+
 ## 2. Draw it and look
 
 ```sh

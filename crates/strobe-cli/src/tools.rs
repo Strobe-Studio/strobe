@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, map, render, saves, settings, skill, window};
+use crate::{flash, history, map, render, saves, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -46,7 +46,7 @@ pub struct Tool {
 /// Where the work happens.
 pub struct Place { pub project: Option<Project> }
 impl Place {
-    fn project(&self) -> Result<&Project, Wrong> { self.project.as_ref().ok_or_else(|| Wrong::new("no-project", "Which project?", Some("Say it with --project <folder>.".into()))) }
+    pub(crate) fn project(&self) -> Result<&Project, Wrong> { self.project.as_ref().ok_or_else(|| Wrong::new("no-project", "Which project?", Some("Say it with --project <folder>.".into()))) }
 }
 
 /// What matters in the text has to be in the data too: some agents are shown only one of them.
@@ -226,6 +226,20 @@ pub const TOOLS: &[Tool] = &[
         shell: &["strobe saves", "strobe saves --forget --try", "strobe saves --forget"],
         more: "strobe saves --forget progress takes only that one away. A game that is running goes on, and finds nothing the next time it asks.\nstrobe play and strobe test neither read nor change these: there, each game begins with nothing saved.",
         run: |place, input| saves::run(place.project()?, &input) },
+    Tool { name: "history", about: "Shows what changed in the project's files, and puts back the version before.", group: Group::Change, changes: true, front: false,
+        input: || schema(&[], json!({
+            "do": { "type": "string", "enum": history::WAYS, "description": "What to do. Left out: steps." },
+            "path": { "type": "string", "description": "With steps: only those of this file." },
+            "step": { "type": "string", "description": "For show and back: the step, such as 7k2, as steps gives it." },
+            "paths": { "type": "array", "items": { "type": "string" }, "description": "For show and back: only these files of the step." },
+            "folder": { "type": "string", "description": "For back, in the place of a step: the folder of a project that is gone." },
+            "into": { "type": "string", "description": "With folder: puts the project into this folder, which has to be new or empty." },
+            "all": { "type": "boolean", "description": "Leaves nothing out, however long that gets." },
+            "try": { "type": "boolean", "description": "With back: only says which files would change, and writes nothing." } })),
+        example: r#"{"do":"steps"}"#, args: &["do"],
+        shell: &["strobe history", "strobe history scenes/first-bounce.scene.yaml", "strobe history lost"],
+        more: history::MORE,
+        run: |place, input| history::run(place, &input) },
     Tool { name: "settings", about: "Lists, reads, changes and checks the settings, yours and the project's.", group: Group::SetUp, changes: true, front: false,
         input: || schema(&[], json!({
             "do": { "type": "string", "enum": settings::WAYS, "description": "What to do. Left out: show what is not the default." },
@@ -264,7 +278,7 @@ pub const TOOLS: &[Tool] = &[
 ];
 
 /// Changes a file while the window may have it open: it saves before, and looks after.
-fn beside(p: &Project, input: &Value, work: impl FnOnce(&Project) -> Result<Answer, Wrong>) -> Result<Answer, Wrong> {
+pub(crate) fn beside(p: &Project, input: &Value, work: impl FnOnce(&Project) -> Result<Answer, Wrong>) -> Result<Answer, Wrong> {
     if yes(input, "try") { return work(p) }
     window::save(p);
     let done = work(p);
@@ -277,7 +291,15 @@ pub fn find(name: &str) -> Option<&'static Tool> { TOOLS.iter().find(|t| t.name 
 /// Does one of them, after making sure that the input is right.
 pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, Wrong> {
     let tool = find(name).ok_or_else(|| Wrong::new("unknown-command", format!("There is no command \"{name}\".{}", hint(name, TOOLS.iter().map(|t| t.name))), Some("\"strobe commands\" lists all.".into())))?;
-    (tool.run)(place, fit(tool, input)?)
+    run(tool, place, fit(tool, input)?)
+}
+
+/// Runs one whose input is right. What others changed before is kept first, and then what it changed itself.
+pub(crate) fn run(tool: &Tool, place: &Place, input: Value) -> Result<Answer, Wrong> {
+    let seen = place.project.as_ref().and_then(history::looked);
+    let done = (tool.run)(place, input);
+    if tool.changes && let Some(mut h) = seen { history::look_again(&mut h); }
+    done
 }
 
 // --- The input ---------------------------------------------------------------------------

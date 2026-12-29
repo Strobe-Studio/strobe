@@ -35,7 +35,7 @@ const NAMELESS: usize = 9;
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 49);
+    assert_eq!(SETTINGS.len(), 52);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {

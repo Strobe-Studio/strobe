@@ -169,6 +169,7 @@ Letters, Space, the arrow keys, Home, End, Delete and undo belong to the text wh
 - **One scene on the stage.** The engine draws one current scene. With a scene in front on both sides, the side used last has the stage; the other says that its scene waits and offers "Show it here". Undo steps stay with each scene. A document beside a scene always works.
 - **Properties** are offered whenever the stage can be seen, also while writing beside it. **Play** plays the scene used last, or the first one, and stops when its scene goes out of view.
 - **Closing and quitting** save first. A file that changed on both sides stays open and asks which version to keep; quitting then also offers "Quit without saving". The tab of a file that was removed from the folder closes by itself, unless it has unsaved changes.
+- **Many files gone at once** (at least 5 and more than a third, or the whole folder): "41 files of this project are gone." with **Put them back** and **Leave it**. Until one is pressed, tabs stay open. While the folder is gone nothing is saved into it, and what was typed is saved when it is there again.
 - **Numbers** in Properties can be dragged or pressed to type. A drag is applied when it is let go, so it is one undo step. Shift goes ten times as fast.
 - **Files** has no Library beside it until there is a library.
 - **Remembered** for each project: tabs, sides, open folders, the loop switch, and the export folder. The panel and how wide the sides are belong to the window. See Remembered above.

@@ -55,6 +55,8 @@ Yours lie in the config folder: `STROBE_CONFIG`, else `$XDG_CONFIG_HOME/strobe`,
 
 What Strobe only remembers is not a setting and lies in the state folder: `STROBE_STATE`, else `$XDG_STATE_HOME/strobe`, else `~/.local/state/strobe`, on Windows `%LOCALAPPDATA%\strobe`. There: `window.yaml` (last project, place of the window, the layout as it is now) and `projects/<name>-<number>.yaml` for each project (tabs, open folders, loop, export folder).
 
+The versions before of each project's files (`strobe history`) are neither. They lie in the data folder: `STROBE_HISTORY`, else `$XDG_DATA_HOME/strobe/history`, else `~/.local/share/strobe/history`, on a Mac `~/Library/Application Support/strobe/history`, on Windows `%APPDATA%\strobe\history`.
+
 ## The names of settings
 
 A setting has one name everywhere: in the list, the page, the shell and MCP. For `preferences.yaml` and `strobe.yaml` it is the path in the file: `drawing.width`. For the other files the file comes first: `layouts.Drawing.width` is `Drawing: { width: … }` in `layouts.yaml`. A part with a dot or a space stands in quotes: `grids."Pixel 16".size`.
@@ -69,6 +71,9 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `playback.captions` | true | true, false | yours |
 | `sound.on` | true | true, false | yours |
 | `outside.window` | true | true, false | yours |
+| `history.on` | true | true, false | yours |
+| `history.days` | 30 | 1 to 3650 days | yours |
+| `history.room` | 2 | 0.1 to 1000 GB for one project | yours |
 | `stage.around` | "#17181c" | a color | yours |
 | `drawing.fill` | "#3b82f6" | a color or none | both |
 | `drawing.outline` | none | a color or none | both |

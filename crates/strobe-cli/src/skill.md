@@ -54,6 +54,7 @@ It is done when `strobe check` finds nothing and you have looked at a picture of
 
 ## Rules
 
+- Something went wrong with a file? `strobe history <file>` has the versions before. Put back only what you changed yourself, unless the person asks.
 - Use the ids that the commands print. Never make one up.
 - "20 of 214" means that there is more. The same line says how to see all.
 - Change only what you were asked to change.

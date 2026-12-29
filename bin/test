@@ -20,7 +20,7 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # No test reads or writes the settings of the person whose computer this is.
-export STROBE_CONFIG="$work/config" STROBE_STATE="$work/state"
+export STROBE_CONFIG="$work/config" STROBE_STATE="$work/state" STROBE_HISTORY="$work/history"
 if [ -n "$engine" ]; then
   cargo test -q
   # The code of games runs in an engine that only this feature brings.

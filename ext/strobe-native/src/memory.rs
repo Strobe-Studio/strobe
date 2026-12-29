@@ -33,6 +33,9 @@ fn home() -> Home {
 /// The person's home folder. A test has one of its own in its state folder.
 pub fn user_home() -> Option<PathBuf> { if testing() { Some(home().state.join("home")) } else { std::env::home_dir() } }
 
+/// Where the versions before of all projects lie. A test that is not told has a place of its own.
+pub fn history() -> PathBuf { if testing() && std::env::var_os("STROBE_HISTORY").is_none() { home().state.join("history") } else { strobe_core::history::folder() } }
+
 /// Where the agents of this computer keep their things. In a test that is its own home folder, whatever the environment says.
 pub fn agents() -> Result<Folders, String> {
     if testing() { return user_home().map(Folders::of).ok_or("There is no home folder.".into()) }

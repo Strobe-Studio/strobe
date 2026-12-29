@@ -35,6 +35,6 @@ else
   export STROBE_PROJECT="$place/first-bounce"
 fi
 # Plan 062 reads these two.
-export STROBE_CONFIG="$place/config" STROBE_STATE="$place/state"
+export STROBE_CONFIG="$place/config" STROBE_STATE="$place/state" STROBE_HISTORY="$place/history"
 echo "Project: ${STROBE_PROJECT:-none}"
 exec nsh run --target "$target" ${more[@]+"${more[@]}"}

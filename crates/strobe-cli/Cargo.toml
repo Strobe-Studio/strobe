@@ -26,6 +26,8 @@ png = "0.18"
 base64 = "0.22"
 # Asks for a key without showing it.
 rpassword = "7"
+# The time where the person is. rmcp has it already.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # Tells in an installed skill whether somebody changed it.
 blake3 = "1"
 # The official crate for MCP. It speaks the protocol; what it offers comes from tools.rs.

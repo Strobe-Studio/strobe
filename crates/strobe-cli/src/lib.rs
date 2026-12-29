@@ -3,6 +3,7 @@
 mod out;
 pub mod connect;
 pub mod flash;
+pub mod history;
 mod map;
 pub mod mcp;
 mod play;

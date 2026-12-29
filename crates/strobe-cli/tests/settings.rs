@@ -45,7 +45,7 @@ fn settings_are_found_changed_and_put_back() {
     assert!(out.lines().count() == 4 && out.lines().next().unwrap().starts_with("playback.loop: false ") && out.contains(&format!("{}:2\n", file.display())), "{out}");
     let list = r.json("outside", &["list", "new shapes"]);
     assert_eq!((list.as_array().unwrap().len(), &list[2]["name"], &list[2]["value"], &list[2]["default"], &list[2]["line"], &list[2]["place"]), (4, &json!("drawing.width"), &json!(7), &json!(4), &json!(2), &json!("both")));
-    assert!(r.says("outside", &["list"]).matches("It takes").count() == 42 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
+    assert!(r.says("outside", &["list"]).matches("It takes").count() == 45 + strobe_core::settings::ACTIONS.len() && r.says("outside", &["list", "captions"]).contains("Whether captions show"));
     assert_eq!(r.says("outside", &["unset", "drawing.width"]), "drawing.width is 4 now: the default.\n");
     assert_eq!(r.json("outside", &["get", "drawing.width"])["from"], "default");
     let (code, _, err) = r.run("outside", &["set", "drawing.width", "wide"]);

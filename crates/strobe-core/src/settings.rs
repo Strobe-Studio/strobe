@@ -58,6 +58,9 @@ pub const SETTINGS: &[Setting] = &[
     one("playback.captions", "Whether captions show while it plays.", Kind::YesNo, "true", Place::Mine, "General"),
     one("sound.on", "Whether Strobe makes sound.", Kind::YesNo, "true", Place::Mine, "General"),
     one("outside.window", "Whether agents on this computer may use the open window.", Kind::YesNo, "true", Place::Mine, "General"),
+    one("history.on", "Whether the version before of each file is kept, so that it can be put back.", Kind::YesNo, "true", Place::Mine, "General"),
+    one("history.days", "How many days a change can be put back.", whole(1.0, 3650.0), "30", Place::Mine, "General"),
+    one("history.room", "How many GB the versions of one project may take. The oldest go first.", number(0.1, 1000.0), "2", Place::Mine, "General"),
     one("stage.around", "The color around the picture.", Kind::Color { none: false }, "\"#17181c\"", Place::Mine, "Stage and grids"),
     one("drawing.fill", "What new shapes are filled with.", Kind::Color { none: true }, "\"#3b82f6\"", Place::Both, "General"),
     one("drawing.outline", "The color of the line around new shapes.", Kind::Color { none: true }, "none", Place::Both, "General"),
@@ -825,6 +828,7 @@ fn locked(lock: &Path, file: File) -> Result<fs::File, String> {
 
 /// Changes a file while nobody else with Strobe does. An editor that knows no lock is seen by the stamp: then it begins again.
 fn change(path: &Path, file: File, lock: &Path, new: impl Fn(&str) -> Result<String, String>) -> Result<(), String> {
+    if file == File::Project && !path.parent().is_some_and(Path::is_dir) { return Err("The project's folder is gone.".into()) }
     let _lock = locked(lock, file)?;
     for _ in 0..5 {
         let stamp = stamp_of(path);

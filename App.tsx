@@ -36,7 +36,7 @@ function Message() {
       <View class="max-w-[680px] pl-4 pr-2 py-2 flex-row items-center gap-2 rounded-lg border border-border bg-popover shadow-xl">
         <Text class="shrink pr-2 text-sm text-foreground">{message()?.text ?? ""}</Text>
         {message()?.run ? <Button label={message()!.label ?? ""} onPress={() => message()?.run?.()} /> : null}
-        <Button label="Dismiss" onPress={() => message.set(null)} />
+        <Button label={message()?.leave?.label ?? "Dismiss"} onPress={() => (message()?.leave ? message()!.leave!.run() : message.set(null))} />
       </View>
     </View>
   );

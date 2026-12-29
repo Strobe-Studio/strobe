@@ -526,7 +526,7 @@ export function lookAtOwn() {
 function look() {
   lookAtOwn();
   if (!project()) return lookAtTexts();
-  lookOutside();
+  if (lookOutside()) return;
   // The count is in the footer, which focus mode hides.
   if (!focusMode() && footerOn()) lookForProblems();
   const gone = panes().flatMap((p) => p.tabs).filter((t) => isFile(t) && !kinds().has(t) && isGone(t));

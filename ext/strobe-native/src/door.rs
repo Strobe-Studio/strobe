@@ -231,7 +231,8 @@ fn drawn() -> Result<Vec<u8>, String> {
 // --- For tests ---------------------------------------------------------------------------
 
 /// What Door.test.tsx cannot do itself: programs that knock from outside, each on a thread of its own.
-/// {"run":["window"],"from":"/"} starts the strobe program, with nothing but HOME and PATH in its environment. {"raw":"text","leave":true}
+/// {"run":["window"],"from":"/"} starts the strobe program, with nothing but HOME and PATH in its environment.
+/// {"remove":["docs"],"in":"/a/folder"} takes files and folders away, and "." all of it. {"raw":"text","leave":true}
 /// sends just this, "$" being the word. {"png":"/a/file"} says how large a picture is and how many colours it has. {"times":200,"pause":10,"ask":{...}} asks so often, with so many ms between, and "after" so many ms. {"second":true} is another window.
 pub async fn trying(what: String) -> Result<String, String> {
     if !crate::memory::testing() { return Err("This is only for tests.".into()) }
@@ -247,6 +248,8 @@ fn tried(what: &Value, home: &Path) -> Result<String, String> {
         let program = std::env::var("STROBE_PROGRAM").map_err(|_| "STROBE_PROGRAM has to name the strobe program. bin/test does that.")?;
         let mut c = std::process::Command::new(program);
         c.args(args.iter().filter_map(Value::as_str)).current_dir(what["from"].as_str().unwrap_or("/")).env_clear().env("HOME", home).env("PATH", std::env::var_os("PATH").unwrap_or_default());
+        // It is the history of the window that it shows.
+        c.env("STROBE_HISTORY", crate::memory::history());
         // For a server: these lines go in, and its answers come out until there are as many.
         let lines = what["lines"].as_array().cloned().unwrap_or_default();
         c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -263,6 +266,14 @@ fn tried(what: &Value, home: &Path) -> Result<String, String> {
         let end = child.wait_with_output().map_err(why)?;
         out += &String::from_utf8_lossy(&end.stdout);
         return Ok(json!({ "code": end.status.code(), "out": out, "err": String::from_utf8_lossy(&end.stderr) }).to_string())
+    }
+    if let Some(all) = what["remove"].as_array() {
+        let folder = Path::new(what["in"].as_str().ok_or("It needs the folder.")?);
+        for name in all.iter().filter_map(Value::as_str) {
+            let full = if name == "." { folder.to_owned() } else { folder.join(name) };
+            if full.is_dir() { std::fs::remove_dir_all(full) } else { std::fs::remove_file(full) }.map_err(why)?;
+        }
+        return Ok("{}".into())
     }
     // What a picture has in it, for a test that cannot open one.
     if let Some(path) = what["png"].as_str() {

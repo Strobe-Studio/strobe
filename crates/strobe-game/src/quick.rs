@@ -280,6 +280,11 @@ fn host_object<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>, classes: Object<'js>, d
     let s = shared.clone();
     host.set("ask", Function::new(ctx.clone(), move |text: String| host::ask(&mut s.world.borrow_mut(), &text))?)?;
     let s = shared.clone();
+    host.set("search", Function::new(ctx.clone(), move |text: String, own: Option<Function<'js>>| match own {
+        Some(own) => host::search(&s.world, &text, Some(&mut |[a, b, c, d, e]| own.call::<_, f64>((a, b, c, d, e)))),
+        None => host::search(&s.world, &text, None),
+    })?)?;
+    let s = shared.clone();
     host.set("step", Function::new(ctx.clone(), move || {
         let (text, news) = host::step(&mut s.world.borrow_mut(), &s.input.take());
         s.out.borrow_mut().extend(news.into_iter().filter_map(|n| match n {

@@ -238,8 +238,9 @@ impl Painter {
         if s.w <= 0.0 || s.h <= 0.0 || at.place.deep >= DEPTH { return }
         // A map inside of what stands on this one is another one.
         let (placed, marks, signs) = (std::mem::take(&mut self.placed), std::mem::take(&mut self.marks), std::mem::take(&mut self.signs));
-        // A running game says itself what stands on its map, also of the map's own objects.
-        let given = at.living.map(|(l, id)| l.placed(id));
+        // A running game says itself what stands on its map, also of the map's own objects, and what is coloured.
+        let given = at.living.map(|(l, id)| (l.placed(id), l.marks(id)));
+        let (placed_now, marks_now) = given.as_ref().map_or((&placed[..], &marks[..]), |(p, m)| (p, m));
         let before = (self.view, self.scale, self.tone);
         let outline = s.path();
         self.clip(|p| p.fill(&outline, [1.0; 4]));
@@ -251,7 +252,7 @@ impl Painter {
         // A little more than the box, since the zoom may have been rounded.
         let half = [s.w, s.h].map(|n| n / s.zoom * 0.52);
         let seen = [middle[0] - half[0], middle[1] - half[1], middle[0] + half[0], middle[1] + half[1]];
-        self.seen(&known, seen, s, Extra { placed: given.as_ref().unwrap_or(&placed), marks: &marks, signs: &signs }, at);
+        self.seen(&known, seen, s, Extra { placed: placed_now, marks: marks_now, signs: &signs }, at);
         (self.view, self.scale, self.tone) = before;
         self.unclip();
         (self.placed, self.marks, self.signs) = (placed, marks, signs);

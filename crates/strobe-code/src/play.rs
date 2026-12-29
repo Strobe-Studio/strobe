@@ -23,6 +23,9 @@ pub struct Report {
     /// Nobody hears them. They are only written down.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<Heard>,
+    /// The tiles that are coloured at the end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Marked>,
     /// The game could be opened.
     #[serde(skip)]
     pub started: bool }
@@ -50,6 +53,10 @@ pub struct Heard { pub step: u32, pub path: String, pub volume: f32, pub pan: f3
     pub ended: Option<u32>,
     #[serde(skip)]
     number: u32 }
+
+/// Tiles that code has coloured: the map, the name of the mark and how many cells it has.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Marked { pub map: String, pub name: String, pub cells: usize }
 
 /// Draws what is seen into a .png.
 pub type Draw<'a> = &'a mut dyn FnMut(&mut World, &Path) -> Result<(), String>;
@@ -103,6 +110,7 @@ pub fn play(project: &Project, script: &Script, with: With) -> Report {
     // What the last step brought up is told only in the next one.
     let last = game.world().news().into_iter().filter_map(|n| if let News::Trouble(says) = n { Some(Wrong { path: String::new(), line: 0, column: 0, says }) } else { None });
     out.errors.extend(last);
+    out.marks = game.world().marks().into_iter().map(|(map, name, cells)| Marked { map, name, cells }).collect();
     // What could not be drawn is no mistake of the code.
     if !out.pictures.is_empty() { out.console.extend(kept.problems().into_iter().map(|says| Line { step: out.steps, kind: "warn", path: String::new(), line: 0, column: 0, says })); }
     out.seconds = seconds(out.steps);

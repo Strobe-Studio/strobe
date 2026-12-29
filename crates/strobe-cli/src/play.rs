@@ -165,6 +165,7 @@ fn tell(d: &Played) {
     for e in &r.errors { say!("  {}", at(place(&e.path, e.line, e.column), &e.says)); }
     for s in &r.said { say!("  {}", at(place(&d.path, s.line, 0), &format!("step {}  {} is {}", s.step, s.what, shown(&s.value)))); }
     for p in &r.pictures { say!("  {p}"); }
+    for m in &r.marks { say!("  mark {} on {}: {} cell{}", m.name, m.map, m.cells, if m.cells == 1 { "" } else { "s" }); }
     if !r.console.is_empty() { say!("Console:"); }
     for l in &r.console { say!("  step {}  {}", l.step, at(place(&l.path, l.line, 0), &l.says)); }
 }

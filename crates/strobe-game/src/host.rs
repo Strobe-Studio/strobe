@@ -7,6 +7,7 @@ use crate::tables;
 use crate::world::{From, How, Id, News, World};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use strobe_player::{Action, Kind, Shape};
 
@@ -118,7 +119,29 @@ pub fn ask(world: &mut World, text: &str) -> String {
     out.to_string()
 }
 
+/// Answers what the game's own rule can decide of a map, in the same JSON: a way, what can be reached and what can be seen.
+/// What `own` is given and gives stands at `search` in maps.rs. It may ask the world meanwhile, but not change the map. Its
+/// first error is given back at once.
+pub fn search<E>(world: &RefCell<World>, text: &str, own: Option<&mut dyn FnMut([f64; 5]) -> Result<f64, E>>) -> Result<String, E> {
+    #[derive(Deserialize)]
+    struct Of { id: Id, #[serde(flatten)] ask: maps::Search }
+    let answer = match serde_json::from_str::<Of>(text) { Ok(of) => maps::search(world, of.id, of.ask, own)?, Err(e) => Err(format!("The game cannot do this: {e}")) };
+    Ok(match answer { Ok(v) => json!({ "ok": v }), Err(e) => json!({ "error": e }) }.to_string())
+}
+
+/// Whether it changes a map, or who stands on one.
+fn changes_map(world: &World, ask: &Ask) -> bool {
+    match ask {
+        Ask::Add { at, .. } => at.is_some(),
+        Ask::Stand { .. } | Ask::Leave { .. } => true,
+        Ask::Map { ask, .. } => ask.changes(),
+        Ask::Remove { id } => world.stage.0.get(id).is_some_and(|n| n.ground.is_some() || n.stand.is_some()),
+        _ => false,
+    }
+}
+
 fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
+    if world.asking > 0 && changes_map(world, &ask) { return Err("A rule only answers. It cannot change the map: do that after path, reach or sees.".into()) }
     // What is told to one that has gone does nothing.
     let gone = |world: &World, id: Id| !world.stage.0.contains_key(&id);
     match ask {

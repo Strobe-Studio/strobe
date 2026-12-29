@@ -15,6 +15,16 @@ pub struct Step<'a> { pub from: [i32; 2], pub to: [i32; 2],
     /// Their top tiles. A tile over several cells counts on each of them, and one in a hidden layer counts too.
     pub tiles: [Option<&'a Tile>; 2] }
 
+impl<'a> Step<'a> {
+    /// The step between two cells beside each other, also across. None for any others, and when one is outside the map.
+    pub fn new(map: &'a Map, tiles: &'a TileSet, from: [i32; 2], to: [i32; 2]) -> Option<Step<'a>> {
+        let beside = from != to && (0..2).all(|i| from[i].abs_diff(to[i]) <= 1);
+        if !beside || ![from, to].iter().all(|c| map.holds(c[0], c[1])) { return None }
+        let mut tops = Tops::new(map, tiles, &|_| true);
+        Some(Step { from, to, heights: [from, to].map(|c| map.height(c[0], c[1])), tiles: [from, to].map(|c| tops.at(c[0] as u32, c[1] as u32)) })
+    }
+}
+
 /// Whether a step is possible by the tile set: the column `walk` of the cell stepped on is not no, and the two heights
 /// differ by at most 1, or a slope brings the ground that close where the cells meet. A cell without a tile can be walked on.
 pub fn can_walk(step: &Step) -> bool {
@@ -32,24 +42,24 @@ pub fn usual(step: &Step) -> Option<f32> {
 }
 
 /// Also for what is no number.
-fn at_least(cost: f32) -> f32 { if cost >= LEAST { cost } else { LEAST } }
+pub(crate) fn at_least(cost: f32) -> f32 { if cost >= LEAST { cost } else { LEAST } }
 
 /// How many columns and rows a block has.
 const SIDE: u32 = 16;
 
 /// Something for each cell of a map, in blocks that take room only once something is put in them.
 #[derive(Clone, Debug)]
-struct Blocks<T> { size: [u32; 2], none: T, blocks: Vec<Option<Box<[T; (SIDE * SIDE) as usize]>>> }
+struct Blocks<T> {
+    /// How many blocks there are side by side.
+    wide: u32,
+    none: T, blocks: Vec<Option<Box<[T; (SIDE * SIDE) as usize]>>> }
 
 impl<T: Copy> Blocks<T> {
-    fn new(size: [u32; 2], none: T) -> Blocks<T> { Blocks { size, none, blocks: vec![None; (size[0].div_ceil(SIDE) * size[1].div_ceil(SIDE)) as usize] } }
-    /// The block of a cell and the place in it. Cells are counted row by row.
-    fn place(&self, cell: u32) -> (usize, usize) {
-        let (col, row) = (cell % self.size[0], cell / self.size[0]);
-        ((row / SIDE * self.size[0].div_ceil(SIDE) + col / SIDE) as usize, (row % SIDE * SIDE + col % SIDE) as usize)
-    }
-    fn get(&self, cell: u32) -> T { let (b, i) = self.place(cell); self.blocks[b].as_ref().map_or(self.none, |b| b[i]) }
-    fn put(&mut self, cell: u32, v: T) {
+    fn new(size: [u32; 2], none: T) -> Blocks<T> { Blocks { wide: size[0].div_ceil(SIDE), none, blocks: vec![None; (size[0].div_ceil(SIDE) * size[1].div_ceil(SIDE)) as usize] } }
+    /// The block of a cell and the place in it.
+    fn place(&self, [col, row]: [u32; 2]) -> (usize, usize) { ((row / SIDE * self.wide + col / SIDE) as usize, (row % SIDE * SIDE + col % SIDE) as usize) }
+    fn get(&self, cell: [u32; 2]) -> T { let (b, i) = self.place(cell); self.blocks[b].as_ref().map_or(self.none, |b| b[i]) }
+    fn put(&mut self, cell: [u32; 2], v: T) {
         let ((b, i), none) = (self.place(cell), self.none);
         self.blocks[b].get_or_insert_with(|| Box::new([none; (SIDE * SIDE) as usize]))[i] = v;
     }
@@ -75,10 +85,9 @@ impl<'a> Tops<'a> {
     }
 
     pub(crate) fn at(&mut self, col: u32, row: u32) -> Option<&'a Tile> {
-        let place = row * self.map.size[0] + col;
-        if let Some(tile) = self.known.as_ref().and_then(|k| k.get(place)) { return tile }
+        if let Some(tile) = self.known.as_ref().and_then(|k| k.get([col, row])) { return tile }
         let tile = (0..self.layers.len()).rev().find_map(|l| self.on(l, col, row));
-        if let Some(k) = &mut self.known { k.put(place, Some(tile)); }
+        if let Some(k) = &mut self.known { k.put([col, row], Some(tile)); }
         tile
     }
 
@@ -102,18 +111,26 @@ pub struct Reach { size: [u32; 2], start: u32,
 /// across, but not between two cells that the rule blocks. The rule says what a step costs, or None when it cannot be
 /// done; it is asked at most once for each step. From outside the map nothing is reached, not even the start.
 pub fn reach(map: &Map, tiles: &TileSet, from: [i32; 2], most: f32, corners: bool, rule: &mut dyn FnMut(&Step) -> Option<f32>) -> Reach {
+    search(map, tiles, from, most, corners, rule, LEAST as f64, |_| 0.0, |_, _| false)
+}
+
+/// The same, as long as it is not `enough`, which is asked for each cell with its cost when that is known for good. `guess`
+/// says what the way on from a cell costs at least: cells that seem to lead somewhere come first. `least` is that of one step.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn search(map: &Map, tiles: &TileSet, from: [i32; 2], most: f32, corners: bool, rule: &mut dyn FnMut(&Step) -> Option<f32>, least: f64, guess: impl Fn([i32; 2]) -> f64, mut enough: impl FnMut([i32; 2], f64) -> bool) -> Reach {
     let mut out = Reach { size: map.size, start: 0, found: Blocks::new(map.size, (f64::INFINITY, 0)) };
     let Some(start) = out.place(from) else { return out };
     out.start = start;
-    out.found.put(start, (0.0, start));
+    out.found.put(from.map(|n| n as u32), (0.0, start));
     let mut tops = Tops::new(map, tiles, &|_| true);
-    // The cheapest first, then by row and column. The bits of numbers from 0 on have the same order as the numbers.
-    let mut next = BinaryHeap::from([Reverse((0f64.to_bits(), start))]);
+    // The cheapest first, with what is guessed for the rest of the way, then by row and column. The bits of numbers from 0 on have the same order as the numbers.
+    let mut next = BinaryHeap::from([Reverse((guess(from).to_bits(), start))]);
     while let Some(Reverse((bits, place))) = next.pop() {
-        let total = f64::from_bits(bits);
-        // A cheaper way was found since.
-        if out.found.get(place).0 < total { continue }
         let from = out.cell(place);
+        let total = out.found.get(from.map(|n| n as u32)).0;
+        // A cheaper way was found since.
+        if (total + guess(from)).to_bits() < bits { continue }
+        if enough(from, total) { break }
         let (height, tile) = (map.height(from[0], from[1]), tops.at(from[0] as u32, from[1] as u32));
         let mut blocked = [false; 4];
         for i in 0..if corners { 8 } else { 4 } {
@@ -122,16 +139,16 @@ pub fn reach(map: &Map, tiles: &TileSet, from: [i32; 2], most: f32, corners: boo
             if i >= 4 && blocked[i - 4] && blocked[(i - 3) % 4] { continue }
             let to = [from[0] + x, from[1] + y];
             let Some(there) = out.place(to) else { continue };
-            let known = out.found.get(there).0;
+            let known = out.found.get(to.map(|n| n as u32)).0;
             // Nothing cheaper can come of it. Whether it is blocked still counts for the corners.
-            if known <= total && (!corners || i >= 4) { continue }
+            if known <= total + least && (!corners || i >= 4) { continue }
             let step = Step { from, to, heights: [height, map.height(to[0], to[1])], tiles: [tile, tops.at(to[0] as u32, to[1] as u32)] };
             let Some(cost) = rule(&step) else { if i < 4 { blocked[i] = true } continue };
             let sum = total + at_least(cost) as f64;
             // Compared as the caller wrote it: ten steps of 0.1 are 1.
             if sum < known && sum as f32 <= most {
-                out.found.put(there, (sum, place));
-                next.push(Reverse((sum.to_bits(), there)));
+                out.found.put(to.map(|n| n as u32), (sum, place));
+                next.push(Reverse(((sum + guess(to)).to_bits(), there)));
             }
         }
     }
@@ -145,16 +162,15 @@ impl Reach {
     }
     fn cell(&self, place: u32) -> [i32; 2] { [place % self.size[0], place / self.size[0]].map(|n| n as i32) }
 
-    /// What is known of a cell that was reached.
-    fn known(&self, cell: [i32; 2]) -> Option<(u32, f64)> { let place = self.place(cell)?; Some((place, self.found.get(place).0)).filter(|k| k.1 < f64::INFINITY) }
+    /// The place of a cell that was reached and what it costs.
+    fn known(&self, cell: [i32; 2]) -> Option<(u32, f64)> { let place = self.place(cell)?; Some((place, self.found.get(cell.map(|n| n as u32)).0)).filter(|k| k.1 < f64::INFINITY) }
 
     /// By row, then column, without the start.
     pub fn cells(&self) -> Vec<[i32; 2]> {
         let mut out = vec![];
         for (b, block) in self.found.blocks.iter().enumerate() {
             let Some(block) = block else { continue };
-            let wide = self.size[0].div_ceil(SIDE);
-            let (left, top) = (b as u32 % wide * SIDE, b as u32 / wide * SIDE);
+            let (left, top) = (b as u32 % self.found.wide * SIDE, b as u32 / self.found.wide * SIDE);
             out.extend((0..).zip(block.iter()).filter(|(_, f)| f.0 < f64::INFINITY).map(|(i, _)| [left + i % SIDE, top + i / SIDE].map(|n| n as i32)));
         }
         out.retain(|c| *c != self.cell(self.start));
@@ -170,8 +186,9 @@ impl Reach {
         let mut place = self.known(cell)?.0;
         let mut out = vec![];
         while place != self.start {
-            out.push(self.cell(place));
-            place = self.found.get(place).1;
+            let cell = self.cell(place);
+            out.push(cell);
+            place = self.found.get(cell.map(|n| n as u32)).1;
         }
         out.reverse();
         Some(out)

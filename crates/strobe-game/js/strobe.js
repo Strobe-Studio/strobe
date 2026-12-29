@@ -124,7 +124,7 @@ function freeze(what) {
 }
 
 /**
- * `host` has data, which the first scene is given, or nothing, seed, where chance begins, or nothing for the clock, num(id, prop), setNum(id, prop, value), ask(json), step(), say(kind, text, where), classOf(file), and begin(),
+ * `host` has data, which the first scene is given, or nothing, seed, where chance begins, or nothing for the clock, num(id, prop), setNum(id, prop, value), ask(json), step(), search(json, rule), say(kind, text, where), classOf(file), and begin(),
  * which is called before each piece of a step: an engine that stops endless loops counts from there. What the game's code
  * sets off in the middle of its own counts as part of that.
  */
@@ -681,6 +681,67 @@ export function strobe(host) {
     for (const n of [col, row]) if (typeof n !== "number" || !Number.isFinite(n)) throw new Error(`${call} takes a column and a row, such as 3, 2, not ${show(n)}.`);
     if (typeof high !== "number" || !Number.isFinite(high)) throw new Error(`high takes a number of steps, not ${show(high)}.`);
   }
+  /** The same as a list, such as [3, 2]. */
+  function placeOf(call, at) {
+    if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite)) throw new Error(`${call} takes cells such as [3, 2], not ${Array.isArray(at) ? `[${at.map(show).join(", ")}]` : show(at)}.`);
+    return at;
+  }
+  function placesOf(call, name, all) {
+    if (!Array.isArray(all)) throw new Error(`${name} takes a list of cells, such as [[1, 2], [2, 2]], not ${show(all)}.`);
+    return all.map((at) => placeOf(call, at));
+  }
+  function optionsOf(call, options, all) {
+    if (typeof options !== "object" || options === null) throw new Error(`${call} takes { ${all.join(", ")} } at the end, not ${show(options)}.`);
+    for (const key of Object.keys(options)) if (!all.includes(key)) throw new Error(`${call} does not take ${key}. It takes ${all.join(", ")}.`);
+    return options;
+  }
+  function yesNo(name, value) { if (typeof value !== "boolean") throw new Error(`${name} takes true or false, not ${show(value)}.`); return value; }
+
+  /** What the game's own rule was just asked, with what the usual one says. The engine may stop a rule without a word, so
+   * each step begins without one. */
+  let asking = null;
+  const usual = (o, kind, at) => (asking?.map === mine(o) && asking.kind === kind && asking.at.every((n, i) => n === at[i]) ? asking.usual : undefined);
+  /** Asks a map something that a rule of the game may decide. `read` makes a number of what that gives. */
+  function searched(o, what, none, kind, own, read) {
+    const map = mine(o), before = asking;
+    if (map.last) return none;
+    const rule = own && ((a, b, c, d, usual) => {
+      asking = { map, kind, at: kind === "step" ? [a, b, c, d] : [a, b, c], usual };
+      return read(kind === "step" ? own([a, b], [c, d]) : own(a, b, c));
+    });
+    try {
+      const answer = JSON.parse(host.search(JSON.stringify({ id: map.id, ...what }), rule ?? null));
+      if (answer.error !== undefined) throw new Error(answer.error);
+      return answer.ok ?? none;
+    } finally { asking = before; }
+  }
+  /** What path and reach have in common. */
+  function wayOptions({ corners = false, avoid = [], rule }, call) {
+    if (rule !== undefined && typeof rule !== "function") throw new Error(`rule takes a function such as (to, from) => 1, not ${show(rule)}.`);
+    return [{ corners: yesNo("corners", corners), avoid: placesOf(call, "avoid", avoid) }, rule];
+  }
+  function costOf(answer) {
+    if (answer === false) return -1;
+    if (typeof answer !== "number" || !(answer >= 0)) throw new Error("The rule for steps must give a number or false.");
+    return answer;
+  }
+  function hiddenOf(answer) {
+    if (typeof answer !== "boolean") throw new Error("The rule for sight must give true or false.");
+    return Number(answer);
+  }
+
+  /** What could be reached when the map was asked. It is worked out and kept in Rust. */
+  class Area {
+    #number; #cells;
+    constructor(number) { this.#number = number; Object.freeze(this); }
+    /** Without a number the map was gone. */
+    #ask(what, none) { return this.#number === null ? none : ask({ do: "map", id: 0, area: this.#number, ...what }); }
+    /** All cells but the start, row by row. */
+    get cells() { return (this.#cells ??= freeze(this.#ask({ ask: "area_cells" }, []))); }
+    has(col, row) { cellFor("has", col, row); return this.#ask({ ask: "area_cost", col, row }, null) !== null; }
+    cost(col, row) { cellFor("cost", col, row); return this.#ask({ ask: "area_cost", col, row }, null); }
+    way(col, row) { cellFor("way", col, row); return this.#ask({ ask: "area_way", col, row }, null); }
+  }
   const word = (call, what, value) => { if (typeof value !== "string" || !value) throw new Error(`${call} takes ${what}, not ${show(value)}.`); return value; };
 
   /** An instance that shows a map. What stands on the map is inside it. */
@@ -729,6 +790,48 @@ export function strobe(host) {
     toTile(x, y) { two("toTile", x, y); return asked(this, { ask: "to_tile", x, y }, null); }
     /** The same with fractions, on the ground. */
     toPlace(x, y) { two("toPlace", x, y); return asked(this, { ask: "to_place", x, y }, null); }
+    /** The cheapest way from one cell to another, without the start, or null. */
+    path(from, to, options = {}) {
+      const { near = false, most, ...rest } = optionsOf("path", options, ["corners", "near", "most", "avoid", "rule"]);
+      if (most !== undefined && !(Number.isSafeInteger(most) && most > 0)) throw new Error(`most takes a whole number of cells from 1, not ${show(most)}.`);
+      const [how, rule] = wayOptions(rest, "path");
+      return searched(this, { ask: "path", from: placeOf("path", from), to: placeOf("path", to), near: yesNo("near", near), most, ...how }, null, "step", rule, costOf);
+    }
+    /** What can be reached from a cell when all steps together cost at most so much. */
+    reach(from, options = {}) {
+      const { steps, ...rest } = optionsOf("reach", options, ["steps", "corners", "avoid", "rule"]);
+      if (typeof steps !== "number" || !(steps >= 0)) throw new Error(`reach needs steps, the most that a way may cost: reach([2, 3], { steps: 5 }), not ${show(steps)}.`);
+      const [how, rule] = wayOptions(rest, "reach");
+      // In JSON there is no number without end.
+      return new Area(searched(this, { ask: "reach", from: placeOf("reach", from), steps: steps === Infinity ? null : steps, ...how }, null, "step", rule, costOf));
+    }
+    /** What a step to a cell beside costs by the tile set, or false. */
+    step(to, from) {
+      const known = usual(this, "step", [...placeOf("step", to), ...placeOf("step", from)]);
+      return known === undefined ? asked(this, { ask: "step", to, from }, false) : known >= 0 && known;
+    }
+    /** Whether one sees from one cell to another. */
+    sees(from, to, options = {}) {
+      const { blocks } = optionsOf("sees", options, ["blocks"]);
+      if (blocks !== undefined && typeof blocks !== "function") throw new Error(`blocks takes a function such as (col, row, line) => m.height(col, row) > line, not ${show(blocks)}.`);
+      return searched(this, { ask: "sees", from: placeOf("sees", from), to: placeOf("sees", to) }, false, "sight", blocks, hiddenOf);
+    }
+    /** Whether a cell hides by the tile set what is behind it from a line that is so high there. */
+    hides(col, row, line) {
+      cellFor("hides", col, row);
+      if (!Number.isFinite(line)) throw new Error(`hides takes how high the line is after the cell, not ${show(line)}.`);
+      const known = usual(this, "sight", [col, row, line]);
+      return known === undefined ? asked(this, { ask: "hides", col, row, line }, false) : known === 1;
+    }
+    /** Colours cells under a name until they are taken away: mark(name, null), or mark(null) for all. */
+    mark(name, cells, options = {}) {
+      if (name === null) { asked(this, { ask: "mark" }, null); return; }
+      word("mark", 'a name such as "walk", or null for all', name);
+      const { color, alpha } = optionsOf("mark", options, ["color", "alpha"]);
+      if (color !== undefined) word("color", 'one such as "#3b82f6"', color);
+      if (alpha !== undefined) fits("alpha", alpha);
+      asked(this, { ask: "mark", name, cells: cells === null ? null : placesOf("mark", "mark", cells), color, alpha }, null);
+    }
     /** Puts a new clip on the map: { col, row }, and what add takes elsewhere. */
     add(clip, options = {}) {
       if (typeof options !== "object" || options === null) throw new Error(`add takes { col, row } after the name, not ${show(options)}.`);
@@ -1115,6 +1218,7 @@ export function strobe(host) {
   function begin() {
     tick++;
     open = false;
+    asking = null;
     still = paused;
     if (!still) steps++;
     const { news, points, input } = JSON.parse(host.step());
@@ -1148,7 +1252,7 @@ export function strobe(host) {
     if (now) {
       cut.add(now.fn);
       const { m, name } = now, key = `${m.owner} ${name}`;
-      now = making = null;
+      now = making = asking = null;
       if (!told.has(key)) { told.add(key); host.say("late", name, m.owner); }
     } else begin();
     for (; list < plan.length; list++, at = 0) {

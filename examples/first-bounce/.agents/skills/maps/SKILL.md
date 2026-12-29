@@ -1,6 +1,6 @@
 ---
 name: maps
-description: Use when making or changing a map made of tiles (levels/*.map.yaml) or a tile set (levels/*.tiles.csv) of a Strobe project - ground, heights, trees and houses, start places, traps, goals - and when game code asks a map, puts clips on it or lets them walk.
+description: Use when making or changing a map made of tiles (levels/*.map.yaml) or a tile set (levels/*.tiles.csv) of a Strobe project - ground, heights, trees and houses, start places, traps, goals - and when game code asks a map, puts clips on it, lets them walk, finds a way or colors tiles.
 ---
 
 # Maps
@@ -179,6 +179,10 @@ export default class Hill extends Scene<"hill"> {
 | A tile | `tile(col, row, layer?)` its name, `about(col, row, layer?)` its row in the tile set, `is("walk", col, row)`, `height(col, row)`, `find("water")` all cells with it. Without a layer the top tile counts, a wide one on each cell it covers. |
 | Objects | `m.start` by name, `m.object("coin-1")` by name or id, `m.objects("Coin")` by clip, `m.places("start")` those without a clip: `{ id, name, kind, col, row, covers, data }` |
 | On the screen | `toScene(col, row, high?)` gives `{ x, y }`; `toTile(x, y)` gives the `{ col, row }` that one sees there, `toPlace(x, y)` the same with fractions |
+| A way | `path([1, 2], [6, 0])` gives the cells to walk, without the start, or `null` |
+| What is reached | `reach([1, 2], { steps: 5 })` gives an area: `cells` without the start, `has(col, row)`, `cost(col, row)`, `way(col, row)` |
+| What is seen | `sees([1, 2], [6, 4])` |
+| Colors | `mark("walk", cells, { color: "#3b82f6", alpha: 0.4 })`, `mark("walk", null)` takes them away, `mark(null)` all |
 | Who stands on it | `m.add("Coin", { col, row })`, `m.stand(this.hero, col, row)` for a clip of the scene, `m.leave(clip)` |
 
 Outside of the map the answer is `null` or `false`.
@@ -206,6 +210,49 @@ export default class Door extends Clip<"Door"> {
 ```
 
 The scene opens it with `this.ground.door1.open()`.
+
+### Ways, sight and colored tiles
+
+- **The usual rule for a step:** the column `walk` is not `no`, the heights differ by at most 1 or a slope lies between, and it costs what the column `cost` says, 1 when empty. `corners: true` allows steps across. `avoid: [[3, 2]]` blocks cells.
+- **Your own rule** takes its place, for `path` and `reach`: `rule: (to, from) => number | false`, both cells as `[col, row]`. `m.step(to, from)` is the usual one, to build on. A rule only answers and cannot change the map.
+- `path` with `near: true` goes to the nearest cell when there is no way, and `most: 5000` limits how many cells it looks at.
+- `steps` of `reach` is the most that a way may cost in all. The area stays as it was when you asked: ask again after somebody moved. Only the last 64 are kept.
+- **Sight** is the straight line between two cells, the same both ways. A cell blocks it when its ground and the `high` of its tile are above the line; eyes are 1 step above their ground. A column `sight` in the tile set says `no` for smoke and `yes` for a window. `blocks: (col, row, line) => boolean` is a rule of your own, and `m.hides(col, row, line)` the usual one. How far one sees is up to you: compare the distance first.
+- **Marks** lie on the ground under all that stands. They are only to be looked at, at most 16 names on a map. The same name again replaces its cells. `strobe play` lists them with how many cells each has.
+
+A turn of a tactics game: press a unit, see where it can go in blue and whom it can hit in red, press a tile, and it walks.
+
+`scenes/battle.ts`:
+
+```ts
+import { Scene, pointer } from "strobe";
+
+export default class Battle extends Scene<"battle"> {
+  units = []; picked = null; area = null;
+  start() {
+    const m = this.ground;
+    for (const { id, col, row, data } of m.places("start")) {
+      const unit = m.add("Hero", { col, row, name: id });
+      this.units.push({ unit, side: data.side });
+      if (data.side === "player") unit.on("press", () => this.pick(unit));
+    }
+    m.on("press", () => {
+      const to = m.toTile(pointer.x, pointer.y), way = to && this.area?.way(to.col, to.row);
+      if (way && !this.who(to.col, to.row)) this.picked.walk(m, way, { speed: 4 });
+      m.mark(this.area = null);
+    });
+  }
+  who(col, row) { return this.units.find(({ unit }) => unit.col === col && unit.row === row); }
+  pick(unit) {
+    const m = this.ground, at = [unit.col, unit.row], foes = this.units.filter((u) => u.side === "enemy").map((u) => [u.unit.col, u.unit.row]);
+    [this.picked, this.area] = [unit, m.reach(at, { steps: 3, avoid: foes })];
+    m.mark("walk", this.area.cells.filter((c) => !this.who(...c)), { color: "#3b82f6", alpha: 0.5 });
+    m.mark("hit", foes.filter(([c, r]) => Math.hypot(c - at[0], r - at[1]) <= 4 && m.sees(at, [c, r])), { color: "#ef4444", alpha: 0.6 });
+  }
+}
+```
+
+One may pass a friend but not stop there: the area has that cell, and `who` leaves it out of the marks and the walk.
 
 ## Changing one
 

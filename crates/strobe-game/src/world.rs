@@ -11,10 +11,11 @@ use crate::words::hint;
 use serde::Serialize;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use strobe_player::play::{self, DEPTH, Since};
-use strobe_player::{Kind, Layer, Library, Living, Painter, Placed, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, names, point, settings};
+use strobe_player::strobe_map::Reach;
+use strobe_player::{Kind, Layer, Library, Living, Mark, Painter, Placed, Play, Resize, Scene, Setting, Shape, Shown, Transform, Values, names, point, settings};
 
 /// An instance that is on the stage. 0 is the scene itself. Numbers are not used again while a scene is open.
 pub type Id = u32;
@@ -103,7 +104,11 @@ pub struct World { pub(crate) files: Box<dyn Files>, pub(crate) shelf: Shelf, pu
     /// For code that asks in the middle of a step.
     went: Vec<Id>, pub(crate) came: Vec<(Id, String)>,
     /// Other instances are there than when it was last asked, or in another order.
-    pub(crate) mixed: bool }
+    pub(crate) mixed: bool,
+    /// What could be reached when code asked, by number, the oldest first.
+    pub(crate) areas: VecDeque<(u32, Reach)>,
+    /// How many questions of maps are being answered by the game's own rule, one inside the other.
+    pub(crate) asking: u32 }
 
 /// The instances by number. Never walked in the order of the map.
 pub(crate) struct Stage(pub HashMap<Id, Box<Node>>);
@@ -152,7 +157,7 @@ impl World {
     pub fn open(mut files: Box<dyn Files>, scene: &str, step: u32) -> Result<World, String> {
         let mut shelf = Shelf::default();
         let clip = shelf.get(&mut *files, scene).map_err(|e| e.unwrap_or_default())?;
-        let mut world = World { files, shelf, stage: Stage(HashMap::new()), sounds: Sounds::default(), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], taken: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true };
+        let mut world = World { files, shelf, stage: Stage(HashMap::new()), sounds: Sounds::default(), step: step.max(1), news: vec![], next: 1, looks: 0, hands: vec![], due: vec![], told: HashSet::new(), wanted: None, skipped: vec![], paused: false, points: vec![], taken: vec![], gone: HashMap::new(), told_gone: HashMap::new(), went: vec![], came: vec![], mixed: true, areas: VecDeque::new(), asking: 0 };
         world.begin(scene, clip);
         Ok(world)
     }
@@ -182,6 +187,7 @@ impl World {
                 self.take_away(0);
                 self.shelf = shelf;
                 self.told.clear();
+                self.areas.clear();
                 self.paused = false;
                 for h in &mut self.hands { h.forget_all(); }
                 self.begin(&path, clip);
@@ -693,4 +699,6 @@ impl Living for Stage {
     fn added(&self, holder: u32) -> Vec<Shape> { self.0.get(&holder).iter().flat_map(|n| &n.added).filter_map(|c| Some(self.0.get(c)?.shape.clone())).collect() }
 
     fn placed(&self, map: u32) -> Vec<Placed> { self.0.get(&map).map_or(vec![], |m| m.placed(m.children.iter().filter_map(|c| self.0.get(c).map(|n| &**n)))) }
+
+    fn marks(&self, map: u32) -> &[Mark] { self.0.get(&map).and_then(|m| m.ground.as_ref()).map_or(&[], |g| &g.marks) }
 }

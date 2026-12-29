@@ -80,6 +80,8 @@ pub trait Living {
     fn added(&self, holder: u32) -> Vec<Shape>;
     /// What stands on a map, by the number of the instance that shows it. All of it is held by that instance and on no layer.
     fn placed(&self, map: u32) -> Vec<Placed>;
+    /// The cells of a map that code has coloured, the lowest first.
+    fn marks(&self, map: u32) -> &[Mark];
 }
 
 /// What an instance shows now. "shape" is as it is to be drawn.

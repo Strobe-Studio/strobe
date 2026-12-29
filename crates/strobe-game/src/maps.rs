@@ -8,22 +8,32 @@ use crate::words::hint;
 use crate::world::{Files, GONE, Id, News, World};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
-use strobe_map::{Data, Map, TileSet, ground, slope, tile_at, tile_over};
+use strobe_map::{Data, How, Map, Reach, Step, TileSet, ground, hides, path, path_by, reach, sees, slope, tile_at, tile_over, usual};
+use strobe_player::format::color;
 use strobe_player::map::{foot_at, window};
 use strobe_player::play::{DEPTH, Since};
-use strobe_player::{Kind, Placed, Play, Resize, Scene, Shape, Transform, point};
+use strobe_player::{Kind, Mark, Placed, Play, Resize, Scene, Shape, Transform, point};
 
 /// The map that an instance shows, with its tile set.
 pub(crate) struct Ground { pub map: Arc<Map>, pub set: Arc<TileSet>,
     /// Its objects are on the stage.
-    made: bool }
+    made: bool,
+    /// The cells that code has coloured, the lowest first, and what it calls each of these sets.
+    pub marks: Vec<Mark>, names: Vec<String> }
 
 /// What something takes of the ground when its object does not say it, in columns and rows.
 const USUAL: [f32; 2] = [0.6; 2];
 /// Less than this part of a tile is only rounding.
 const NEAR: f64 = 1e-9;
+/// How many sets of coloured cells a map can have.
+const MARKS: usize = 16;
+/// How much of its colour a set has when nothing says it.
+const FAINT: f64 = 0.35;
+/// How many answers to what can be reached are kept for a scene.
+const AREAS: usize = 64;
 
 /// Where something is on the map that holds it.
 pub(crate) struct Stand {
@@ -112,7 +122,7 @@ fn read(files: &mut dyn Files, scene: &str, map: &str) -> Option<Ground> {
     let library = files.library(scene);
     let map = library.maps.get(map)?.clone();
     let set = library.tiles.get(&map.tiles)?.clone();
-    Some(Ground { map, set, made: false })
+    Some(Ground { map, set, made: false, marks: vec![], names: vec![] })
 }
 
 /// A number of a file as it is written there: 4.1 and not 4.099999904632568.
@@ -315,6 +325,91 @@ pub(crate) enum Ask {
     ToScene { col: f64, row: f64, high: Option<f64> },
     ToTile { x: f64, y: f64 },
     ToPlace { x: f64, y: f64 },
+    /// What the usual rule says of a step, or false.
+    Step { to: Place, from: Place },
+    /// Whether by the usual rule a cell hides what is behind it from a line that is so high there.
+    Hides { col: f64, row: f64, line: f64 },
+    /// Colours cells. Without cells the set with this name goes, and without a name all of them.
+    Mark { name: Option<String>, cells: Option<Vec<Place>>, color: Option<String>, alpha: Option<f64> },
+    /// Of what could be reached: all cells, and the cost and the way of one.
+    AreaCells { area: u32 },
+    AreaCost { area: u32, col: f64, row: f64 },
+    AreaWay { area: u32, col: f64, row: f64 },
+}
+
+/// A column and a row, as code gives them.
+type Place = [f64; 2];
+
+impl Ask {
+    /// Whether it does more than ask.
+    pub fn changes(&self) -> bool { matches!(self, Ask::Mark { .. }) }
+}
+
+/// What the game's own rule can decide.
+#[derive(Deserialize)]
+#[serde(tag = "ask", rename_all = "snake_case")]
+pub(crate) enum Search {
+    /// The cells of the cheapest way, or nothing. "most" is how many cells are looked at.
+    Path { from: Place, to: Place, corners: bool, near: bool, most: Option<usize>, avoid: Vec<Place> },
+    /// The number of an answer that `Ask::AreaCells` and the others know. Without "steps" there is no end.
+    Reach { from: Place, steps: Option<f64>, corners: bool, avoid: Vec<Place> },
+    Sees { from: Place, to: Place },
+}
+
+/// The nearest cell, also outside of the map.
+fn nearest(at: Place) -> [i32; 2] { at.map(|n| (n + 0.5).floor() as i32) }
+fn cells(all: &[Place]) -> HashSet<[i32; 2]> { all.iter().map(|c| nearest(*c)).collect() }
+fn cost(n: f32) -> f64 { if n.fract() == 0.0 { n as f64 } else { exact(n) } }
+
+/// Answers it. `own` is the game's rule, if it has one: for a step it gets the cell stepped on, the one before and what the
+/// usual rule says, below 0 for no, and gives the same. For a line of sight it gets the cell, how high the line is there, 0,
+/// and 1 when the usual rule says that it is hidden, else 0, which is also what it gives. Meanwhile nobody holds the world,
+/// so that the rule can ask it. The first error of the rule ends all.
+pub(crate) fn search<E>(world: &RefCell<World>, id: Id, ask: Search, own: Option<&mut dyn FnMut([f64; 5]) -> Result<f64, E>>) -> Result<Result<Value, String>, E> {
+    let (map, set) = match world.borrow().recall(id).map(|n| &n.ground) {
+        None => return Ok(Ok(Value::Null)),
+        Some(None) => return Ok(Err("This is no map.".into())),
+        Some(Some(g)) => (g.map.clone(), g.set.clone()),
+    };
+    let (map, set) = (&*map, &*set);
+    let (mut own, mut failed) = (own, None);
+    let is_own = own.is_some();
+    // After an error nothing is possible any more, which soon ends the search.
+    let mut call = |what: [f64; 5]| -> Option<f64> {
+        if failed.is_some() { return None }
+        own.as_mut()?(what).map_err(|e| failed = Some(e)).ok()
+    };
+    let mut rule = |s: &Step| -> Option<f32> {
+        let known = usual(s);
+        if !is_own { return known }
+        let [to, from] = [s.to, s.from].map(|c| c.map(f64::from));
+        call([to[0], to[1], from[0], from[1], known.map_or(-1.0, cost)]).filter(|n| *n >= 0.0).map(|n| n as f32)
+    };
+    world.borrow_mut().asking += 1;
+    let mut area = None;
+    let out = match ask {
+        Search::Path { from, to, corners, near, most, avoid } => {
+            let (from, to, how) = (nearest(from), nearest(to), How { corners, near, most: most.unwrap_or(usize::MAX), avoid: cells(&avoid) });
+            json!(if is_own { path_by(map, set, from, to, &how, &mut rule) } else { path(map, set, from, to, &how) })
+        }
+        Search::Reach { from, steps, corners, avoid } => {
+            let avoid = cells(&avoid);
+            area = Some(reach(map, set, nearest(from), steps.map_or(f32::INFINITY, |n| n as f32), corners, &mut |s| if avoid.contains(&s.to) { None } else { rule(s) }));
+            Value::Null
+        }
+        Search::Sees { from, to } => {
+            let mut hidden = hides(map, set);
+            sees(map, set, nearest(from), nearest(to), &mut |c, line| {
+                let known = hidden(c, line);
+                if !is_own { return known }
+                call([c[0] as f64, c[1] as f64, cost(line), 0.0, known as u8 as f64]).is_none_or(|n| n != 0.0)
+            }).into()
+        }
+    };
+    let world = &mut *world.borrow_mut();
+    world.asking -= 1;
+    if let Some(e) = failed { return Err(e) }
+    Ok(Ok(area.map_or(out, |a| world.keep(a).into())))
 }
 
 impl Ground {
@@ -370,6 +465,24 @@ impl Ground {
         Some([x.clamp(c as f64 - 0.5, c as f64 + 0.5), y.clamp(r as f64 - 0.5, r as f64 + 0.5)])
     }
 
+    /// Colours these cells under a name, in place of those it had. None takes them away.
+    fn mark(&mut self, map: &str, name: String, cells: Option<Vec<Place>>, look: [u8; 4]) -> Result<(), String> {
+        let known = self.names.iter().position(|n| *n == name);
+        let Some(cells) = cells else {
+            if let Some(i) = known { self.names.remove(i); self.marks.remove(i); }
+            return Ok(())
+        };
+        let mut had = HashSet::new();
+        let cells = cells.into_iter().filter_map(|[col, row]| self.cell(col, row)).filter(|c| had.insert(*c)).collect();
+        let mark = Mark { map: map.into(), cells, color: look };
+        match known {
+            Some(i) => self.marks[i] = mark,
+            None if self.marks.len() >= MARKS => return Err(format!("A map can have {MARKS} marks, and there are {}. Take one away first: mark(\"{}\", null).", listed(self.names.iter().map(String::as_str)), self.names[0])),
+            None => { self.names.push(name); self.marks.push(mark); }
+        }
+        Ok(())
+    }
+
     fn about(&self) -> Value {
         let places: Vec<Value> = self.map.objects.iter().filter(|o| o.clip.is_none()).map(|o| {
             let [col, row] = o.at.map(|n| plain(exact(n)));
@@ -389,6 +502,19 @@ pub(crate) fn answer(world: &mut World, id: Id, ask: Ask) -> Result<Value, Strin
         // A name wins over an id.
         let by = |id_too: bool| world.objects(id, |n, object| if id_too { object == name } else { n.shape.name.as_ref() == Some(name) }).first().copied();
         return Ok(json!(by(false).or_else(|| by(true))))
+    }
+    if let Ask::Mark { name, cells, color: hex, alpha } = ask {
+        let Some(n) = world.stage.0.get_mut(&id) else { return Ok(Value::Null) };
+        let Some(g) = &mut n.ground else { return Err("This is no map.".into()) };
+        let Some(name) = name else { g.names.clear(); g.marks.clear(); return Ok(Value::Null) };
+        let hex = hex.as_deref().unwrap_or("#ffffff");
+        let [r, green, b, a] = color(hex).ok_or_else(|| format!("color takes one such as \"#3b82f6\", not \"{hex}\"."))?;
+        let look = [r, green, b, a * alpha.unwrap_or(FAINT).clamp(0.0, 1.0) as f32].map(|v| (v * 255.0).round() as u8);
+        return g.mark(&n.shape.id, name, cells, look).map(|()| Value::Null)
+    }
+    if let Ask::AreaCells { area } | Ask::AreaCost { area, .. } | Ask::AreaWay { area, .. } = ask {
+        let (_, r) = world.areas.iter().find(|a| a.0 == area).ok_or("Ask the map again: this answer is too old.")?;
+        return Ok(match ask { Ask::AreaCost { col, row, .. } => json!(r.cost(nearest([col, row])).map(cost)), Ask::AreaWay { col, row, .. } => json!(r.way(nearest([col, row]))), _ => json!(r.cells()) })
     }
     let Some(n) = world.recall(id) else { return Ok(Value::Null) };
     let Some(g) = &n.ground else { return Err("This is no map.".into()) };
@@ -415,11 +541,27 @@ pub(crate) fn answer(world: &mut World, id: Id, ask: Ask) -> Result<Value, Strin
         }
         Ask::ToTile { x, y } => under(x, y).and_then(|p| tile_at(&g.map, &g.set, p)).map_or(Value::Null, |(col, row)| json!({ "col": col, "row": row })),
         Ask::ToPlace { x, y } => under(x, y).and_then(|p| g.place(p)).map_or(Value::Null, |p| numbers(["col", "row"], p)),
-        Ask::Objects { .. } | Ask::Object { .. } => Value::Null,
+        Ask::Step { to, from } => Step::new(&g.map, &g.set, nearest(from), nearest(to)).and_then(|s| usual(&s)).map_or(Value::Bool(false), |n| plain(cost(n))),
+        Ask::Hides { col, row, line } => hides(&g.map, &g.set)(nearest([col, row]), line as f32).into(),
+        Ask::Objects { .. } | Ask::Object { .. } | Ask::Mark { .. } | Ask::AreaCells { .. } | Ask::AreaCost { .. } | Ask::AreaWay { .. } => Value::Null,
     })
 }
 
 impl World {
+    /// Keeps what can be reached for whoever asks later, and gives its number. The oldest go.
+    fn keep(&mut self, area: Reach) -> u32 {
+        let number = self.number();
+        if self.areas.len() >= AREAS { self.areas.pop_front(); }
+        self.areas.push_back((number, area));
+        number
+    }
+
+    /// The coloured cells of all maps in the scene: what the map is called, the name of the set and how many cells it has.
+    pub fn marks(&self) -> Vec<(String, String, usize)> {
+        let of = |id| self.stage.0.get(&id).and_then(|n| n.ground.as_ref()).map(|g| (id, g));
+        self.tree(0).into_iter().filter_map(of).flat_map(|(id, g)| g.names.iter().zip(&g.marks).map(move |(name, m)| (self.called(id), name.clone(), m.cells.len()))).collect()
+    }
+
     /// The clips that the objects of a map made and that are still on it, in the order of its file.
     fn objects(&self, map: Id, is: impl Fn(&Node, &str) -> bool) -> Vec<Id> {
         let Some(m) = self.stage.0.get(&map) else { return vec![] };

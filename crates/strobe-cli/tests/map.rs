@@ -143,6 +143,39 @@ fn the_code_of_the_guide_runs() {
     assert_eq!(code, Some(0), "{check}");
 }
 
+#[test]
+fn a_turn_of_a_tactics_game() {
+    let guide = include_str!("../../strobe-core/template/.agents/skills/maps/SKILL.md");
+    let code = guide.split_once("`scenes/battle.ts`:\n\n```ts\n").unwrap().1.split("```").next().unwrap();
+    assert!(code.trim_end().lines().count() <= 28, "{}", code.lines().count());
+    for (view, name) in [("kind: iso, size: [64, 32], up: 16", "iso"), ("kind: square, size: [64, 32], up: 16", "square")] {
+        let r = Room::new(&format!("battle-{name}"));
+        r.change(HILL, "kind: iso, size: [64, 32], up: 16", view);
+        fs::write(r.at("scenes/battle.scene.yaml"), SCENE.replace("name: Hill", "name: Battle")).unwrap();
+        fs::write(r.at("scenes/battle.ts"), code).unwrap();
+        let steps = "scene: battle\nsteps:\n  - wait: 2\n  - press: ground.way-in\n  - wait: 2\n";
+        let (code, answer) = play(&r, steps);
+        assert_eq!(code, 0, "{answer:#}");
+        // Three steps from 3, 3, with the road at half the price, and the enemy on 6, 4.
+        assert_eq!(answer["marks"], json!([{ "map": "ground", "name": "walk", "cells": 18 }, { "map": "ground", "name": "hit", "cells": 1 }]));
+        let text = std::process::Command::new(env!("CARGO_BIN_EXE_strobe")).current_dir(r.at("")).args(["play", "--script", "tests/map.play.yaml"]).output().unwrap();
+        assert!(String::from_utf8_lossy(&text.stdout).contains("  mark walk on ground: 18 cells\n  mark hit on ground: 1 cell\n"));
+        // The tile 5, 3, which is one step up. The box looks at 3.5, 2.
+        let tile = if name == "iso" { [344, 216] } else { [464, 204] };
+        let go = format!("{steps}  - press: [{}, {}]\n  - wait: 2\n  - expect: ground.way-in.walking == true\n  - wait: 90\n  - expect: ground.way-in.col == 5\n  - expect: ground.way-in.row == 3\n", tile[0], tile[1]);
+        let (code, answer) = play(&r, &go);
+        assert!(code == 0 && answer.get("marks").is_none(), "{answer:#}");
+        // The hero in the middle of what is blue, in front of his own tile.
+        let picture = r.0.join("turn.png");
+        let (_, answer) = play(&r, &format!("{steps}  - picture: {picture:?}\n"));
+        if answer.to_string().contains("graphics card") { eprintln!("skipped: no graphics card"); return }
+        if let Some(to) = std::env::var_os("STROBE_SHOTS") { fs::copy(&picture, Path::new(&to).join(format!("battle-{name}.png"))).unwrap(); }
+        // Half blue over the green of the grass and over the road.
+        let blue = shot(&picture).pixels.chunks(3).filter(|p| p[2] as i32 > p[0] as i32 + 20 && p[2] < 230 && p[2] > 100).count();
+        assert!(blue > 3000, "{name}: {blue}");
+    }
+}
+
 /// The body of the hero in a color that no roof has.
 const BODY: [u8; 3] = [0x7c, 0x3a, 0xed];
 

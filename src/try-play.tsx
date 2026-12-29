@@ -1,7 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
 // game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, one
-// with a sound, one with a map whose hero goes where one presses, and one that is YAML.
+// with a sound, one with a map whose hero goes where one presses, one where a unit shows where it can go, and one that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -70,6 +70,26 @@ export default class Walk extends Scene {
     do way.push([(col += Math.sign(to.col - col)), to.row]); while (col !== to.col);
     hero.onStep = (col, row) => console.log("step", col, row);
     if (await hero.walk(m, way, { speed: 3 })) console.log("there", hero.col, hero.row, hero.facing);
+  }
+}
+`,
+  "scenes/turn.scene.json": JSON.stringify(scene("Turn", [{ ...box("map", 0, 0, 1280, 720, { zoom: 2.5 }), kind: "map", src: "levels/hill.map.yaml", name: "ground" }])),
+  "scenes/turn.ts": `import { Scene, pointer } from "strobe";
+
+export default class Turn extends Scene {
+  area = null;
+  start() {
+    const m = this.ground, unit = m.add("Hero", { col: 3, row: 3 });
+    unit.on("press", () => {
+      this.area = m.reach([unit.col, unit.row], { steps: 3 });
+      m.mark("walk", this.area.cells, { color: "#3b82f6", alpha: 0.5 });
+      console.log("blue", this.area.cells.length);
+    });
+    m.on("press", async () => {
+      const to = m.toTile(pointer.x, pointer.y), way = to && this.area?.way(to.col, to.row);
+      m.mark("walk", null);
+      if (way && await unit.walk(m, way, { speed: 3 })) console.log("there", unit.col, unit.row);
+    });
   }
 }
 `,

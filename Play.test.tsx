@@ -414,6 +414,25 @@ for (const size of [large, small]) {
   }, 60000);
 }
 
+for (const size of [large, small]) {
+  test(`a unit shows in blue where it can go, and walks there at ${size.width}`, async () => {
+    const app = await start(size, "turn");
+    await app.keyboard.press("mod+enter");
+    await app.waitUntil(() => step(app) > 2);
+    // The unit in column 3, row 3.
+    await pressAt(app, 520, 290);
+    await reads(app, "blue 18");
+    await app.wait(200);
+    await app.screenshot(`.nsh/shots/play-reach-${size.width}.png`);
+    // The tile in column 4, row 4.
+    await pressAt(app, 520, 460);
+    await reads(app, "there 4 4");
+    expect(app.count("role:alert")).toBe(0);
+    await app.wait(200);
+    await app.screenshot(`.nsh/shots/play-reach-there-${size.width}.png`);
+  }, 60000);
+}
+
 test("a key that is held moves the ball, and no longer", async () => {
   const app = await start(small, "keyboard");
   await app.keyboard.press("mod+enter");

@@ -421,3 +421,137 @@ fn mistakes_are_explained() {
     let mut g = game_with(&HILL.replace("meadow", "nowhere"), "", "");
     assert_eq!(troubles(&steps(&mut g, 3)), [":0:0 levels/hill.map.yaml cannot be shown. strobe check says why."]);
 }
+
+/// Prints what each of these throws.
+const TRY: &str = "const tried = (...all) => { for (const f of all) try { f(); console.log('no error'); } catch (e) { console.log(e.message); } };";
+
+#[test]
+fn ways_are_found() {
+    is("m.path([1, 2], [3, 4])", json!([[2, 2], [3, 2], [3, 3], [3, 4]]));
+    // Places between cells count as the nearer one. The goal in the water, nearly there, outside, and there already.
+    is("[m.path([0.6, 2.4], [2, 2]), m.path([1, 2], [6, 0]), m.path([5, 1], [6, 0], { near: true }), m.path([1, 2], [9, 0]), m.path([1, 2], [1, 2])]", json!([[[2, 2]], null, [[5, 0]], null, []]));
+    is("[m.path([1, 1], [2, 2]).length, m.path([1, 1], [2, 2], { corners: true }), m.path([1, 2], [3, 4], { most: 3 })]", json!([2, [[2, 2]], null]));
+    is("m.path([1, 2], [3, 4], { avoid: [[3, 3]] })", json!([[2, 2], [3, 2], [4, 2], [4, 3], [4, 4], [3, 4]]));
+    // Rules: one that blocks, one with costs, and the usual one, which is right wherever it is asked.
+    is("m.path([1, 2], [3, 4], { rule: (to, from) => (to[0] === 3 && to[1] === 3 ? false : m.step(to, from)) })", json!([[2, 2], [3, 2], [4, 2], [4, 3], [4, 4], [3, 4]]));
+    is("m.path([1, 0], [3, 0], { rule: ([c, r], [c0]) => (r > 1 ? false : r === 0 && c !== c0 ? 9 : 1) })", json!([[1, 1], [2, 1], [3, 1], [3, 0]]));
+    is("[m.step([2, 2], [1, 2]), m.step([2, 1], [1, 1]), m.step([6, 0], [5, 0]), m.step([3, 2], [1, 2]), m.step([-1, 0], [0, 0]), m.step([4, 0], [4, 1])]", json!([0.5, 1, false, false, false, 1]));
+    // As without a rule, for all cells, and no step is asked for twice.
+    is(r#"(() => {
+      let same = 0, twice = 0, asked = 0;
+      for (const corners of [false, true]) for (let i = 0; i < 40; i++) for (const from of [[1, 2], [7, 4]]) {
+        const to = [i % 8, Math.floor(i / 8)];
+        const area = m.reach(from, { steps: Infinity, corners });
+        const rule = (seen) => (to, from) => { const k = `${to} ${from}`; if (seen.has(k)) twice++; seen.add(k); asked++; return m.step(to, from); };
+        const sum = (way) => { let at = from, all = 0; for (const c of way) { all += m.step(c, at); at = c; } return all; };
+        const ways = [m.path(from, to, { corners }), m.path(from, to, { corners, rule: rule(new Set()) }), area.way(...to), m.reach(from, { steps: Infinity, corners, rule: rule(new Set()) }).way(...to)];
+        if (ways.every((w) => (w === null ? area.cost(...to) === null && !area.has(...to) : sum(w) === area.cost(...to) && area.has(...to)))) same++;
+      }
+      return [same, twice, asked > 1000];
+    })()"#, json!([160, 0, true]));
+}
+
+#[test]
+fn what_can_be_reached() {
+    is("m.reach([1, 2], { steps: 1 }).cells", json!([[1, 1], [0, 2], [2, 2], [3, 2]]));
+    is("(() => { const a = m.reach([1, 2], { steps: 2 }); return [a.has(3, 4), a.cost(3, 4), a.way(3, 4), a.has(6, 0), a.cost(6, 0), a.way(6, 0), a.has(-1, 0), a.cost(1, 2), a.way(1, 2), a.cells === a.cells, Object.isFrozen(a.cells)]; })()",
+        json!([true, 2, [[2, 2], [3, 2], [3, 3], [3, 4]], false, null, null, false, 0, [], true, true]));
+    is("[m.reach([1, 2], { steps: 0 }).cells, m.reach([-1, 2], { steps: 9 }).cells, m.reach([1, 2], { steps: 1, avoid: [[2, 2], [0, 2]] }).cells, m.reach([1, 1], { steps: 1, corners: true }).cells.length]", json!([[], [], [[1, 1]], 9]));
+    is("m.reach([1, 2], { steps: 2, avoid: [[1, 1]], rule: ([c, r]) => (r === 2 || c === 1 ? 1 : false) }).cells", json!([[0, 2], [2, 2], [3, 2], [1, 3], [1, 4]]));
+    // It is a picture of that moment. At most 64 are kept.
+    let said = says(ground(), HILL, &format!("{TRY} const a = m.reach([1, 2], {{ steps: 1 }}), b = m.reach([1, 2], {{ steps: 1 }}); b.cells; for (let i = 0; i < 62; i++) m.reach([1, 2], {{ steps: 1 }}); console.log(a.has(2, 2)); m.reach([1, 2], {{ steps: 1 }}); tried(() => a.has(2, 2), () => a.cells); console.log(b.has(2, 2)); m.reach([1, 2], {{ steps: 1 }}); console.log(b.cells.length); tried(() => b.cost(1, 1));"));
+    let old = "Ask the map again: this answer is too old.";
+    assert_eq!(said, ["true", old, old, "true", "4", old]);
+    // What is reached is walked.
+    let mut g = game_with(HILL, "  start() { const m = this.ground, h = m.start; h.walk(m, m.reach([h.col, h.row], { steps: 3 }).way(4, 3)); }", TELLS);
+    assert_eq!(lines(&well(&mut g, 200)).last(), Some(&"there false 4 3"));
+}
+
+#[test]
+fn what_can_be_seen() {
+    // The tree of 3 steps on 0, 0, the house of 4 on six cells, the hill of 2 in the middle.
+    is("[m.sees([1, 0], [5, 0]), m.sees([1, 2], [1, 4]), m.sees([0, 1], [3, 4]), m.sees([3, 4], [0, 1]), m.sees([1, 0], [1, 9]), m.sees([-1, 0], [1, 0]), m.sees([2, 2], [6, 2]), m.sees([6, 2], [2, 2])]", json!([true, false, false, false, false, false, false, false]));
+    is("[m.hides(0, 0, 2.9), m.hides(0, 0, 3), m.hides(4, 2, 1), m.hides(4, 2, 2), m.hides(9, 9, 0)]", json!([true, false, true, false, false]));
+    // A rule of the game's own, on top of the usual one or instead of it.
+    is("(() => { const all = []; const free = m.sees([2, 2], [6, 2], { blocks: (c, r, line) => { all.push([c, r, line, m.hides(c, r, line)]); return false; } }); return [free, all]; })()", json!([true, [[3, 2, 1, false], [4, 2, 1, true], [5, 2, 1, false]]]));
+    is("[m.sees([1, 1], [3, 1], { blocks: (c, r, line) => c === 2 || m.hides(c, r, line) }), m.sees([2, 2], [6, 2], { blocks: (c, r, line) => m.height(c, r) > line + 1 })]", json!([false, true]));
+    let tiles = TILES.replacen("cost\n", "cost,sight\n", 1).replace("grass.svg,,,,,yes,1\n", "grass.svg,,,,,yes,1,no\n").replace("house.svg,3x2,4,,,no,\n", "house.svg,3x2,4,,,no,,yes\n");
+    let main = scene_class("  start() { const m = this.ground; console.log(m.sees([1, 1], [3, 1]), m.sees([0, 2], [3, 2]), m.sees([1, 2], [1, 4]), m.sees([0, 2], [3, 4])); }");
+    let mut g = game(&[("scenes/main", stage(&[ground()])), ("Hero", hero()), ("Coin", coin())], &[("levels/hill.map.yaml", &HILL.replace(".clip.yaml", ".clip.json")), ("levels/meadow.tiles.csv", &tiles), ("scenes/main.ts", &main)]);
+    assert_eq!(lines(&well(&mut g, 1)), ["false true true true"]);
+}
+
+#[test]
+fn mistakes_in_a_rule_are_told() {
+    let bad = "The rule for steps must give a number or false.";
+    let changed = "A rule only answers. It cannot change the map: do that after path, reach or sees.";
+    let said = says(ground(), HILL, &format!(r##"{TRY} const h = m.start; let n = 0;
+  tried(() => m.path([1, 2], [3, 4], {{ rule: () => {{ n++; throw new Error("oh"); }} }}));
+  console.log(n);
+  tried(...[NaN, -1, true, undefined, null, "1"].map((v) => () => m.reach([1, 2], {{ steps: 3, rule: () => v }})));
+  tried(() => m.sees([1, 1], [5, 1], {{ blocks: () => 1 }}));
+  const inside = (f) => () => m.path([1, 2], [3, 4], {{ rule: () => {{ f(); return 1; }} }});
+  tried(...[() => m.add("Coin", {{ col: 1, row: 1 }}), () => m.stand(h, 1, 1), () => m.leave(h), () => m.mark("a", []), () => m.mark(null), () => m.remove(), () => h.remove()].map(inside));
+  // Asking is fine, also with another rule inside, and afterwards all can be changed again.
+  console.log(m.path([1, 2], [3, 4], {{ rule: (to, from) => (m.path(from, to, {{ rule: (t, f) => m.step(t, f) }}), m.tile(...to), m.step(to, from)) }}).length, m.objects().length);
+  m.stand(h, 1, 1);
+  tried(() => m.path([1, 2]), () => m.path([1, NaN], [1, 1]), () => m.path([1, 2], [1, 1], {{ corner: true }}), () => m.path([1, 2], [1, 1], {{ corners: 1 }}), () => m.path([1, 2], [1, 1], {{ most: 0 }}), () => m.path([1, 2], [1, 1], {{ avoid: [3, 2] }}), () => m.path([1, 2], [1, 1], {{ rule: 3 }}),
+    () => m.reach([1, 2]), () => m.reach([1, 2], {{ steps: NaN }}), () => m.sees([1, 2], [1, 1], {{ blocks: true }}), () => m.hides(1, 1), () => m.step([1, 1]),
+    () => m.mark("a"), () => m.mark("", []), () => m.mark("a", [[1]]), () => m.mark("a", [], {{ color: "blue" }}), () => m.mark("a", [], {{ colour: "#fff" }}), () => m.mark("a", [], {{ alpha: "1" }}));"##));
+    let mut want = vec!["oh", "1"];
+    want.extend([bad; 6]);
+    want.push("The rule for sight must give true or false.");
+    want.extend([changed; 7]);
+    want.extend(["4 2", "path takes cells such as [3, 2], not undefined.", "path takes cells such as [3, 2], not [1, NaN].", "path does not take corner. It takes corners, near, most, avoid, rule.", "corners takes true or false, not 1.", "most takes a whole number of cells from 1, not 0.", "path takes cells such as [3, 2], not 3.", "rule takes a function such as (to, from) => 1, not 3.",
+        "reach needs steps, the most that a way may cost: reach([2, 3], { steps: 5 }), not undefined.", "reach needs steps, the most that a way may cost: reach([2, 3], { steps: 5 }), not NaN.", "blocks takes a function such as (col, row, line) => m.height(col, row) > line, not true.", "hides takes how high the line is after the cell, not undefined.", "step takes cells such as [3, 2], not undefined.",
+        "mark takes a list of cells, such as [[1, 2], [2, 2]], not undefined.", "mark takes a name such as \"walk\", or null for all, not \"\".", "mark takes cells such as [3, 2], not [1].", "color takes one such as \"#3b82f6\", not \"blue\".", "mark does not take colour. It takes color, alpha.", "alpha takes a number, not \"1\"."]);
+    assert_eq!(said, want);
+    // Told with its place, like every other error, also when it never ends. The map can be changed after that.
+    let mut g = game_with(HILL, "  start() {\n    this.ground.path([1, 2], [3, 4], { rule: () => this.nothing.here });\n  }\n  update() {\n    if (keysDown++ === 0) this.ground.path([1, 2], [3, 4], { rule: () => { for (;;); } });\n    else if (keysDown === 3) { this.ground.add('Coin', { col: 1, row: 1 }); console.log('added', this.ground.path([1, 2], [3, 2]).length); }\n  }\n}\nlet keysDown = 0;\nclass Other {", "");
+    g.set_limit(std::time::Duration::from_millis(100));
+    let out = steps(&mut g, 4);
+    let told = troubles(&out);
+    assert!(told.len() == 2 && told[0].starts_with("scenes/main.ts:4:") && told[1].starts_with("scenes/main.ts:7:") && told[1].contains("update in scenes/main.ts took longer than 0.1 seconds"), "{told:?}");
+    assert_eq!(lines(&out), ["added 2"]);
+}
+
+#[test]
+fn tiles_are_coloured() {
+    let marked = |g: &mut Game| g.world().marks().into_iter().map(|(m, n, c)| format!("{m} {n} {c}")).collect::<Vec<_>>();
+    let colors = |g: &mut Game| {
+        let p = painted(g);
+        let mut out: Vec<[u8; 4]> = vec![];
+        for v in &p.mesh.vertices { let c = v.color.map(|n| (n * 255.0).round() as u8); if c[3] != 255 && c[3] != 0 && out.last() != Some(&c) { out.push(c); } }
+        out
+    };
+    for view in ["kind: iso, size: [64, 32], up: 16", SQUARE] {
+        // Cells outside, or twice, count for nothing.
+        let mut g = game_with(&HILL.replace("kind: iso, size: [64, 32], up: 16", view), r##"  start() {
+    const m = this.ground;
+    m.mark("walk", [[3, 3], [3, 3], [-1, 0], [8, 0]], { color: "#3b82f6", alpha: 0.4 });
+    m.mark("hit", [[3, 3]]);
+  }
+  again() { const m = this.ground; m.mark("walk", [[3, 3], [3, 4]], { color: "#ff0000", alpha: 1 }); m.mark("walk", [[3, 3], [3, 4]], { color: "#00ff00", alpha: 0.2 }); console.log(m.tile(3, 3), m.is("walk", 3, 3), m.path([3, 2], [3, 4]).length); }
+  update() { this.steps = (this.steps ?? 0) + 1; if (this.steps === 2) this.again(); if (this.steps === 3) this.ground.mark("walk", null); if (this.steps === 4) { this.ground.mark("none", null); this.ground.mark("b", []); this.ground.mark(null); } }"##, "");
+        well(&mut g, 1);
+        assert_eq!((marked(&mut g), colors(&mut g)), (vec!["ground walk 1".into(), "ground hit 1".into()], vec![[59, 130, 246, 102], [255, 255, 255, 89]]));
+        assert_eq!(lines(&well(&mut g, 1)), ["road true 2"]);
+        // In its old place, below the other.
+        assert_eq!((marked(&mut g), colors(&mut g)), (vec!["ground walk 2".into(), "ground hit 1".into()], vec![[0, 255, 0, 51], [255, 255, 255, 89], [0, 255, 0, 51]]));
+        well(&mut g, 1);
+        assert_eq!((marked(&mut g), colors(&mut g)), (vec!["ground hit 1".to_owned()], vec![[255, 255, 255, 89]]));
+        well(&mut g, 1);
+        assert_eq!((marked(&mut g), colors(&mut g)), (vec![], vec![]));
+    }
+    // Sixteen names, and none is left in the next scene.
+    let mut g = game_with(HILL, "  start() { const m = this.ground; for (let i = 0; i < 16; i++) m.mark(`m${i}`, [[1, 1]]); m.mark('m3', []); try { m.mark('more', []); } catch (e) { console.log(e.message); } }\n  update() { if (!again) { again = true; this.restart(); } }\n}\nlet again = false;\nclass Other {", "");
+    let out = well(&mut g, 1);
+    assert!(lines(&out)[0].starts_with("A map can have 16 marks, and there are m0, m1, ") && lines(&out)[0].ends_with(" and m15. Take one away first: mark(\"m0\", null)."), "{:?}", lines(&out));
+    assert_eq!(marked(&mut g), [""; 0]);
+}
+
+#[test]
+fn a_map_that_is_gone_has_no_ways() {
+    let said = says(ground(), HILL, "const a = m.reach([1, 2], { steps: 1 }); m.remove(); m.mark('a', [[1, 1]]); m.mark(null); const b = m.reach([1, 2], { steps: 3 }); console.log(m.path([1, 2], [2, 2]), m.sees([1, 2], [2, 2]), m.step([2, 2], [1, 2]), m.hides(1, 1, 0), b.cells.length, b.has(2, 2), b.cost(1, 2), b.way(1, 2), a.has(2, 2));");
+    assert_eq!(said, ["null false false false 0 false null null true"]);
+}

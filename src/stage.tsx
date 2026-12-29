@@ -2,6 +2,8 @@
 import { computed, gpuView, pixelRatio, type Point, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { CopyMenu } from "./hand-over";
 import { Icon } from "./icons";
+import { holdingC } from "./notes.ts";
+import { Areas, beginArea, endArea, isDrawingArea, stretchArea } from "./notes.tsx";
 import { captionsOn, drawingOf, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
 import { setting } from "./settings";
 import { focusMode, inFront, nameOf, open, panelTab } from "./tabs";
@@ -28,11 +30,11 @@ export const focusStage = () => setTimeout(() => area?.focus(), 30);
 
 function Stage() {
   const conflict = computed(() => !!scene()?.conflict);
-  let size = { width: 1, height: 1 };
+  const size = signal({ width: 1, height: 1 });
   /** Properties came forward for this selection already. */
   let told = !!untracked(scene)?.selected;
   const send = (phase: "down" | "move" | "up", at: { x: number; y: number }, shift: boolean) => {
-    run({ do: "pointer", phase, x: at.x, y: at.y, w: size.width, h: size.height, shift });
+    run({ do: "pointer", phase, x: at.x, y: at.y, w: untracked(size).width, h: untracked(size).height, shift });
     if (phase !== "up") return;
     const some = !!scene()?.selected;
     if (some && !told) panelTab.set("properties");
@@ -62,13 +64,14 @@ function Stage() {
           ratio={pixelRatio()}
           onFrame={(e) => shown(e.frame, e.round)}
           onEnded={(e) => ended(e.frame)}
-          onLayout={({ bounds }) => (size = bounds.size)}
-          onTouchStart={(e) => send("down", { x: e.locationX, y: e.locationY }, e.modifiers.shift)}
+          onLayout={({ bounds }) => size.set(bounds.size)}
+          onTouchStart={(e) => (holdingC() && !playing() ? beginArea({ x: e.locationX, y: e.locationY }) : send("down", { x: e.locationX, y: e.locationY }, e.modifiers.shift))}
           // Coming back over the stage with no button held means it was let go outside.
-          onMouseMove={(e) => scene()?.dragging && send(e.pressedButton === "left" ? "move" : "up", e.position, e.modifiers.shift)}
-          onMouseUp={(e) => scene()?.dragging && send("up", e.position, e.modifiers.shift)}
+          onMouseMove={(e) => (isDrawingArea() ? (e.pressedButton === "left" ? stretchArea(e.position) : endArea(size())) : scene()?.dragging && send(e.pressedButton === "left" ? "move" : "up", e.position, e.modifiers.shift))}
+          onMouseUp={(e) => (isDrawingArea() ? (stretchArea(e.position), endArea(size())) : scene()?.dragging && send("up", e.position, e.modifiers.shift))}
           onContextMenu={(e) => (mean(e.position), menu.set(e.position))}
         />
+        <Areas size={size} />
         <CopyMenu at={menu()} onClose={() => (menu.set(null), focusStage())} />
         {caption() ? (
           <View class="absolute left-4 right-4 bottom-4 items-center" style={{ pointerEvents: "none" }}>

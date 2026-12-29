@@ -1,18 +1,19 @@
 // The middle of the window: one page, or two side by side.
 import { computed, keymap, signal, Text, View } from "nsh";
 import { keyOf } from "./commands";
+import { NotesAtTheTop, NotesPage } from "./notes.tsx";
 import { OtherPage, TextPage } from "./pages";
 import { PicturePage } from "./picture";
 import { PlayPage } from "./play";
 import { Preferences } from "./preferences";
 import { ScenePage } from "./stage";
 import { isDrawing, type Kind, textOf } from "./studio";
-import { focused, focusMode, isText, kindOf, move, moveToSide, panes, ratio, remember, split, use } from "./tabs";
+import { focused, focusMode, isFile, isText, kindOf, move, moveToSide, panes, ratio, remember, split, use } from "./tabs";
 import { tabIn } from "./top";
 import { Handle } from "./ui";
 
 /** Pages that stay as they are when the list of files changes. */
-const stays = (kind: Kind) => isDrawing(kind) || kind === "play" || kind === "preferences";
+const stays = (kind: Kind) => isDrawing(kind) || kind === "play" || kind === "preferences" || kind === "notes";
 /** The side of a page a dragged tab is over. */
 const side = (x: number, width: number) => (x < width * 0.3 ? "left" : x > width * 0.7 ? "right" : null);
 
@@ -21,6 +22,8 @@ function Page(props: { pane: number }) {
   const on = computed(() => pane()?.on ?? null);
   /** Texts stay built while their tab is open, so nothing typed, undone or scrolled is lost. */
   const texts = computed(() => (pane()?.tabs ?? []).filter((t) => isText(t) && textOf(t)), { equals: (a, b) => a.join("\n") === b.join("\n") });
+  /** The file in front, whose notes may stand at the top. */
+  const noted = computed(() => (on() && isFile(on()!) ? [on()!] : []), { equals: (a, b) => a[0] === b[0] });
   const other = computed(() => (on() && !texts().includes(on()!) ? on() : null));
   // A new list of files builds a picture or a card again, for it may have changed, but never the stage or the game.
   const shown = computed(() => (other() ? { path: other()!, kind: kindOf(other()!) } : null), { equals: (a, b) => a === b || (!!a && !!b && stays(a.kind) && stays(b.kind) && a.path === b.path) });
@@ -39,10 +42,11 @@ function Page(props: { pane: number }) {
         else if (to) moveToSide(tabIn(value)!, to);
       }}
     >
+      <Each of={noted()}>{(path) => <NotesAtTheTop path={path()} />}</Each>
       <Each of={texts()}>
         {(t) => <View class="flex-1 min-h-0" classList={{ hidden: on() !== t() }}><TextPage path={t()} /></View>}
       </Each>
-      {shown() ? (isDrawing(shown()!.kind) ? <ScenePage path={shown()!.path} /> : shown()!.kind === "play" ? <PlayPage /> : shown()!.kind === "preferences" ? <Preferences /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
+      {shown() ? (isDrawing(shown()!.kind) ? <ScenePage path={shown()!.path} /> : shown()!.kind === "play" ? <PlayPage /> : shown()!.kind === "preferences" ? <Preferences /> : shown()!.kind === "notes" ? <NotesPage /> : shown()!.kind === "image" ? <PicturePage path={shown()!.path} /> : <OtherPage path={shown()!.path} />) : null}
       {on() ? null : (
         <View class="flex-1 items-center justify-center gap-1.5">
           <Text class="text-sm text-muted-foreground">Nothing is open here.</Text>

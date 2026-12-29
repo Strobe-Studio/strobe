@@ -15,7 +15,7 @@ const WAYS: [&str; 12] = ["state", "open", "close", "project", "frame", "select"
 const LAYOUT: [&str; 6] = ["panel", "width", "show", "share", "split", "footer"];
 
 pub const MORE: &str = "strobe window                            what is open, in front, selected and playing
-strobe window open <path>                --line, --side left or right; strobe:preferences is the settings
+strobe window open <path>                --line, --side left or right; strobe:preferences is the settings, strobe:notes the notes
 strobe window close [path]               the tab in front, or this one
 strobe window project <folder>           opens another project, after saving everything
 strobe window frame <number> [path]
@@ -121,7 +121,7 @@ pub fn look_at_settings() { if let Some(d) = Door::here() { let _ = d.ask(json!(
 pub fn input() -> Value {
     json!({ "type": "object", "required": [], "additionalProperties": false, "properties": {
         "do": { "type": "string", "enum": WAYS, "description": "What to do. Left out: state." },
-        "path": { "type": "string", "description": "For open, close, frame and play: a file of the project, or strobe:preferences." },
+        "path": { "type": "string", "description": "For open, close, frame and play: a file of the project, strobe:preferences or strobe:notes." },
         "line": { "type": "integer", "minimum": 1, "description": "With open: the line to go to in a text." },
         "side": { "type": "string", "enum": ["left", "right"], "description": "With open: the side of the window it opens in." },
         "folder": { "type": "string", "description": "For project: its folder." },

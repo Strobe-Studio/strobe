@@ -106,6 +106,11 @@ fn now() -> u64 { millis(SystemTime::now()) }
 
 /// A moment as it is written: 2026-12-27T10:02:00Z. A later one is greater, also as text.
 pub fn utc(when: SystemTime) -> String { written(millis(when)) }
+/// The same with its thousandths, 2026-12-27T10:02:00.120Z, for what can come more than once in a second.
+pub fn utc_fine(when: SystemTime) -> String {
+    let ms = millis(when);
+    format!("{}.{:03}Z", written(ms).trim_end_matches('Z'), ms % 1000)
+}
 
 fn written(ms: u64) -> String {
     let s = ms / 1000;

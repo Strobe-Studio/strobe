@@ -78,7 +78,7 @@ fn named<'a>(p: &Project, path: &str, all: impl Iterator<Item = &'a str> + Clone
 fn by(s: &Step) -> String { match &s.by { By::Outside => "from outside".into(), By::You => "you".into(), By::Back { of } => format!("put back {of}"), By::Together { what } => what.clone() } }
 
 /// "today 10:02", where the person is.
-fn when(at: &str) -> String {
+pub(crate) fn when(at: &str) -> String {
     let Ok(t) = at.parse::<Timestamp>() else { return at.into() };
     said(&t.to_zoned_datetime(TimeZone::system()), &ZonedDateTime::now())
 }

@@ -32,6 +32,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 
 - **Drawings marked Final are left alone.** A document marks a drawing Reference (shows what is meant), Rough (redraw it) or Final. Do not redraw, recolor, rename or replace a Final one. When it stands in the way, say so and stop there.
 - The person may have the project open in Strobe while you work, and it saves by itself. Read a file again just before you change it, and change only what you were asked to.
+- Open notes (`strobe notes`) are the person's wishes. Do them when you are asked to, and answer each with `strobe notes answer` in one or two sentences. Leave done to the person.
 - Do what the documents say. Where they say nothing, choose the simplest thing and tell the person what you chose.
 
 ## Check your work

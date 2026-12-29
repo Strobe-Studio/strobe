@@ -11,7 +11,7 @@ The picture is `ui-mockup.html` (open it in a browser and click around). Where t
 - **Right, or left:** one panel with two tabs that never move: Files and Properties. Opening a file does not switch them. Selecting or drawing on the stage brings Properties forward once, never while typing. Without a stage in view there is no Properties tab, and the panel shows Files. A small button shows both, Files above and Properties below, with a line between them to drag. Each part scrolls by itself. Its border can be dragged, from 200 to 480 wide. `Ctrl+B` hides the panel. The tabs in the top row stand over the pages, not over a panel at the left.
 - **Files:** the project's name is the heading; pressing it offers Open project, New project and Show in file manager. Folders have a chevron, right when closed and down when open, before their icon. The arrow keys move through the tree. Folders with more than 40 files start closed.
 - **Timeline header:** the frame, then first, one back, play, one on, last and the loop switch, then the frame buttons. A narrow side hides the frame buttons; they stay in the Insert menu.
-- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, and later how many files changed from outside (755), notes (074) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, a map its size and the cell under the pointer, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in a tab at their line. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
+- **Footer:** thin and calm. Left: the path, Saved or Saving, a running export, the notes that are open or answered ("3 notes", a press opens the list), and later how many files changed from outside (755) and takes that wait (775). Right: facts, then buttons. A document shows its words, code the line and column too, a scene its size, frames, speed, seconds and selection, a picture its pixels and disk size, a map its size and the cell under the pointer, other files their disk size. Buttons: Captions (only for a scene that has them), Copy path, Open in another app, the console, and the number of problems. For the running game the facts are its step and how much of the time it uses. **The console and the problems open over the footer**, whatever is in front, one at a time; the upper edge can be dragged. What else is told for finding mistakes goes there too, never into a page. Mistakes in your own settings files are among the problems too, and open in a tab at their line. Focus mode hides all of it. A layout can hide the footer; the console and the problems still open.
 - Few lines and few boxes. Areas are told apart by background first.
 
 ## Layouts
@@ -46,6 +46,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
 | the running game | not a file | the tab **Play**, see below |
 | the settings | not a file | the tab **Preferences**, see below |
+| the list of notes | not a file | the tab **Notes**, see below |
 | your own settings files | `mine:preferences.yaml` and the others, not `keys.yaml` | code editor |
 | sound, music, font, video, model, other | | its name, its size, and "Open in another app"; kind other also has "Open as text" |
 
@@ -124,6 +125,18 @@ Strobe has no terminal and no talk. It says what is meant, and starts what the p
 - **Open my agent**, under File, in the project's menu in Files and in the finder, starts `agent.run` in the person's terminal, in the project's folder. It goes on when Strobe quits. With nothing set it opens Preferences at that field. Agents cannot press it through `strobe window`.
 - **Give this to your agent** (`src/hand-over.tsx`) is a plate with a text, Copy and Open my agent, for pages that need an agent.
 
+## Notes
+
+What the person wants different, at the place it is about. The files, `strobe notes` and how words are found again are in `agents.md`. Strobe never sends one.
+
+- **Making one:** select words, right click or choose frames on the timeline, or have a frame in front, and take **Note** (Ctrl+Shift+M, under Insert, and in the right click menus). Hold **C** and drag on the stage for an area; C alone does nothing. A file has Note in its right click menu in Files.
+- **The box** is 320 wide and stands at the right of its place, else at the left, below or above, and never over it while there is room. It shows what was said, by whom and when, and a field. Save on a note that is there opens it again. Several at one place: "1 of 3" with arrows. **Done** takes the mark away; the file stays. Escape closes the box and keeps what was typed until the app closes. Another page or frame closes it too.
+- **The marks** are yellow: words have a thick line under them and a little light, frames a triangle in the ruler with a line to the last one, areas a thin outline on their frame. They are views of the window, so no render has them and no document changes. A press on a mark opens the box; of an area only the edge takes it.
+- What has no place to show stands in a line at the top of the page: notes on the whole file, and those whose words or frames are gone, which it says.
+- Frames that are put in or taken out in Strobe, or by `strobe change`, move the notes behind them when the scene is saved. Edits from outside do not.
+- **The list** (Notes, under View) is a tab, `strobe:notes`, with all notes by file: Open, Answered or Done. While some are open, the plate for your agent is on top. A press goes to the place.
+- `src/notes.ts` knows where the marks and the box are, and `src/notes.tsx` draws them. An answer from outside shows within two seconds.
+
 ## Preferences
 
 Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column of at most 760. It is made from the list in `settings.rs`: a new entry is on the page by itself, and `src/preferences.tsx` names no single setting.
@@ -160,6 +173,8 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
 | Ctrl+Shift+C | copy for AI |
+| Ctrl+Shift+M | a note on what is selected |
+| C, held | drag on the stage to draw the area of a note |
 | Ctrl+Plus, Ctrl+Minus | closer to a picture or a map, and further |
 | 0 or Ctrl+0, 1 or Ctrl+1 | fit the picture or the map, its actual size |
 | Ctrl+Enter | play, and stop |

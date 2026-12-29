@@ -8,6 +8,8 @@ import { ExportDialog } from "./src/export";
 import { below, gameKeys } from "./src/game";
 import { Finder, KeysDialog, NameDialog } from "./src/finder";
 import { Footer } from "./src/footer";
+import { holdingC } from "./src/notes.ts";
+import { NoteBox } from "./src/notes.tsx";
 import { Panel, PanelEdge } from "./src/panel";
 import { Panes } from "./src/panes";
 import { pressedAnywhere } from "./src/play";
@@ -76,8 +78,12 @@ function App() {
   return (
     <View
       class="flex-1 bg-background"
-      onKeyDown={(e) => (alone = e.key === "Alt" && !e.repeat && !gameKeys() && !recording())}
+      onKeyDown={(e) => {
+        alone = e.key === "Alt" && !e.repeat && !gameKeys() && !recording();
+        if (e.key === "c" && !e.modifiers.control && !e.modifiers.platform && !e.modifiers.alt) holdingC.set(true);
+      }}
       onKeyUp={(e) => {
+        if (e.key.toLowerCase() === "c") holdingC.set(false);
         if (e.key === "Alt" && alone) menuOn.update((on) => !on);
         alone = false;
       }}
@@ -94,6 +100,7 @@ function App() {
       {hasProject() && footerOn() && !focusMode() ? <Footer /> : null}
       {focusMode() ? <FocusHint /> : null}
       {hasMessage() ? <Message /> : null}
+      {hasProject() ? <NoteBox /> : null}
       <Finder />
       <NameDialog />
       <ExportDialog />

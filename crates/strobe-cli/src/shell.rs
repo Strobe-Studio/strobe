@@ -2,7 +2,7 @@
 //! single tool stands here, for its options come from its schema. The manner is in docs/design/command-line.md.
 use crate::tools::{self, Answer, Group, Place, TEXT, TOOLS, Tool, Wrong, listed, takes};
 use crate::words::{self, Run, WORDS, Word, unknown};
-use crate::{history, out, settings, window};
+use crate::{history, notes, out, settings, window};
 use serde_json::{Map, Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
@@ -191,7 +191,7 @@ fn places(tool: &Tool, fields: &Map<String, Value>, plain: Vec<String>, pipe: &m
     }
     let (mut out, mut it) = (vec![], plain.into_iter());
     let first = it.as_slice().first().map(String::as_str);
-    let args = match tool.name { "window" => window::args(first), "history" => history::args(first), _ => tool.args };
+    let args = match tool.name { "window" => window::args(first), "history" => history::args(first), "notes" => notes::args(first), _ => tool.args };
     for name in args {
         let field = &fields[*name];
         if field["type"] == "array" {

@@ -279,7 +279,9 @@ fn tried(what: &Value, home: &Path) -> Result<String, String> {
     if let Some(path) = what["png"].as_str() {
         let picture = strobe_player::Picture::parse(&std::fs::read(path).map_err(why)?)?;
         let colours: std::collections::HashSet<&[u8]> = picture.levels[0].chunks_exact(4).collect();
-        return Ok(json!({ "width": picture.size[0], "height": picture.size[1], "colours": colours.len() }).to_string())
+        // The colours at some places of it.
+        let at: Vec<_> = what["at"].as_array().into_iter().flatten().map(|p| { let n = |i: usize| p[i].as_u64().unwrap_or(0) as usize; let i = (n(1) * picture.size[0] as usize + n(0)) * 4; picture.levels[0].get(i..i + 3).map(<[u8]>::to_vec) }).collect();
+        return Ok(json!({ "width": picture.size[0], "height": picture.size[1], "colours": colours.len(), "at": at }).to_string())
     }
     if what["second"] == true {
         let first = Known::read(&here).ok_or("The first window has no file.")?;

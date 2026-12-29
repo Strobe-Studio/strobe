@@ -1,10 +1,11 @@
 // The project's folders and files.
-import { Clipboard, computed, Text, View } from "nsh";
+import { Clipboard, computed, Text, View, type ViewRef } from "nsh";
 import { ContextMenu, Menu, Tree, type TreeItem } from "nsh/base";
 import { openPath, revealPath } from "nsh/desktop";
 import { keyOf } from "./commands";
 import { CopyItem } from "./hand-over";
 import { Icon } from "./icons";
+import { noteOnFile } from "./notes.ts";
 import { alsoFile, choose, chosenFiles, openAgent } from "./point";
 import { focusStage } from "./stage";
 import { infoOf, isDrawing, project, tell } from "./studio";
@@ -69,6 +70,11 @@ let adding = false;
 
 /** A folder has a chevron before its icon. What is in it lines up under its name. */
 function Row(props: { id: string; label: string; folder: boolean; depth: number }) {
+  let row: ViewRef | undefined;
+  const where = async () => {
+    const m = await row?.measure();
+    return m ? { ...m.pagePosition, ...m.bounds.size } : null;
+  };
   const kind = () => (props.folder ? "folder" : kindOf(props.id));
   /** This one, or all that are chosen when it is one of them. */
   const mean = () => !chosenFiles().includes(props.id) && choose({ is: "files", paths: [props.id] });
@@ -78,6 +84,7 @@ function Row(props: { id: string; label: string; folder: boolean; depth: number 
       class="flex-1"
       trigger={
         <View
+          ref={(r: ViewRef) => (row = r)}
           class="h-[26px] pr-2 flex-row items-center gap-1.5 rounded-md"
           classList={{ "bg-accent": chosenFiles().length > 1 && chosenFiles().includes(props.id) }}
           style={{ paddingLeft: 2 + props.depth * 21 }}
@@ -100,6 +107,7 @@ function Row(props: { id: string; label: string; folder: boolean; depth: number 
           <Item label="Open to the side" onSelect={() => openToSide(props.id)} />
           <Item label="Open in another app" onSelect={() => openOutside(props.id)} />
           <Item label="Copy path" onSelect={() => copyPath(props.id)} />
+          <Item label="Note" onSelect={() => noteOnFile(props.id, where)} />
           <CopyItem first={mean} />
           <Item label="Close tab" off={!panes().some((p) => p.tabs.includes(props.id))} onSelect={() => close(props.id)} />
         </View>

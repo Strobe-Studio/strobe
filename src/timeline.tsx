@@ -1,9 +1,11 @@
 // Layers and frames. A dot is a drawn frame; a line behind it means the app makes the frames in between.
-import { computed, effect, type Point, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
+import { computed, effect, type Point, Scroll, signal, Text, untracked, View, type ScrollRef, type ViewRef } from "nsh";
 import { Input } from "nsh/base";
 import { command, type Command, labelOf, keyOf } from "./commands";
 import { CopyMenu } from "./hand-over";
 import type { IconName } from "./icons";
+import { follow as followBox, views } from "./notes.ts";
+import { FrameMarks } from "./notes.tsx";
 import { choose, chosenNow } from "./point";
 import { type Layer, looping, playFrame, playing, run, scene } from "./studio";
 import { focusStage } from "./stage";
@@ -119,12 +121,22 @@ function Track(props: { layer: Layer }) {
 }
 
 function Ruler() {
+  let ruler: ViewRef | undefined;
+  views.frames = async (from, to) => {
+    const at = (await ruler?.measure())?.pagePosition;
+    if (!at) return null;
+    // Only what is in view of a long stretch.
+    const { left, width } = untracked(view);
+    const [a, b] = [Math.max((from - 1) * CELL, left), Math.min(to * CELL, left + width)];
+    return { x: at.x + a, y: at.y, width: Math.max(CELL, b - a), height: RULER + untracked(layers).length * ROW };
+  };
   const marks = computed(() => Array.from({ length: Math.ceil(length() / 5) }, (_, i) => i * 5 || 1).filter((f) => f >= first() && f <= last()));
   return (
-    <View style={{ height: RULER }} accessibilityLabel="Frame ruler" onTouchStart={(e) => seek(e.locationX)} onMouseMove={(e) => e.pressedButton === "left" && seek(e.position.x)}>
+    <View ref={(r: ViewRef) => (ruler = r)} style={{ height: RULER }} accessibilityLabel="Frame ruler" onTouchStart={(e) => seek(e.locationX)} onMouseMove={(e) => e.pressedButton === "left" && seek(e.position.x)}>
       {marks().map((f) => (
         <Text class="absolute text-xs text-muted-foreground" style={{ left: (f - 1) * CELL + 3, top: 3 }}>{String(f)}</Text>
       ))}
+      <FrameMarks cell={CELL} first={first()} last={last()} />
     </View>
   );
 }
@@ -200,7 +212,7 @@ export function Timeline() {
             horizontal
             class="flex-1"
             ref={(r: ScrollRef) => (scroll = r)}
-            onScroll={(e) => view.set({ left: e.offset.x, width: e.size.width })}
+            onScroll={(e) => (view.set({ left: e.offset.x, width: e.size.width }), void followBox())}
             onLayout={({ bounds }) => {
               view.set({ left: untracked(view).left, width: bounds.size.width });
               untracked(follow);

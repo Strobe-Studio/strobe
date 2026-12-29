@@ -3,12 +3,13 @@ import { cleanup, computed, effect, type KeyBindingOptions, keymap, signal } fro
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
 import { askMap, endFrom, mapCloser, mapFurther, mapInFront } from "./map.ts";
+import { box, canNote, closeBox, noteHere } from "./notes.ts";
 import { copyForAi, openAgent, pointed } from "./point";
 import { actual, closer, fit, further, noPicture } from "./picture";
 import { commandsOut, got, layouts, list } from "./settings";
 import { attempt, captionsOn, looping, playing, project, run, saveAll, scene } from "./studio";
 import {
-  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, openPreferences, panelOn, panes, pickLayout, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
+  canReopen, closeFront, finderOn, focusMode, inFront, keysOn, menuOn, naming, NOTES, open, openPreferences, panelOn, panes, pickLayout, pickProject, playable, quit, remember, reopen, split, stageOn, step, toggleGame, toggleSplit, togglePlay, PLAY, gameScene,
 } from "./tabs";
 import { TOOLS } from "./tools";
 
@@ -63,6 +64,7 @@ export const COMMANDS: Command[] = [
   { id: "game", outside: "window", label: () => (inFront() === PLAY ? "Stop" : "Play"), name: "Play", menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
   { id: "play", outside: "window", label: () => (playing() ? "Stop the timeline" : "Play the timeline"), name: "Play the timeline", menu: "View", keys: "space", off: noScene, run: togglePlay },
   { id: "console", outside: "window", label: () => (below() === "console" ? "Hide the console" : "Show the console"), name: "Show or hide the console", menu: "View", run: () => showBelow("console") },
+  { id: "notes", outside: "window", label: "Notes", menu: "View", off: () => !project(), run: () => open(NOTES) },
   { id: "captions", outside: "setting:playback.captions", label: () => (captionsOn() ? "Hide captions" : "Show captions"), name: "Show or hide captions", menu: "View", off: () => noScene() || !scene()?.captions.length, run: () => captionsOn.update((on) => !on) },
   { id: "left", outside: "edit:set_frame", label: "One frame back", menu: "View", keys: "left", repeat: true, off: noScene, run: () => go(-1) },
   { id: "right", outside: "edit:set_frame", label: "One frame on", menu: "View", keys: "right", repeat: true, off: noScene, run: () => go(1) },
@@ -77,6 +79,8 @@ export const COMMANDS: Command[] = [
   { id: "more", outside: "edit:add_frames", label: "More frames", menu: "Insert", keys: ".", repeat: true, line: true, off: noScene, run: () => run({ do: "add_frames" }) },
   { id: "fewer", outside: "edit:remove_frames", label: "Fewer frames", menu: "Insert", keys: ",", repeat: true, off: noScene, run: () => run({ do: "remove_frames" }) },
   { id: "layer", outside: "edit:add_layer", label: "Layer", menu: "Insert", line: true, off: noScene, run: () => run({ do: "add_layer" }) },
+
+  { id: "note", outside: "tool:notes", label: "Note", menu: "Insert", keys: "mod+shift+m", line: true, off: () => !canNote(), run: noteHere },
 
   { id: "keys", outside: "tool:settings", label: "Keyboard shortcuts", menu: "Help", run: () => keysOn.set(true) },
   ...TOOLS.map((t): Command => ({ id: t.id, outside: "edit:tool", label: `${t.label} tool`, menu: "Tools", keys: t.key, off: noScene, run: () => run({ do: "tool", tool: t.id }) })),
@@ -177,4 +181,4 @@ export function bindKeys() {
     for (const c of bound()) bind(c.id, c.keys);
   });
 }
-const leave = () => (keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : endFrom() ? undefined : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));
+const leave = () => (box() ? closeBox() : keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : endFrom() ? undefined : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));

@@ -7,11 +7,12 @@ import { below, game, lines, showBelow } from "./game";
 import { Icon } from "./icons";
 import { isMapText } from "./map.ts";
 import { mapFacts } from "./map.tsx";
+import { standing } from "./notes.ts";
 import { caret, sized } from "./pages";
 import { pictureSize } from "./picture";
 import { copied } from "./point";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
-import { inFront as front, isFile, isMine, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
+import { inFront as front, isFile, isMine, isUnsaved, kindOf, nameOf, NOTES, open, PLAY } from "./tabs";
 import { IconButton, RING } from "./ui";
 
 /** The file in front, of the project or one of your own settings files. The game is none. */
@@ -132,6 +133,7 @@ function Export() {
 export function Footer() {
   const captions = computed(() => scene()?.path === inFront() && !!scene()?.captions.length);
   const going = computed(() => !!job());
+  const pinned = computed(() => standing().length > 0);
   const file = computed(() => !!front() && isFile(front()!));
   const errors = computed(() => lines().filter((l) => l.kind === "error").length);
   const button = (label: string, icon: "outside" | "copy", act: (path: string) => void) => <IconButton small icon={icon} label={label} side="top" onPress={() => inFront() && act(inFront()!)} />;
@@ -141,6 +143,7 @@ export function Footer() {
       <Trail />
       {going() ? <Export /> : null}
       {copied() ? <Text role="status" class="shrink-0 text-xs text-foreground">Copied for AI</Text> : null}
+      {pinned() ? <Small label={count(standing().length, "note")} name="Notes" on={front() === NOTES} onPress={() => open(NOTES)} /> : null}
       <View class="flex-1" />
       <Facts />
       <View class="shrink-0 flex-row items-center gap-0.5">

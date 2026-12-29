@@ -7,7 +7,7 @@ import { lookAtMaps } from "./map.ts";
 import { pointed } from "./point";
 import { type Layout, layouts } from "./settings";
 import { isDrawing, job, lookOutside, message, playFrame, playing, play as playTimeline, project, refreshFiles, run, saveAll, scene, selection as selected, stop, unsaved } from "./studio";
-import { close, fitPanel, focusMode, focused, inFront, isFile, isMine, kindOf, layoutNow, lookAtOwn, move, moveToSide, open, openAt, openPreferences, openProject, panes, pickLayout, PLAY, PREFERENCES, quit, settled, showLayout, split, stageOn } from "./tabs";
+import { close, fitPanel, focusMode, focused, inFront, isFile, isMine, kindOf, layoutNow, lookAtOwn, move, moveToSide, NOTES, open, openAt, openPreferences, openProject, panes, pickLayout, PLAY, PREFERENCES, quit, settled, showLayout, split, stageOn } from "./tabs";
 
 /**
  * What does the same as each call into the engine, without the window: an editing command (edit:select), a command of strobe
@@ -71,6 +71,12 @@ export const CALLS: Record<keyof StudioModule, string> = {
   hasSaves: "tool:saves",
   forgetSaves: "tool:saves",
   selection: "tool:window",
+  notesNew: "tool:notes",
+  noteFind: "asks",
+  noteAdd: "tool:notes",
+  noteSay: "tool:notes",
+  noteDone: "tool:notes",
+  stageFit: "asks",
   openAgent: "window",
   asked: "own",
   answer: "own",
@@ -152,6 +158,7 @@ function there(path: string): string {
   const key = pathOf(path);
   if (key === PREFERENCES || isMine(key)) return key;
   if (!project()) throw new Wrong("no-project", "No project is open in the window.", "strobe window project <folder> opens one.");
+  if (key === NOTES) return key;
   const has = () => project()!.files.some((f) => f.path === key);
   // It may have been made a moment ago.
   if (!has()) refreshFiles();

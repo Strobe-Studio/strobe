@@ -1,5 +1,5 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
-use crate::{maps, script, settings, yaml};
+use crate::{maps, pins, script, settings, yaml};
 use crate::project::{Entry, FONT, NO_FONT, Project, STYLES, fonts_of, read_art, read_font, read_picture, usual_styles, within};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -139,6 +139,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
         // What stands beside a song is not a sound's.
         else if crate::project::kind(of) == "sound" && let Err(w) = project.tuned(of) { say(&w.path, w.line, w.says); }
     }
+    for f in pins::all(project).1 { say(&f.path, f.line, f.says); }
     // Yours are not the project's business.
     for f in settings::in_project(project) { say(&f.path, f.line, f.says); }
     for f in &files { if let Some(e) = misplaced(f, &there) { say(&f.path, None, e); } }
@@ -283,6 +284,7 @@ impl Checker {
 fn trace(project: &Project) -> u64 {
     let mut h = DefaultHasher::new();
     for f in project.list(usize::MAX) { f.path.hash(&mut h); project.stamp(&f.path).unwrap_or_default().hash(&mut h); }
+    pins::trace(project).hash(&mut h);
     h.finish()
 }
 

@@ -2,6 +2,7 @@
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { Editor, type EditorContextMenuEvent, type EditorDecoration, type EditorRef, type EditorSelection } from "nsh/base";
 import { Lines, type Look } from "./markdown-lines";
+import type { Stretch } from "./point";
 import { type Change, enter, isItem, move } from "./markdown-lists";
 
 // The sizes here are for look.text at 14. Others are scaled from them.
@@ -13,6 +14,9 @@ const CODE = "ui-monospace";
 const HOT = "text-amber-600 dark:text-[#ffcf3f]";
 const sized = (points: number, scale: number) => Math.round(points * scale);
 const box = (scale: number) => `h-[${sized(15, scale)}px] w-[${sized(15, scale)}px] mr-2 items-center justify-center rounded-[4px] border text-[${sized(11, scale)}px] font-bold`;
+
+/** Words with a note. */
+export const NOTE = "bg-[#ffcf3f]/15 underline decoration-2 decoration-[#ffcf3f] underline-offset-[3px]";
 
 /** A background behind whole rows. It starts in the margin, where a quote has its coloured edge. */
 const behind = (color: string, edge = "") => ({ lineClass: `right-[-${INSET}px] ${color}`, gutter: { class: `${color} ${edge}` } });
@@ -50,6 +54,8 @@ const looks = (scale: number): Record<Look | "row", Omit<EditorDecoration, "rang
   block: { fontFamily: CODE, fontSize: sized(13, scale), ...behind("bg-foreground/5") },
   table: { fontFamily: CODE, fontSize: sized(13, scale) },
   faint: { class: "text-muted-foreground" },
+  // A link has a thin line, so this one is thick and has a little light behind it.
+  note: { class: NOTE },
 });
 const at = (line: number, from: number, to: number) => ({ start: { line, column: from }, end: { line, column: to } });
 const NOTHING: EditorDecoration = { range: at(0, 0, 0) };
@@ -91,6 +97,14 @@ export type MarkdownEditorProps = {
   onSelect?: (selections: EditorSelection[]) => void;
   /** A right click on the text. back gives the keys to the text again. */
   onMenu?: (e: EditorContextMenuEvent, back: () => void) => void;
+  /** Words that have a note. */
+  marks?: Stretch[];
+  /** A press on the text, unless it was for a box or a link. */
+  onPlace?: (line: number, column: number) => void;
+  /** The editor, once it is there. */
+  onEditor?: (editor: EditorRef) => void;
+  /** The text scrolled. */
+  onMove?: () => void;
   label?: string;
   /** How large the text is, beside the size it was made for. */
   scale?: number;
@@ -134,6 +148,11 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
       const { look, from: a, to: b } = lines.read[line].heading!;
       parts.push({ look, range: at(line, a, b) });
     }
+    for (const { from: a, to: b } of props.marks ?? [])
+      for (let line = Math.max(from, a.line); line <= Math.min(to - 1, b.line, lines.text.length - 1); line++) {
+        const [start, end] = [line === a.line ? a.column : 0, line === b.line ? b.column : lines.text[line].length];
+        if (end > start) parts.push({ look: "note", range: at(line, start, end) });
+      }
     return place(parts, scale());
   });
 
@@ -255,15 +274,17 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   const remember = () => {
     if (Date.now() - before.at > 60) before = { at: Date.now(), here: here(), carets: carets(), focused: focused() };
   };
+  /** True when the press was for a box. */
   const pressed = (line: number, column: number) => {
     const box = lines.read[line]?.box;
     const state = Date.now() - before.at > 60 ? { here: here(), carets: carets(), focused: focused() } : before;
-    if (!box || column < box.from || column >= box.to || isHere(line, state.here)) return;
+    if (!box || column < box.from || column >= box.to || isHere(line, state.here)) return false;
     const mark = lines.text[line].indexOf("[", box.from) + 1;
     editor!.edit([{ range: at(line, mark, mark + 1), text: box.done ? " " : "x" }]);
     // The cursor goes back to where it was: the press was for the box.
     if (state.carets.length) editor!.setSelections(state.carets);
     if (!state.focused) editor!.blur();
+    return true;
   };
 
   // The editor asks for a definition only at a word. A link also opens at its spaces and slashes.
@@ -275,7 +296,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   return (
     <View class="flex-1 min-h-0 min-w-0" onLayout={({ bounds }) => width.set(bounds.size.width)}>
       <Editor
-        ref={(r) => (editor = r)}
+        ref={(r) => ((editor = r), props.onEditor?.(r))}
         class="flex-1 text-foreground"
         accessibilityLabel={props.label ?? "Document text"}
         value={text()}
@@ -302,11 +323,12 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
         onContextMenu={(e) => props.onMenu?.(e, () => editor?.focus())}
         onFocus={() => (remember(), focused.set(true))}
         onBlur={() => (focused.set(false), props.onBlur?.())}
-        onScroll={() => void seen()}
+        onScroll={() => (void seen(), props.onMove?.())}
         onTextPress={({ clicks, position, modifiers }) => {
           if (clicks > 1) return;
-          pressed(position.line, position.column);
+          if (pressed(position.line, position.column)) return;
           if ((modifiers.control || modifiers.platform) && !modifiers.alt) follow(position.line, position.column);
+          else if (!modifiers.shift) props.onPlace?.(position.line, position.column);
         }}
         onDefinitionRequest={(e) => {
           const link = linkAt(e.position.line, e.position.column);

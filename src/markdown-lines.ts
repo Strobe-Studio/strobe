@@ -3,7 +3,7 @@
 /** The looks a part of a line can have. markdown.tsx draws them. */
 export type Look =
   | "h1" | "h2" | "h3" | "h4" | "mark" | "hide" | "bold" | "italic" | "strike" | "code" | "link" | "number" | "bullet" | "todo" | "done" | "doneText"
-  | "quote" | "must" | "avoid" | "mustTitle" | "avoidTitle" | "rule" | "block" | "table" | "faint";
+  | "quote" | "must" | "avoid" | "mustTitle" | "avoidTitle" | "rule" | "block" | "table" | "faint" | "note";
 /** A part of a line. `only`: just while the cursor is on the line, or just while it is away. */
 export type Part = { look: Look; from: number; to: number; only?: "here" | "away" };
 export type Line = { parts: Part[]; links: { from: number; to: number; target: string }[]; box?: { from: number; to: number; done: boolean }; heading?: Part; before: State; after: State };

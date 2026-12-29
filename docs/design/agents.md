@@ -70,7 +70,12 @@ says:
     text: Done. See frames 12 to 15.
 ```
 
-`on` is one of: `text` with what stood before and after it; `frame` with an optional `layer` and `to`; `frame` and `area` [x, y, w, h]; `shot`; `cells`; or left out for the whole file. When the words are gone, the note moves to the top of the page and says so. The document itself is never touched.
+`on` is one of: `text` with what stood before and after it; `frame` with an optional `layer` and `to`; `frame` and `area` [x, y, w, h]; `shot`; `cells`; or left out for the whole file. `state` is `open`, `answered` or `done`. When the words are gone, the note moves to the top of the page and says so. The document itself is never touched.
+
+- `at` is in UTC. Strobe writes it with thousandths of a second, so that the oldest of several notes is first; by hand whole seconds are enough.
+- The id is the name of the file, four letters and digits. `strobe check` names a file that cannot be read, with its line; the others still show. Everything about the files is in `crates/strobe-core/src/pins.rs`.
+- **Words are found again** where they stand with the same words around them, else the same words nearest to `line`, else the place in one paragraph that has the most of them, and at least 60 of 100. Otherwise they are gone.
+- `strobe notes` lists the open ones, `show` gives one with its paragraph or a picture of its frames, with the area outlined, `answer` says what was done, `add` makes one, and `done` is for the person. Over MCP it is `strobe_notes`.
 
 ## Takes
 

@@ -41,6 +41,8 @@ export const naming = signal<"doc" | "scene" | "layout" | null>(null);
 export const PLAY = "//Play";
 /** The tab with the settings. What is no file has a word and a colon before its first /. */
 export const PREFERENCES = "strobe:preferences";
+/** The tab with the list of notes. */
+export const NOTES = "strobe:notes";
 /** One of your own settings files, by its name: mine:preferences.yaml. The engine reads and writes them by this name. */
 const MINE = "mine:";
 export const mineOf = (file: string) => MINE + file;
@@ -48,15 +50,15 @@ export const isMine = (key: string) => key.startsWith(MINE);
 /** Whether a tab shows a file of the project. */
 export const isFile = (key: string) => kinds().has(key) || (key !== PLAY && !/^[^/]*:/.test(key));
 /** Whether a tab can come back: it is no file, or its file is still there. The game does not start by itself. */
-const isThere = (key: string) => kinds().has(key) || key === PREFERENCES || isMine(key);
+const isThere = (key: string) => kinds().has(key) || key === PREFERENCES || key === NOTES || isMine(key);
 
 const kinds = computed(() => new Map(project()?.files.map((f) => [f.path, f.kind])));
 /** Files of an unknown kind that turned out to be text. */
 const asText = signal<string[]>([]);
-export const kindOf = (path: string): Kind => (path === PLAY ? "play" : path === PREFERENCES ? "preferences" : isMine(path) ? "text" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
+export const kindOf = (path: string): Kind => (path === PLAY ? "play" : path === PREFERENCES ? "preferences" : path === NOTES ? "notes" : isMine(path) ? "text" : null) ?? (asText().includes(path) ? "text" : null) ?? kinds().get(path) ?? drawingOf(path) ?? (path.endsWith(".md") ? "doc" : "other");
 export const isText = (path: string) => ["doc", "text", "code", "table", "map", "tiles"].includes(kindOf(path));
 /** A file's name as it is shown: with its extension, except for scenes and clips. */
-export const nameOf = (path: string) => (path === PREFERENCES ? "Preferences" : isMine(path) ? path.slice(MINE.length) : path.split("/").pop()!.replace(DRAWING, ""));
+export const nameOf = (path: string) => (path === PREFERENCES ? "Preferences" : path === NOTES ? "Notes" : isMine(path) ? path.slice(MINE.length) : path.split("/").pop()!.replace(DRAWING, ""));
 export const isUnsaved = (path: string) => !!unsavedScenes()[path] || textOf(path)?.saved() === false;
 
 export const inFront = computed(() => panes()[focused()]?.on ?? null);

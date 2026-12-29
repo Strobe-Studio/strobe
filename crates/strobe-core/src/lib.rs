@@ -10,6 +10,7 @@ pub mod live;
 pub mod look;
 pub mod maps;
 pub mod models;
+pub mod pins;
 pub mod project;
 pub mod saves;
 pub mod scene_text;

@@ -6,6 +6,7 @@ pub mod flash;
 pub mod history;
 mod map;
 pub mod mcp;
+mod notes;
 mod play;
 pub mod render;
 mod saves;

@@ -7,6 +7,7 @@ mod input;
 mod map;
 mod memory;
 mod models;
+mod notes;
 mod stage;
 
 use nsh_core::prelude::*;
@@ -278,6 +279,8 @@ impl Studio {
         if saves { history::before(&e.path); }
         let error = e.run(command).err();
         if saves && error.is_none() && !e.conflict() { history::saved(&e.path); }
+        // Notes go along with their frames.
+        for path in e.followed() { history::saved(&path); }
         Ok(with(e, error))
     }
 
@@ -363,6 +366,30 @@ impl Studio {
     pub fn selection() -> String {
         let all = open().as_ref().and_then(Scenes::current).map(Editor::selected_names).unwrap_or_default();
         json!(all.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>()).to_string()
+    }
+
+    /// The project's notes, as { notes: [{ id, path, on, state, says: [{ who, at, text }], place, gone }] }. on is as in the
+    /// file, or null for the whole one. Nothing when nothing changed since this was last asked, unless again.
+    pub fn notes_new(again: bool) -> Result<Option<String>, String> { Ok(notes::news(again)?.map(|v| v.to_string())) }
+
+    /// Where the marked words of a file's notes are in its text now, as { id: { from, to } }, null for those that are gone.
+    /// from and to are { line, column } from 0.
+    pub fn note_find(path: String, text: String) -> String { notes::find(&path, &text).to_string() }
+
+    /// Pins a note to a file, and answers with its id. on is as in notesNew, or { doc, from, to } for words of a text.
+    pub fn note_add(path: String, on: String, text: String) -> Result<String, String> { notes::add(&path, &serde_json::from_str(&on).map_err(|e| e.to_string())?, &text) }
+
+    /// The person says more, which opens the note again.
+    pub fn note_say(id: String, text: String) -> Result<(), String> { notes::say(&id, &text) }
+
+    /// Sets a note to done.
+    pub fn note_done(id: String) -> Result<(), String> { notes::done(&id) }
+
+    /// Where the scene is on a stage of this size, as [x, y, scale].
+    pub fn stage_fit(w: f64, h: f64) -> Option<String> {
+        let o = open();
+        let ([x, y], k) = strobe_core::editor::fit(o.as_ref()?.current()?.scene.size, w as f32, h as f32, strobe_core::editor::MARGIN);
+        Some(json!([x, y, k]).to_string())
     }
 
     /// Starts the person's own agent in their own terminal, in the project's folder: the settings agent.run and

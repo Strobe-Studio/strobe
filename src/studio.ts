@@ -4,8 +4,8 @@ import { batch, effect, type Signal, signal } from "nsh";
 import { Studio } from "strobe-native";
 import { readSettings, setting } from "./settings";
 
-/** What a tab shows. "play" is the running game and "preferences" the settings, which are no files. */
-export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "map" | "tiles" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play" | "preferences";
+/** What a tab shows. "play" is the running game, "preferences" the settings and "notes" the list of notes, which are no files. */
+export type Kind = "doc" | "scene" | "clip" | "text" | "code" | "table" | "map" | "tiles" | "image" | "sound" | "music" | "font" | "video" | "model" | "other" | "play" | "preferences" | "notes";
 /** Whether a file is a drawing with a stage and a timeline: a scene or a clip. The engine holds both the same way. */
 export const isDrawing = (kind?: Kind) => kind === "scene" || kind === "clip";
 /** How the files of scenes and clips end. Nothing else in the window knows. */
@@ -85,7 +85,11 @@ function show(json: string) {
     if (!!unsavedScenes()[s.path] !== s.dirty) {
       const { [s.path]: _, ...rest } = unsavedScenes();
       unsavedScenes.set(s.dirty ? { ...rest, [s.path]: true } : rest);
-      if (!s.dirty) checkSoon();
+      if (!s.dirty) {
+        checkSoon();
+        // Those on frames may have moved with them.
+        lookAtNotes();
+      }
     }
   });
   clearTimeout(sceneTimer);
@@ -316,6 +320,8 @@ export function enter(root: string, create: boolean): Project | undefined {
     asked = null;
     checked = 0;
     checkSoon();
+    notes.set([]);
+    lookAtNotes(true);
     return p;
   });
 }
@@ -417,6 +423,31 @@ export function useState(name: string | null) {
 }
 export const isGone = (path: string) => attempt(() => Studio.stamp(path)) === "";
 
+// ---- the notes ----
+
+/** What a note is about: words, frames, an area, a shot, some cells, or null for the whole file. */
+export type NoteOn = { text?: string; line?: number; frame?: number; to?: number; layer?: string; area?: number[]; shot?: string; cells?: number[] };
+export type Note = { id: string; path: string; on: NoteOn | null; state: "open" | "answered" | "done"; says: { who: string; at: string; text: string }[]; /** In words. */ place: string; gone: boolean };
+export const notes = signal<Note[]>([]);
+/** Takes the notes that somebody wrote or changed. */
+export function lookAtNotes(again = false) {
+  const news = attempt(() => Studio.notesNew(again));
+  if (!news) return;
+  notes.set((JSON.parse(news) as { notes: Note[] }).notes);
+  // One that cannot be read is a problem.
+  checkSoon();
+}
+type Spot = { line: number; column: number };
+/** Where the words of a file's notes are in this text, by the notes' ids. Null: they are gone. */
+export const findNotes = (path: string, text: string) => JSON.parse(Studio.noteFind(path, text)) as Record<string, { from: Spot; to: Spot } | null>;
+const changing = (act: () => unknown) => !!attempt(() => (act(), lookAtNotes(), true));
+export const addNote = (path: string, on: NoteOn | { doc: string; from: Spot; to: Spot } | null, text: string) => changing(() => Studio.noteAdd(path, JSON.stringify(on), text));
+/** Says more, which opens it again. */
+export const sayNote = (id: string, text: string) => changing(() => Studio.noteSay(id, text));
+export const doneNote = (id: string) => changing(() => Studio.noteDone(id));
+/** Where the scene is on a stage of this size: its place and how large it is there. */
+export const stageFit = (width: number, height: number) => JSON.parse(Studio.stageFit(width, height) ?? "null") as [number, number, number] | null;
+
 // ---- the history ----
 
 /** The project's folder is not there. Nothing is saved then, or it would come back with one file in it. */
@@ -477,6 +508,7 @@ export function lookOutside(): boolean {
     if (changed) show(changed);
   }
   lookAtTexts();
+  lookAtNotes();
   return false;
 }
 /** The open texts, among them your own settings files, which need no project. */

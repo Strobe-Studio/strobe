@@ -30,6 +30,9 @@ export function markWords(path: string, selections: Selections = []) {
   });
 }
 
+/** What is selected in a text. */
+export const wordsAt = (path: string): Stretch | null => marks()[path] ?? null;
+
 /** The selected words and their lines, counted from 1. */
 function wordsIn(path: string) {
   const at = marks()[path];

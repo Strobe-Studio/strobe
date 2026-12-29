@@ -10,6 +10,9 @@ export function CopyItem(props: { first?: () => void }) {
   return <Item label="Copy for AI" keys={keyOf("copy-for-ai")} onSelect={() => (props.first?.(), void copyForAi())} />;
 }
 
+/** The same for a note on it. */
+export const NoteItem = () => <Item label="Note" keys={keyOf("note")} off={!!command("note").off?.()} onSelect={command("note").run} />;
+
 /**
  * The right click menu of the stage, the timeline and texts, which have to know where the press was: a ContextMenu does not say,
  * and an editor keeps the press to itself. at is that place in the view around this menu, or nothing while it is closed.
@@ -26,6 +29,7 @@ export function CopyMenu(props: { at: Point | null; onClose: () => void }) {
       style={{ left: props.at?.x ?? 0, top: props.at?.y ?? 0, pointerEvents: "none" }}
       trigger={<View class="w-px h-px" />}
     >
+      <NoteItem />
       <CopyItem />
     </Menu>
   );

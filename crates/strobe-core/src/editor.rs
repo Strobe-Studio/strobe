@@ -1,6 +1,7 @@
 //! Editing one scene. Every change is a command, and undo takes it back.
 use crate::scene_text::{self, Notes};
 use crate::settings::Settings;
+use crate::pins::{self, Shift};
 use crate::project::{CHANGED, Project, Shelf, gather};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -118,6 +119,9 @@ enum Drag {
     Draw { from: P, points: Vec<P> },
 }
 
+/// A scene to go back to with its comments, and the frames that were put in or taken out between it and the next one.
+struct Step { scene: Scene, notes: Arc<Notes>, shift: Option<Shift> }
+
 pub struct Editor {
     pub scene: Scene,
     pub art: Library,
@@ -129,8 +133,14 @@ pub struct Editor {
     conflict: bool,
     /// The comments in the file, as they belong to the scene now.
     notes: Arc<Notes>,
-    undo: Vec<(Scene, Arc<Notes>)>,
-    redo: Vec<(Scene, Arc<Notes>)>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// The frames that the command under way puts in or takes out.
+    shift: Option<Shift>,
+    /// Those since the file was last written. The notes pinned to frames move with the next save.
+    moved: Vec<Shift>,
+    /// The files of the notes that moved, until somebody asks.
+    followed: Vec<String>,
     frame: u32,
     layer: String,
     selected: Vec<String>,
@@ -197,7 +207,7 @@ impl Editor {
     pub fn open(project: Project, path: &str, drawing: Drawing) -> Result<Self, String> {
         let (scene, notes, stamp) = project.noted(path)?;
         let layer = scene.layers.last().map(|l| l.id.clone()).unwrap_or_default();
-        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, notes: Arc::new(notes), undo: vec![], redo: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: drawing.fill, stroke: drawing.outline, width: drawing.width, opacity: drawing.opacity, drag: None, draft: None };
+        let mut e = Editor { saved: scene.clone(), scene, art: Library::default(), shelf: Shelf::default(), path: path.into(), project, stamp, conflict: false, notes: Arc::new(notes), undo: vec![], redo: vec![], shift: None, moved: vec![], followed: vec![], frame: 1, layer, selected: vec![], tool: Tool::Select, fill: drawing.fill, stroke: drawing.outline, width: drawing.width, opacity: drawing.opacity, drag: None, draft: None };
         e.read_art();
         Ok(e)
     }
@@ -232,18 +242,26 @@ impl Editor {
         let whole = matches!(c, Command::Undo {} | Command::Redo {} | Command::Reload {});
         let notes = self.notes.clone();
         let result = self.apply(c).and_then(|()| self.scene.check());
+        let shift = self.shift.take();
         if result.is_err() { (self.scene, self.notes) = (before, notes); self.tidy(); return result }
         if self.scene != before {
             let after = (!whole).then(|| Arc::new(notes.follow(&before, &self.scene)));
-            if step { self.remember(before); }
+            if let Some(s) = &shift { self.shifted(s.clone()); }
+            if step { self.remember(before, shift); }
             if let Some(n) = after { self.notes = n; }
         }
         self.tidy();
         result
     }
 
-    fn remember(&mut self, before: Scene) {
-        self.undo.push((before, self.notes.clone()));
+    /// Two that take each other back are none.
+    fn shifted(&mut self, s: Shift) { if self.moved.last() == Some(&s.back()) { self.moved.pop(); } else { self.moved.push(s); } }
+
+    /// The files of notes that moved along with frames since this was last asked.
+    pub fn followed(&mut self) -> Vec<String> { std::mem::take(&mut self.followed) }
+
+    fn remember(&mut self, before: Scene, shift: Option<Shift>) {
+        self.undo.push(Step { scene: before, notes: self.notes.clone(), shift });
         if self.undo.len() > UNDO { self.undo.remove(0); }
         self.redo.clear();
     }
@@ -342,6 +360,7 @@ impl Editor {
                 let i = self.at();
                 let l = &mut self.scene.layers[i];
                 let Some(k) = l.key_index(self.frame) else { return Err(NOTHING.into()) };
+                self.shift = Some(Shift { layer: l.id.clone(), at: self.frame.saturating_add(1), by: count.into() });
                 l.keys[k + 1..].iter_mut().for_each(|k| k.at = k.at.saturating_add(count));
                 // The last drawing lasts until the scene ends.
                 let end = if k + 1 == l.keys.len() { self.scene.length.saturating_add(count) } else { l.keys[l.keys.len() - 1].at };
@@ -357,6 +376,8 @@ impl Editor {
                 let spare = next.map_or(self.scene.length.saturating_sub(ends), |n| n - at - 1);
                 if spare == 0 { return Err(if next.is_none() && ends > at { "The scene cannot get shorter: another layer has a drawing on its last frame." } else { "This drawing lasts one frame already." }.into()) }
                 let count = count.min(spare);
+                // The same ones that adding would put in.
+                self.shift = Some(Shift { layer: l.id.clone(), at: (next.unwrap_or(self.scene.length + 1) - count).min(self.frame + 1), by: -i64::from(count) });
                 l.keys[k + 1..].iter_mut().for_each(|k| k.at -= count);
                 if next.is_none() { self.scene.length -= count; }
                 // The playhead stays on the same drawing.
@@ -413,8 +434,8 @@ impl Editor {
                 let ids = std::mem::take(&mut self.selected);
                 self.drawing()?.retain(|s| !ids.contains(&s.id));
             }
-            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { let now = self.swap(s); self.redo.push(now); self.read_art(); } }
-            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { let now = self.swap(s); self.undo.push(now); self.read_art(); } }
+            Command::Undo {} => { self.cancel(); if let Some(s) = self.undo.pop() { if let Some(m) = &s.shift { self.shifted(m.back()); } let now = self.swap(s); self.redo.push(now); self.read_art(); } }
+            Command::Redo {} => { self.cancel(); if let Some(s) = self.redo.pop() { if let Some(m) = &s.shift { self.shifted(m.clone()); } let now = self.swap(s); self.undo.push(now); self.read_art(); } }
             Command::Save {} => return self.save(false),
             Command::Overwrite {} => return self.save(true),
             Command::Reload {} => return self.reload(),
@@ -431,12 +452,12 @@ impl Editor {
     }
 
     /// Puts another scene with its comments in the place of this one, and gives this one.
-    fn swap(&mut self, (scene, notes): (Scene, Arc<Notes>)) -> (Scene, Arc<Notes>) { (std::mem::replace(&mut self.scene, scene), std::mem::replace(&mut self.notes, notes)) }
+    fn swap(&mut self, s: Step) -> Step { Step { scene: std::mem::replace(&mut self.scene, s.scene), notes: std::mem::replace(&mut self.notes, s.notes), shift: s.shift } }
 
     fn save(&mut self, over: bool) -> Result<(), String> {
-        if !over && !self.dirty() { return Ok(()) }
+        if !over && !self.dirty() { self.moved.clear(); return Ok(()) }
         match self.project.write(&self.path, &scene_text::write(&self.path, &self.scene, &self.notes), (!over).then_some(self.stamp.as_str())) {
-            Ok(stamp) => { self.stamp = stamp; self.saved = self.scene.clone(); self.conflict = false; Ok(()) }
+            Ok(stamp) => { self.stamp = stamp; self.saved = self.scene.clone(); self.conflict = false; let moved = std::mem::take(&mut self.moved); if !moved.is_empty() { self.followed.extend(pins::follow(&self.project, &self.path, &moved)); } Ok(()) }
             Err(e) if e == CHANGED => { self.conflict = true; Ok(()) }
             Err(e) => Err(e),
         }
@@ -445,10 +466,11 @@ impl Editor {
     fn reload(&mut self) -> Result<(), String> {
         let (scene, notes, stamp) = self.project.noted(&self.path)?;
         self.cancel();
-        if scene != self.scene { let before = std::mem::replace(&mut self.scene, scene.clone()); self.remember(before); }
+        if scene != self.scene { let before = std::mem::replace(&mut self.scene, scene.clone()); self.remember(before, None); }
         // Only comments are new. That is no step, so undo must not bring the old ones back.
-        else if notes != *self.notes { for (s, n) in self.undo.iter_mut().chain(&mut self.redo) { *n = Arc::new(n.renew(s, &scene, &notes)); } }
+        else if notes != *self.notes { for s in self.undo.iter_mut().chain(&mut self.redo) { s.notes = Arc::new(s.notes.renew(&s.scene, &scene, &notes)); } }
         self.notes = Arc::new(notes);
+        self.moved.clear();
         self.read_art();
         (self.saved, self.stamp, self.conflict) = (scene, stamp, false);
         Ok(())
@@ -597,7 +619,7 @@ impl Editor {
     fn replace(&mut self, now: Vec<Shape>, moved: &mut bool) -> Result<(), String> {
         let before = (!*moved).then(|| self.scene.clone());
         for s in self.drawing()?.iter_mut() { if let Some(n) = now.iter().find(|n| n.id == s.id) { *s = n.clone(); } }
-        if let Some(b) = before { self.remember(b); *moved = true; }
+        if let Some(b) = before { self.remember(b, None); *moved = true; }
         Ok(())
     }
 
@@ -617,7 +639,7 @@ impl Editor {
         s.id = self.new_id();
         let (before, id) = (self.scene.clone(), s.id.clone());
         self.drawing()?.push(s);
-        self.remember(before);
+        self.remember(before, None);
         // Ready to be adjusted right away.
         (self.selected, self.tool) = (vec![id], if self.tool == Tool::Pencil { Tool::Pencil } else { Tool::Select });
         Ok(())

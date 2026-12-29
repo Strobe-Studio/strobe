@@ -101,6 +101,25 @@ async fn a_few_tools_reach_everything() {
     }
 }
 
+/// All that the shell can do with notes, and the picture of an area comes along.
+#[tokio::test]
+async fn notes_are_read_and_answered() {
+    let r = Room::new("notes");
+    let a = r.agent().await;
+    assert_eq!(a.says("strobe_notes", json!({})).await.trim_end(), "No open notes.");
+    let made = a.call("strobe_notes", json!({ "do": "add", "path": SCENE, "frame": 13, "area": "420,510,180,90", "text": "Too big." })).await;
+    let id = made.structured_content.unwrap()["id"].as_str().unwrap().to_owned();
+    assert!(a.says("strobe_notes", json!({})).await.contains(&format!("{id}   {SCENE}, frame 13, area 420, 510, 180, 90")));
+    let shown = a.call("strobe_notes", json!({ "do": "show", "id": id })).await;
+    let says = Agent::text(&shown);
+    assert!(says.contains("you, today ") && says.contains("Too big."), "{says}");
+    if !cannot(&says) { assert_eq!(pictures(&shown).len(), 1); }
+    a.says("strobe_notes", json!({ "do": "answer", "id": id, "text": "Smaller now.", "as": "Claude" })).await;
+    assert!(a.says("strobe_notes", json!({ "state": "answered" })).await.contains("Claude: Smaller now."));
+    assert!(a.says("strobe_notes", json!({ "do": "done", "id": id })).await.contains("Normally the person does this."));
+    assert_eq!(a.wrong("strobe_notes", json!({ "do": "show", "id": "zzzz" })).await["error"], "unknown-note");
+}
+
 #[tokio::test]
 async fn it_says_what_the_shell_says() {
     let r = Room::new("same");

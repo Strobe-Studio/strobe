@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs a command on a screen nobody sees, so its windows do not get in the way:
 #   bin/hidden nsh test --target linux App.test.tsx
-# For Play.test.tsx it holds the key 1 for a while when there is a file hold-a-key.txt in STROBE_PROJECT. That needs wtype.
+# For Play.test.tsx it holds the key 1 for a while when there is a file hold-a-key.txt in STROBE_PROJECT, and for Notes.test.tsx
+# the key that the file names, for longer. That needs wtype.
 # For Preferences.test.tsx it presses the keys that a file press-keys.txt there names, such as ctrl+shift+d.
 # Uses sway without a monitor. Without sway, or outside Linux, it runs the command as it is.
 set -euo pipefail
@@ -39,11 +40,13 @@ press() {
   WAYLAND_DISPLAY="$(cat "$dir/screen")" wtype -s 200 "${args[@]}" -k "${parts[-1]}" -s 100 || true
 }
 hold() {
+  local key
   while sleep 0.2; do
     if [ -s "$STROBE_PROJECT/press-keys.txt" ]; then press "$(cat "$STROBE_PROJECT/press-keys.txt")"; fi
     [ -f "$STROBE_PROJECT/hold-a-key.txt" ] || continue
+    key=$(cat "$STROBE_PROJECT/hold-a-key.txt")
     rm -f "$STROBE_PROJECT/hold-a-key.txt"
-    WAYLAND_DISPLAY="$(cat "$dir/screen")" wtype -s 500 -p Escape -P 1 -s 800 -p 1 -s 200 || true
+    WAYLAND_DISPLAY="$(cat "$dir/screen")" wtype -s 500 -p Escape -P "${key:-1}" -s "${key:+1}800" -p "${key:-1}" -s 200 || true
   done
 }
 if [ -n "${STROBE_PROJECT:-}" ] && command -v wtype >/dev/null; then hold & keys=$!; fi

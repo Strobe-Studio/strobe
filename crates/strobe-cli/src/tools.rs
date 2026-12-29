@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, history, map, render, saves, settings, skill, window};
+use crate::{flash, history, map, notes, render, saves, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -240,6 +240,27 @@ pub const TOOLS: &[Tool] = &[
         shell: &["strobe history", "strobe history scenes/first-bounce.scene.yaml", "strobe history lost"],
         more: history::MORE,
         run: |place, input| history::run(place, &input) },
+    Tool { name: "notes", about: "Lists the person's notes on words, frames and areas, and answers them.", group: Group::Change, changes: true, front: true,
+        input: || schema(&[], json!({
+            "do": { "type": "string", "enum": notes::WAYS, "description": "What to do. Left out: list." },
+            "id": { "type": "string", "description": "For show, answer and done: the note, such as 7k2q, as list gives it." },
+            "path": { "type": "string", "description": "With list: only the notes on this file. With add: the file, or the id of a note to go on with." },
+            "text": { "type": "string", "contentMediaType": TEXT, "description": "For answer: what you did, in one or two sentences. For add: what should be different." },
+            "as": { "type": "string", "description": "Who says it. Left out: agent with answer, and you with add." },
+            "state": { "type": "string", "enum": notes::STATES, "description": "With list: which ones. Left out: open." },
+            "words": { "type": "string", "description": "With add: the words in the file that it is about, just as they stand there." },
+            "line": { "type": "integer", "minimum": 1, "description": "With words that are there more than once: the line they are nearest to." },
+            "frame": { "type": "integer", "minimum": 1, "description": "With add: the frame that it is about, or the first of them." },
+            "to": { "type": "integer", "minimum": 1, "description": "With frame: the last frame." },
+            "layer": { "type": "string", "description": "With frame: only this layer, by its id or name." },
+            "area": { "type": "string", "description": "With frame: a part of the picture as x, y, width and height, such as 420,510,180,90." },
+            "shot": { "type": "string", "description": "With add: the id of a shot on a board." },
+            "cells": { "type": "string", "description": "With add: cells of a map as column, row, width and height, such as 10,4,20,12." },
+            "all": { "type": "boolean", "description": "With list: leaves none out, also when there are more than 20." } })),
+        example: r#"{"do":"add","path":"scenes/first-bounce.scene.yaml","frame":13,"text":"The sun is too big."}"#, args: &["do"],
+        shell: &["strobe notes", "strobe notes add scenes/first-bounce.scene.yaml --frame 13 'The sun is too big.'", "strobe notes add docs/game-design.md --words 'squashes flat' 'Flatter.'", "strobe notes scenes/first-bounce.scene.yaml"],
+        more: notes::MORE,
+        run: |place, input| notes::run(place, &input) },
     Tool { name: "settings", about: "Lists, reads, changes and checks the settings, yours and the project's.", group: Group::SetUp, changes: true, front: false,
         input: || schema(&[], json!({
             "do": { "type": "string", "enum": settings::WAYS, "description": "What to do. Left out: show what is not the default." },
@@ -373,7 +394,7 @@ fn yes(input: &Value, name: &str) -> bool { input[name] == true }
 // --- Looking -----------------------------------------------------------------------------
 
 /// Makes sure that a file is there. If not: the nearest one, and how to see them all.
-fn there(p: &Project, path: &str) -> Result<(), Wrong> {
+pub(crate) fn there(p: &Project, path: &str) -> Result<(), Wrong> {
     let full = p.resolve(path).map_err(|e| Wrong::new("outside", e, Some("Paths begin in the project's folder, such as docs/game-design.md.".into())))?;
     if full.is_dir() { return Err(Wrong::new("no-file", format!("{path} is a folder."), Some(format!("See: strobe files {path}")))) }
     if full.exists() { return Ok(()) }
@@ -384,7 +405,7 @@ fn there(p: &Project, path: &str) -> Result<(), Wrong> {
     Err(Wrong::new("no-file", format!("There is no {path}.{near}"), Some("See: strobe files".into())))
 }
 
-fn scene(p: &Project, path: &str) -> Result<(Scene, String), Wrong> {
+pub(crate) fn scene(p: &Project, path: &str) -> Result<(Scene, String), Wrong> {
     there(p, path)?;
     if !matches!(kind(path), "scene" | "clip") { return Err(Wrong::new("not-a-scene", format!("{path} is not a scene or a clip."), Some("See: strobe files --kind scene".into()))) }
     Ok(p.scene(path).map_err(|e| if e.contains(path) { e } else { format!("{path}: {e}") })?)

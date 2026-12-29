@@ -112,7 +112,7 @@ pub const HIT: &str = "hit";
 pub fn shown<'a>(scene: &'a Scene, now: Now, deep: usize, size: [f32; 2], values: &Values) -> Vec<(Shape, Place<'a>)> { laid(scene, now, deep, size, values, |l| !l.hidden && l.name != HIT) }
 
 /// The same for a scene or clip that is being edited, with its layer called hit.
-pub(crate) fn edited(scene: &Scene, now: Now) -> Vec<(Shape, Place<'_>)> { laid(scene, now, 0, scene.size, &Values::new(), |l| !l.hidden) }
+pub(crate) fn edited<'a>(scene: &'a Scene, now: Now, values: &Values) -> Vec<(Shape, Place<'a>)> { laid(scene, now, 0, scene.size, values, |l| !l.hidden) }
 
 /// What is on the layer called hit, on this frame or else on its first drawing. None: there is no such layer, or nothing on it.
 pub fn hit_area<'a>(scene: &'a Scene, mut now: Now, deep: usize, size: [f32; 2], values: &Values) -> Option<Vec<(Shape, Place<'a>)>> {

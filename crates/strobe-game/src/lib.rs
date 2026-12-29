@@ -17,5 +17,5 @@ pub use input::{Finger, Input, Key, Pad};
 pub use node::Prop;
 pub use serde_json::Value;
 pub use sounds::Sound;
-pub use words::{apart, hint};
+pub use words::{apart, hint, near};
 pub use world::{Files, From, How, Id, News, World};

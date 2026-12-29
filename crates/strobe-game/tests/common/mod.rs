@@ -58,6 +58,10 @@ pub fn open(files: &[(&str, Scene)], code: &[(&str, &str)]) -> Result<Game, Trou
         if file.starts_with("library/") { memory.library.clips.insert(file.clone(), Arc::new(scene.clone())); }
         memory.files.insert(file, Arc::new(scene.clone()));
     }
+    if memory.files.values().any(|s| s.texts().next().is_some()) {
+        memory.library.styles = strobe_core::project::usual_styles();
+        assert!(memory.library.fonts().add(strobe_core::project::FONT.0, strobe_core::project::FONT.1.into()));
+    }
     for (path, text) in code { if path.ends_with(".map.yaml") { memory.library.maps.insert((*path).into(), Arc::new(strobe_core::maps::read_map(text).unwrap())); } else if path.ends_with(".tiles.csv") { memory.library.tiles.insert((*path).into(), Arc::new(TileSet::parse(text).unwrap())); } else if path.ends_with(".ts") { put(path, text); } else if path.starts_with("audio/") || path.starts_with("music/") { memory.sounds.insert((*path).into(), text.parse().unwrap()); } else { memory.texts.insert((*path).into(), (*text).into()); } }
     let p = program(&Project::open(dir.0.to_str().unwrap()).unwrap());
     assert_eq!(p.wrong, []);

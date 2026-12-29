@@ -8,6 +8,7 @@ use std::sync::Arc;
 use strobe_player::format::{color, every};
 use strobe_player::hit::{far, hits, off_line};
 use strobe_player::play::{Now, Place};
+use strobe_player::settings::{self, tied};
 use strobe_player::tween::shapes_at;
 use strobe_player::{Library, Ease, Key, Kind, Layer, Painter, Scene, Shape, Values};
 
@@ -491,10 +492,12 @@ impl Editor {
             self.drag = Some(Drag::Handle { handle, was: s, moved: false });
             return Ok(());
         }
+        // As it is drawn: what a tie hides cannot be pressed.
+        let values = settings::of(&self.scene, &Values::new());
         let hit = self.scene.layers.iter().rev().filter(|l| !l.hidden && !l.locked)
             .find_map(|l| {
                 let place = Place { now: self.now(), layer: l.key_index(self.frame).map(|k| (l, k)), deep: 0 };
-                shapes_at(l, self.frame).into_iter().rev().find(|s| hits(s, place, p, 4.0 * unit, &self.art, &Values::new())).map(|s| (l.id.clone(), s.id))
+                shapes_at(l, self.frame).into_iter().rev().find(|s| tied(s, &values).is_some_and(|s| hits(&s, place, p, 4.0 * unit, &self.art, &values))).map(|s| (l.id.clone(), s.id))
             });
         let Some((layer, id)) = hit else { if !shift { self.selected.clear(); } return Ok(()) };
         if layer != self.layer { self.layer = layer; self.selected.clear(); }

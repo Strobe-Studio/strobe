@@ -15,9 +15,11 @@ pub fn apart(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// " Did you mean Ball?", or nothing when no name is near. At least one letter has to be the same.
-pub fn hint<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> String {
+/// The name that somebody may have meant, if one is near. At least one letter has to be the same.
+pub fn near<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     names.map(|n| (apart(&n.to_lowercase(), &word.to_lowercase()), apart(n, word), n))
-        .filter(|(d, _, n)| *d <= 2 && *d < n.rsplit('/').next().unwrap_or("").chars().count()).min()
-        .map_or(String::new(), |(_, _, n)| format!(" Did you mean {n}?"))
+        .filter(|(d, _, n)| *d <= 2 && *d < n.rsplit('/').next().unwrap_or("").chars().count()).min().map(|(_, _, n)| n)
 }
+
+/// " Did you mean Ball?", or nothing when no name is near.
+pub fn hint<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> String { near(word, names).map_or(String::new(), |n| format!(" Did you mean {n}?")) }

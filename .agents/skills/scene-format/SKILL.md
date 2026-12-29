@@ -22,6 +22,7 @@ The format is `crates/strobe-player/src/format.rs`. Files are YAML that a person
 2. `tween.rs`: what happens between two keys.
 3. `paint.rs` or `art.rs`: how it is drawn. Editor, video export and web must look the same, so draw it only here.
    What a clip's instance shows is worked out in `play::open` (layers, tween, pins, ties), which drawing and pointer hits share.
+   A text's `{name}` is replaced in `words.rs`, just before the text is laid out (`Library::lay_with`), with the settings that the painter carries.
    A running game (`strobe-game`) keeps its own clocks and uses `play::beat` and `play::lay`; both draw through `Painter::contents`.
 4. `strobe-core/src/scene_text.rs`: a new list whose entries each get a line goes into `ROWS`. A new field needs nothing.
 5. `strobe-core/src/editor.rs`: the command, with undo. One drag is one undo step.

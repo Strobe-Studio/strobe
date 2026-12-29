@@ -363,3 +363,28 @@ fn a_thousand_moves() {
     let (with, without) = (time("  start() { this.to({ x: 500 }, 1000); }"), time(""));
     println!("{with:?} a step with 1,000 moves, {without:?} without");
 }
+
+#[test]
+fn a_number_flies_up_and_fades() {
+    let text = Shape { text: Some("+{value}".into()), fill: Some("#000000".into()), ..Shape::new("t", Kind::Text, 0.0, 0.0, 100.0, 40.0) };
+    let number = with_settings(holding(std::slice::from_ref(&text)), json!([{ "name": "value", "type": "number", "value": 1 }]));
+    let code = scene_class("  start() { this.add(\"Number\", { x: 50, y: 50, name: \"n\", set: { value: 25 } }).to({ y: 20, alpha: 0 }, 0.5, { ease: \"linear\" }); }");
+    let mut g = game(&[("scenes/main", holding(&[])), ("Number", number)], &[("scenes/main.ts", &code)]);
+    let mut p = Painter::new();
+    let mut look = |g: &mut Game| {
+        g.world().paint(&mut p, 100.0, 100.0);
+        let v = &p.mesh.vertices;
+        (v.len(), v.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min), v.first().map_or(0.0, |v| v.color[3]))
+    };
+    well(&mut g, 1);
+    let first = look(&mut g);
+    well(&mut g, 14);
+    let half = look(&mut g);
+    // The same letters, higher and half seen through.
+    assert!(first.0 > 0 && first.0 == half.0, "{first:?} {half:?}");
+    assert!((first.1 - half.1 - 14.0).abs() < 1.1 && first.2 > 0.9 && (half.2 - 0.5).abs() < 0.05, "{first:?} {half:?}");
+    let id = child(&mut g, "n");
+    assert_eq!(g.world().values(id)["value"], 25);
+    well(&mut g, 20);
+    assert_eq!(look(&mut g).0, 0);
+}

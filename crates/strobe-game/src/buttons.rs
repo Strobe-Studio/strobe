@@ -135,7 +135,7 @@ impl World {
         let root = &stage.0[&0];
         if !root.visible() || root.kept(crate::Prop::Alpha).is_some_and(|a| a <= 0.0) { return None }
         let library = shelf.library(&mut **files, &root.file);
-        hit::front(stage, &root.clip.scene, root.beat.now, &root.own, &library, p, &mut |s| is(stage, s))
+        hit::front(stage, &root.clip.scene, root.beat.now, &root.values, &library, p, &mut |s| is(stage, s))
     }
 
     /// The mouse and fingers let go, without a word, of what is not in an instance. None: of everything.

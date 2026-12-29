@@ -248,6 +248,20 @@ fn instances_of_one_clip_have_colours_of_their_own() {
 }
 
 #[test]
+fn buttons_have_labels_of_their_own() {
+    let clip = Scene::parse(r##"{"strobe":1,"name":"Button","size":[64,20],"fps":24,"length":1,"settings":[{"name":"label","type":"text","value":"OK"}],
+        "layers":[{"id":"l","name":"L","keys":[{"at":1,"shapes":[{"id":"words","kind":"text","x":0,"y":0,"w":64,"h":20,"text":"{label}","fill":"#000000"}]}]}]}"##).unwrap();
+    let mut library = Library::default();
+    assert!(library.fonts().add("fonts/Inter.ttf", std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../strobe-core/template/fonts/Inter.ttf")).unwrap().into()));
+    library.styles = strobe_player::Styles::parse(&serde_json::json!({ "strobe": 1, "styles": [{ "name": "Text", "font": "fonts/Inter.ttf", "size": 16 }] })).unwrap();
+    library.clips.insert("Button.clip.json".into(), Arc::new(clip));
+    let button = |label: &str| { let (library, label) = (&library, label.to_owned()); move |p: &mut Painter| p.shape(&Shape { src: Some("Button.clip.json".into()), set: [("label".to_owned(), label.as_str().into())].into(), ..Shape::new("b", Kind::Clip, 0.0, 0.0, 64.0, 20.0) }, library) };
+    let [play, quit, again] = draw([&button("Play"), &button("Quit"), &button("Play")]);
+    assert!(play.0 != quit.0 && play.0 == again.0);
+    assert!(play.0.iter().any(|b| *b < 50));
+}
+
+#[test]
 fn letters_have_holes_and_hold_a_picture() {
     let font = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../strobe-core/template/fonts/Inter.ttf")).unwrap();
     let (s, mut library) = pixels();

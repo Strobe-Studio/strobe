@@ -112,7 +112,7 @@ An instance keeps in `set` only what differs from the clip's own values. The sec
 
 | `type` | `value` |
 |---|---|
-| `text` | Text. Nothing shows it yet. |
+| `text` | Text. A shape of the kind `text` shows it with `text: "{label}"`, see Text in the scenes skill. |
 | `number` | A number, within `min` and `max` when they are given. |
 | `yesno` | `true` or `false`. |
 | `color` | A color, in quotes: `"#ff8800"`. |

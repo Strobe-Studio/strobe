@@ -9,33 +9,41 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use strobe_map::{Map, TileSet};
 use crate::format::Shape;
+use crate::settings::Values;
 use crate::text::{self, Fonts, Laid, Styles};
+use crate::words::{Names, filled};
 
 /// The files a scene and its clips use, by the name the scene gives them.
 #[derive(Clone, Default)]
 pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>>, pub clips: HashMap<String, Arc<Scene>>,
     pub maps: HashMap<String, Arc<Map>>, pub tiles: HashMap<String, Arc<TileSet>>,
     pub styles: Styles,
+    /// The project's named values, which any text can show.
+    pub names: Names,
     /// Copies of a library have the same fonts, and what one has laid out is there for all.
     pub fonts: Arc<Mutex<Fonts>> }
 
 impl Library {
     pub fn fonts(&self) -> MutexGuard<'_, Fonts> { self.fonts.lock().unwrap_or_else(|e| e.into_inner()) }
 
-    /// The words of a text as outlines. None: there is nothing to draw it with.
-    pub fn lay(&self, s: &Shape) -> Option<Arc<Laid>> {
+    /// The words of a text that is in no scene or clip as outlines. None: there is nothing to draw it with.
+    pub fn lay(&self, s: &Shape) -> Option<Arc<Laid>> { self.lay_with(s, &Values::new()) }
+
+    /// The same, with the settings of what the text is in. The words that are kept are the finished ones.
+    pub fn lay_with(&self, s: &Shape, values: &Values) -> Option<Arc<Laid>> {
         let mut look = text::look(&self.styles, s);
         let mut fonts = self.fonts();
         // Without its own font it is written in the usual one.
         if !look.font.as_ref().is_some_and(|f| fonts.has(f)) { look.font = self.styles.find(text::USUAL).and_then(|s| s.letters.font.clone()); }
         if !look.fonts().any(|f| fonts.has(f)) { return None }
-        Some(fonts.lay(s.text.as_deref()?, &look, s.fit, [s.w, s.h]))
+        Some(fonts.lay(&filled(s.text.as_deref()?, values, &self.names), &look, s.fit, [s.w, s.h]))
     }
 
-    /// Takes over the styles and fonts of another one, where it has none.
+    /// Takes over the styles, named values and fonts of another one, where it has none.
     pub fn letters_from(&mut self, other: &Library) {
         if Arc::ptr_eq(&self.fonts, &other.fonts) { return }
         if self.styles.list.is_empty() { self.styles = other.styles.clone(); }
+        if self.names.is_empty() { self.names = other.names.clone(); }
         let theirs: Vec<_> = other.fonts().files().map(|(p, b)| (p.to_owned(), b.clone())).collect();
         let mut fonts = self.fonts();
         for (path, bytes) in theirs { if !fonts.has(&path) { fonts.add(&path, bytes); } }

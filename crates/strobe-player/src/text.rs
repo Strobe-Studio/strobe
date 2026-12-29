@@ -654,6 +654,61 @@ mod tests {
         assert!(hit::hits(&s, play::Place::LOOSE, [15.0, 55.0], 0.0, &l, &crate::Values::new()) && !hit::hits(&s, play::Place::LOOSE, [5.0, 55.0], 0.0, &l, &crate::Values::new()));
     }
 
+    fn setting(name: &str, kind: &str, value: Value) -> crate::Setting { serde_json::from_value(json!({ "name": name, "type": kind, "value": value })).unwrap() }
+    fn label() -> crate::Setting { setting("label", "text", json!("Button")) }
+    /// The corners of what is drawn.
+    fn seen(draw: impl FnOnce(&mut Painter)) -> Vec<[f32; 2]> {
+        let mut p = Painter::new();
+        p.begin([0.0; 2], 1.0);
+        draw(&mut p);
+        p.mesh.vertices.iter().map(|v| v.pos).collect()
+    }
+
+    #[test]
+    fn a_scene_shows_its_own_values_or_those_it_is_given() {
+        let l = library();
+        let mut s = scene(vec![words("Score {score:,}", 300.0, 40.0), Shape { id: "debug".into(), tie: [("show".into(), "debug".into())].into(), y: 90.0, ..words("Debug", 300.0, 40.0) }]);
+        s.settings = vec![setting("score", "number", json!(12500)), setting("debug", "yesno", json!(false))];
+        let plain = |text: &str| seen(|p| p.shape(&words(text, 300.0, 40.0), &l));
+        let with = |set: Value| seen(|p| p.scene_with(&s, 1, &l, &serde_json::from_value(set).unwrap()));
+        let own = seen(|p| p.scene(&s, 1, &l));
+        assert_eq!(own, plain("Score 12,500"));
+        assert_eq!(seen(|p| p.edited(&s, crate::Now { frame: 1, passed: 0, fps: 24.0 }, &l)), own);
+        assert_eq!(with(json!({ "score": 7 })), plain("Score 7"));
+        assert_ne!(own, plain("Score 7"));
+        // What does not fit is as if it were not there. A tie follows the settings of the scene too.
+        assert_eq!(with(json!({ "score": "many", "more": 1 })), own);
+        assert!(with(json!({ "debug": true })).len() > own.len());
+        // The same words are laid out once, also when the text is written in another way.
+        let values = crate::settings::of(&s, &Default::default());
+        assert!(Arc::ptr_eq(&l.lay_with(&words("Score {score:,}", 300.0, 40.0), &values).unwrap(), &l.lay(&words("Score 12,500", 300.0, 40.0)).unwrap()));
+    }
+
+    #[test]
+    fn a_clip_shows_the_values_of_its_instance() {
+        let mut l = library();
+        let mut button = Scene { settings: vec![label()], length: 3, background: String::new(), ..scene(vec![words("{label}", 100.0, 40.0)]) };
+        button.layers[0].keys = (1..=3).map(|at| Drawing { at, tween: None, shapes: vec![Shape { y: at as f32, ..words("{label}", 100.0, 40.0) }] }).collect();
+        button.labels = serde_json::from_value(json!([{ "at": 1, "name": "up" }, { "at": 2, "name": "over" }, { "at": 3, "name": "down" }])).unwrap();
+        let size = button.size;
+        l.clips.insert("library/Button.clip.yaml".into(), Arc::new(button));
+        let on = |more: Value| { let mut s = json!({ "id": "b", "kind": "clip", "x": 0, "y": 0, "w": size[0], "h": size[1], "src": "library/Button.clip.yaml" }); s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); serde_json::from_value::<Shape>(s).unwrap() };
+        for first in 1..=3 {
+            let text = |t: &str| seen(|p| p.shape(&Shape { y: first as f32, ..words(t, 100.0, 40.0) }, &l));
+            assert_eq!(seen(|p| p.shape(&on(json!({ "play": "hold", "first": first, "set": { "label": "Play" } })), &l)), text("Play"), "frame {first}");
+            assert_eq!(seen(|p| p.shape(&on(json!({ "play": "hold", "first": first })), &l)), text("Button"), "frame {first}");
+        }
+        // It does not see what is around it, unless that is passed on.
+        let around = |s: Shape| { let s = Scene { settings: vec![setting("label", "text", json!("Outside"))], ..scene(vec![s]) }; seen(|p| p.scene(&s, 1, &l)) };
+        let text = |t: &str| seen(|p| p.shape(&Shape { y: 1.0, ..words(t, 100.0, 40.0) }, &l));
+        assert_eq!(around(on(json!({}))), text("Button"));
+        assert_eq!(around(on(json!({ "tie": { "set.label": "label" } }))), text("Outside"));
+        // A named value is seen everywhere, and a setting goes before it.
+        l.names = [("LEVEL".to_owned(), 3.0), ("label".to_owned(), 4.0)].into();
+        assert_eq!(seen(|p| p.shape(&words("{LEVEL:00}", 90.0, 40.0), &l)), seen(|p| p.shape(&words("03", 90.0, 40.0), &l)));
+        assert_eq!(seen(|p| p.shape(&on(json!({})), &l)), seen(|p| p.shape(&Shape { y: 1.0, ..words("Button", 100.0, 40.0) }, &l)));
+    }
+
     #[test]
     fn a_line_goes_around_a_letter_and_not_through_it() {
         let mut f = fonts();

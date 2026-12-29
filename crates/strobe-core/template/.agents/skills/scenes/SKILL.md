@@ -139,6 +139,43 @@ There are no cameras yet. Do not invent fields for them.
 - The box cuts nothing off: words that need more room stick out below. Look at a picture.
 - In a tween, place, size, turn, colors and the `size` and `spacing` of the letters change together. The words change on the next key. Text turns into no other kind of shape: it fades.
 
+**Text that shows a value** has the name of a setting in braces. The settings are those of the file the text is in, for a clip as each instance fills them in:
+
+```yaml
+strobe: 1
+name: Score
+size: [1280, 720]
+fps: 24
+length: 24
+settings:
+  - {name: score, type: number, value: 12500}
+  - {name: left, type: number, value: 65}
+layers:
+  - id: layer-1
+    name: Score
+    keys:
+      - at: 1
+        shapes:
+          - {id: score, kind: text, x: 20, y: 20, w: 300, h: 30, text: "Score {score:,}  {left:m:ss}", fill: "#1f2430"}
+```
+
+| Written | Value | Shows |
+|---|---|---|
+| `{score}` | 12500 | 12500 |
+| `{score:,}` | 12500 | 12,500 |
+| `{score:0000}` | 42 | 0042 |
+| `{price:0.00}` | 4.5 | 4.50 |
+| `{price:,0.00}` | 1234.5 | 1,234.50 |
+| `{left:m:ss}` | 65.4 seconds | 1:05 |
+| `{left:h:mm:ss}` | 3725 | 1:02:05 |
+| `{{` and `}}` | | { and } |
+
+- There are no other ways to write a number. A `yesno` shows `yes` or `no`. A `picture`, `clip` or `sound` cannot be shown in a text.
+- The scene's own `settings` hold sample values for live data: the editor and a video show them, a game begins with them, and its code changes them: `this.score = 10`. Shapes of the scene can be tied to them too, as in a clip.
+- A clip does not see the scene's settings. Pass one on: `tie: {set.score: score}` on the instance.
+- **Make one Button clip with a `label`, not a clip for each word:** `text: "{label}"` in the clip, and `set: {label: Play}` on the instance.
+- A name that is no setting is shown as it is written, braces and all, and `strobe check` tells.
+
 The styles are in `fonts/styles.yaml`, one file for the whole project:
 
 ```yaml

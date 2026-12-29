@@ -27,6 +27,8 @@ What steps 200 to 290 build. The pictures are `ui-mockup.html#font` and `#board`
 2. a setting of the scene itself. A scene lists `{"name":"score","type":"number","value":0}` like a clip does; the value is what the editor shows, and game code changes it with `this.score = 10`;
 3. a named value of the project's tables, such as `{LEVEL}`.
 
+A clip does not see the settings of the scene: they are passed on with `tie`. Shapes of a scene can be tied to its settings as in a clip, and the editor draws, and lets you press, only what those ties show.
+
 A name nobody knows is shown as it is written, and `strobe check` reports it. `{{` is a plain `{`. After a colon comes how to write a number: `{score:,}` 12,500; `{score:0000}` 0042; `{price:0.00}` 4.50; `{left:m:ss}` 1:05.
 
 **Growing.** A clip can say `"grow":{"text":"label","across":24}`: it gets wider until that text and 24 units on each side fit. `down` does the same for height, for speech bubbles. The instance's own size is the smallest it gets, its pivot stays where it is, and pins place the rest. So one button serves every word and every language.

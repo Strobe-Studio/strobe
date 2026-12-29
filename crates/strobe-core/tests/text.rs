@@ -122,6 +122,45 @@ fn check_looks_at_texts() {
 }
 
 #[test]
+fn check_looks_at_the_values_in_texts() {
+    let (_d, p) = Dir::new("values");
+    let settings = |all: &str| serde_json::from_str::<Vec<strobe_player::Setting>>(all).unwrap();
+    let mut s = Scene::new("Button");
+    s.settings = settings(r#"[{"name":"label","type":"text","value":"漢"},{"name":"icon","type":"clip","value":null},{"name":"loud","type":"yesno","value":true}]"#);
+    s.layers[0].keys[0].shapes = vec![words("words", "{lable} {label} {loud} {{lable}}", None), words("far", "{score:,}", None), words("wrong", "{icon}", None)];
+    p.write(CLIP, &scene_text::write(CLIP, &s, &Default::default()), None).unwrap();
+    // Reading sees one file only and finds nothing wrong.
+    assert!(p.scene(CLIP).is_ok());
+    assert_eq!(says(&p), [
+        "library/Button.clip.yaml: the fonts of the style Text do not have 漢. Add a font that does to its \"also\"",
+        "library/Button.clip.yaml: the text far shows {score}, but there is no such setting.",
+        "library/Button.clip.yaml: the text words shows {lable}, but there is no such setting. Did you mean {label}?",
+        "library/Button.clip.yaml: the text wrong shows {icon}, which is a clip. A text shows only text, number, yesno, color and choice",
+    ]);
+}
+
+#[test]
+fn the_stage_shows_what_the_settings_say() {
+    let (_d, p) = Dir::new("ties");
+    let mut s = Scene::new("Test");
+    s.settings = serde_json::from_str(r#"[{"name":"debug","type":"yesno","value":false}]"#).unwrap();
+    let tied = Shape { fill: Some("#ff0000".into()), tie: [("show".into(), "debug".into())].into(), ..Shape::new("box", Kind::Rect, 0.0, 0.0, 300.0, 300.0) };
+    s.layers[0].keys[0].shapes = vec![tied];
+    for (on, id) in [(false, 0), (true, 1)] {
+        s.settings[0].value = on.into();
+        let path = format!("scenes/s{id}.scene.yaml");
+        p.write(&path, &scene_text::write(&path, &s, &Default::default()), None).unwrap();
+        let mut e = Editor::open(p.clone(), &path, Default::default()).unwrap();
+        let mut painter = strobe_player::Painter::new();
+        e.paint(&mut painter, 1000.0, 800.0, 1.0, [0.0; 3], None);
+        assert_eq!(painter.mesh.vertices.iter().any(|v| v.color == [1.0, 0.0, 0.0, 1.0]), on);
+        // What cannot be seen cannot be pressed.
+        e.run(serde_json::from_str(r#"{"do":"pointer","phase":"down","x":200,"y":300,"w":1000,"h":800}"#).unwrap()).unwrap();
+        assert_eq!(e.state()["selected"], id);
+    }
+}
+
+#[test]
 fn a_game_has_the_letters_of_its_scene_and_clips() {
     let (_d, p) = Dir::new("game");
     put(&p, CLIP, vec![words("label", "OK", None)]);

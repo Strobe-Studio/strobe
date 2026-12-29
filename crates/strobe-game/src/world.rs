@@ -337,7 +337,7 @@ impl World {
         let library = &*self.shelf.library(&mut *self.files, &root.file);
         let alpha = root.kept(Prop::Alpha).unwrap_or(1.0) as f32;
         if alpha < 1.0 { p.push(alpha, Default::default()); }
-        p.living(&self.stage, scene, root.beat.now, &root.own, library);
+        p.living(&self.stage, scene, root.beat.now, &root.values, library);
         if alpha < 1.0 { p.pop(); }
     }
 
@@ -618,16 +618,14 @@ impl World {
         let clip = n.clip.scene.clone();
         let mut found = vec![];
         if n.deep < DEPTH {
-            // Until code sets one, a scene's settings do nothing to its shapes, as in a film.
-            let around = if id == 0 { &n.own } else { &n.values };
             let [w, h] = n.size().map(|v| v as f32);
             let mut lists = 0;
             let size = Shape { inside: vec![], ..Shape::new("", Kind::Clip, 0.0, 0.0, w, h) };
-            for (s, place) in play::lay(&clip, &size, n.beat.now, n.deep, around, true).1 {
-                if let Some((layer, key)) = place.layer { gather(Cow::Owned(s), layer, key, 0, Transform::identity(), &mut lists, around, &mut found); }
+            for (s, place) in play::lay(&clip, &size, n.beat.now, n.deep, &n.values, true).1 {
+                if let Some((layer, key)) = place.layer { gather(Cow::Owned(s), layer, key, 0, Transform::identity(), &mut lists, &n.values, &mut found); }
             }
         }
-        let around = if id == 0 { n.own.clone() } else { n.values.clone() };
+        let around = n.values.clone();
         let was = std::mem::take(&mut n.children);
         let barred = std::mem::take(&mut n.barred);
         for Found { shape, layer, key, list, way } in found {

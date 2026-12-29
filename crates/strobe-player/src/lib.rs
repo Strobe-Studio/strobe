@@ -13,6 +13,7 @@ pub mod play;
 pub mod settings;
 pub mod text;
 pub mod tween;
+pub mod words;
 
 pub use lyon::math::{Transform, point};
 pub use art::{Art, Library};

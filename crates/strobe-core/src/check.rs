@@ -7,7 +7,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{Library, text::{self, Fit}, names::{both, stem}, Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
+use strobe_game::near;
+use strobe_player::{Library, text::{self, Fit}, names::{both, stem}, Kind, Scene, Setting, Shape, Type, format::every, settings::{self as filling, reachable, reserved}, tween::shapes_at, words::{Names, Piece, pieces}};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -120,11 +121,13 @@ pub fn check(project: &Project) -> Vec<Finding> {
         match read { Ok(b) => if !library.fonts().add(name, b) { say(name, None, NO_FONT.into()); }, Err(e) => if missing(name).is_none() { say(name, None, e); } }
     }
     for (path, (_, scene)) in &scenes {
+        let values = filling::of(scene, &Default::default());
         let (mut unknown, mut lacks) = (BTreeSet::new(), BTreeMap::<&str, BTreeSet<char>>::new());
         for s in scene.texts() {
+            unknown.extend(shows(s, scene, &library.names));
             let style = s.style.as_deref().unwrap_or(text::USUAL);
             if s.style.is_some() && library.styles.find(style).is_none() { unknown.insert(format!("{} uses the style {style}, which {STYLES} does not have", s.id)); }
-            if let Some(l) = library.lay(&Shape { fit: Fit::Line, ..s.clone() }) && !l.missing.is_empty() { lacks.entry(style).or_default().extend(&l.missing); }
+            if let Some(l) = library.lay_with(&Shape { fit: Fit::Line, ..s.clone() }, &values) && !l.missing.is_empty() { lacks.entry(style).or_default().extend(&l.missing); }
         }
         for e in unknown { say(path, None, e); }
         for (style, chars) in lacks { say(path, None, format!("the fonts of the style {style} do not have {}. Add a font that does to its \"also\"", chars.iter().map(char::to_string).collect::<Vec<_>>().join(" "))); }
@@ -154,6 +157,23 @@ pub fn check(project: &Project) -> Vec<Finding> {
     }
     out.sort();
     out
+}
+
+/// What is wrong with the values that a text shows: a name that nobody knows, or one of a setting that is no words.
+fn shows(s: &Shape, scene: &Scene, names: &Names) -> BTreeSet<String> {
+    let can = |s: &&Setting| !matches!(s.kind, Type::Picture | Type::Clip | Type::Sound);
+    pieces(s.text.as_deref().unwrap_or_default()).into_iter().filter_map(|p| {
+        let Piece::Value { name, .. } = p else { return None };
+        match scene.settings.iter().find(|o| o.name == name) {
+            Some(o) if can(&o) => None,
+            Some(o) => Some(format!("the text {} shows {{{name}}}, which is a {}. A text shows only text, number, yesno, color and choice", s.id, o.kind.word())),
+            None if names.contains_key(name) => None,
+            None => {
+                let meant = near(name, scene.settings.iter().filter(can).map(|o| o.name.as_str()).chain(names.keys().map(String::as_str)));
+                Some(format!("the text {} shows {{{name}}}, but there is no such setting.{}", s.id, meant.map_or(String::new(), |n| format!(" Did you mean {{{n}}}?"))))
+            }
+        }
+    }).collect()
 }
 
 /// What is wrong with what a scene or clip fills in on its instances. Also the values that are words there, which are

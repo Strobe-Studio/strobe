@@ -316,7 +316,7 @@ fn settings_are_passed_on_at_once() {
     let d = w.child(0, "dialog").unwrap();
     let ok = w.child(d, "button").unwrap();
     assert_eq!((w.values(ok)["label"].as_str(), w.values(0)["sky"].as_str()), (Some("OK"), Some("#ffffff")));
-    assert_eq!(colors(&mut w), ["#112233", "#0000ff"]);
+    assert_eq!(colors(&mut w), ["#ffffff", "#0000ff"]);
     w.set_value(d, "okLabel", json!("Fine")).unwrap();
     w.set_value(d, "color", json!("#00ff00")).unwrap();
     w.set_value(0, "sky", json!("#00ffff")).unwrap();
@@ -337,6 +337,39 @@ fn settings_are_passed_on_at_once() {
     assert_eq!(frame(&w, star), 3);
     w.set_value(ok, "icon", Value::Null).unwrap();
     assert_eq!((w.news().last(), w.children(ok).len()), (Some(&News::Gone(star)), 0));
+}
+
+fn words(id: &str, text: &str, y: f32) -> Shape { Shape { text: Some(text.into()), fill: Some("#000000".into()), ..Shape::new(id, Kind::Text, 0.0, y, 100.0, 30.0) } }
+
+#[test]
+fn texts_show_the_settings_as_they_are_now() {
+    let number = |name: &str| setting(json!([{"name":name,"type":"number","value":5}]));
+    let clip = Scene { settings: number("value"), ..timeline(1, 24.0, vec![layer("l", &[(1, &[words("t", "+{value}", 50.0)])])]) };
+    let scene = Scene { settings: number("score"), ..timeline(48, 60.0, vec![layer("l", &[(1, &[words("t", "{score:,}", 0.0), on("Number")])])]) };
+    let mut m = files(&scene, &[("Number", clip)]);
+    let mut letters = Library { styles: strobe_core::project::usual_styles(), ..Default::default() };
+    assert!(letters.fonts().add(strobe_core::project::FONT.0, strobe_core::project::FONT.1.into()));
+    letters.names.insert("score".into(), 1.0);
+    for l in m.libraries.values_mut() { l.letters_from(&letters); }
+    let l = m.libraries[MAIN].clone();
+    let mut w = World::open(Box::new(m), MAIN, 60).unwrap();
+    let want = |score: &str, value: &str| {
+        let mut p = Painter::new();
+        p.begin([0.0; 2], 1.0);
+        p.shape(&words("t", score, 0.0), &l);
+        p.shape(&words("t", value, 50.0), &l);
+        p.finish();
+        assert!(!p.mesh.vertices.is_empty());
+        picture(&p)
+    };
+    let n = w.child(0, "number").unwrap();
+    assert!(picture(&painted(&mut w)) == want("5", "+5"));
+    w.set_value(0, "score", json!(12500)).unwrap();
+    assert!(picture(&painted(&mut w)) == want("12,500", "+5"));
+    w.set_value(n, "value", json!(25.5)).unwrap();
+    assert!(picture(&painted(&mut w)) == want("12,500", "+25.5"));
+    steps(&mut w, 60);
+    assert!(picture(&painted(&mut w)) == want("12,500", "+25.5"));
 }
 
 #[test]

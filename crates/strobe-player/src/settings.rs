@@ -150,6 +150,11 @@ pub fn values(clip: &Scene, instance: &Shape, around: &Values) -> Values {
     }).collect()
 }
 
+/// The settings of a scene or clip that nothing holds: what is given for them, where it fits, and else its own values.
+pub fn of(scene: &Scene, set: &Values) -> Values {
+    scene.settings.iter().map(|s| (s.name.clone(), set.get(&s.name).filter(|v| s.takes(v)).unwrap_or(&s.value).clone())).collect()
+}
+
 /// Whether a shape's ties let it be seen.
 fn seen(s: &Shape, values: &Values) -> bool {
     let shown = match s.tie.get("show") {

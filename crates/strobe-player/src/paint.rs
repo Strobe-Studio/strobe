@@ -96,7 +96,7 @@ pub struct Shown<'a> { pub id: u32, pub now: Now, pub shape: Shape, pub depth: O
 /// Where we are while drawing.
 #[derive(Clone, Copy)]
 pub(crate) struct At<'a> { pub place: Place<'a>, pub library: &'a Library,
-    /// The settings of the clip we are in. A scene in a film has none.
+    /// The settings of the clip or scene we are in.
     pub values: &'a Values,
     /// In a running game: who knows its instances, and the number of the one we are in.
     pub living: Option<(&'a dyn Living, u32)> }
@@ -296,7 +296,7 @@ impl Painter {
         self.tint(s);
         let path = s.path();
         let text = s.kind == Kind::Text;
-        let laid = if text { at.library.lay(s) } else { None };
+        let laid = if text { at.library.lay_with(s, at.values) } else { None };
         let tone = self.tone;
         let ink = |c: &Option<String>| c.as_deref().filter(|_| !hidden).and_then(color).map(|c| toned(c, tone, opacity));
         match s.kind {
@@ -320,19 +320,28 @@ impl Painter {
         self.tone = before.2;
     }
 
-    /// A whole frame of a scene, without its background.
+    /// A whole frame of a scene, without its background. Its settings are what its file says.
     pub fn scene(&mut self, scene: &Scene, frame: u32, library: &Library) {
         self.scene_at(scene, Now { frame, passed: frame.saturating_sub(1), fps: scene.fps }, library);
     }
 
-    /// The same for a scene that has repeated: clips that are there all along go on where they were.
-    pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) {
-        self.layers(&play::shown(scene, now, 0, scene.size, &NONE), At { place: Place::LOOSE, library, values: &NONE, living: None });
+    /// The same with other settings, which win over the scene's own. What does not fit is as if it were not there.
+    pub fn scene_with(&mut self, scene: &Scene, frame: u32, library: &Library, set: &Values) {
+        self.film(scene, Now { frame, passed: frame.saturating_sub(1), fps: scene.fps }, library, set);
+    }
+
+    /// The same as `scene` for one that has repeated: clips that are there all along go on where they were.
+    pub fn scene_at(&mut self, scene: &Scene, now: Now, library: &Library) { self.film(scene, now, library, &NONE); }
+
+    fn film(&mut self, scene: &Scene, now: Now, library: &Library, set: &Values) {
+        let values = settings::of(scene, set);
+        self.layers(&play::shown(scene, now, 0, scene.size, &values), At { place: Place::LOOSE, library, values: &values, living: None });
     }
 
     /// The same for the scene or clip that is being edited: with its layer called hit.
     pub fn edited(&mut self, scene: &Scene, now: Now, library: &Library) {
-        self.layers(&play::edited(scene, now), At { place: Place::LOOSE, library, values: &NONE, living: None });
+        let values = settings::of(scene, &NONE);
+        self.layers(&play::edited(scene, now, &values), At { place: Place::LOOSE, library, values: &values, living: None });
     }
 
     /// A frame of a scene in a running game, which says what each instance shows. The scene itself is number 0.

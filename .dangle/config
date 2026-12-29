@@ -17,7 +17,7 @@ ALIAS_haiku=claude:haiku
 FIXES=1
 AGENT_TIMEOUT=4h
 # An agent with no new commit or edit for this long is stopped (0 = never).
-STALL_TIMEOUT=60m
+STALL_TIMEOUT=180m
 GATE_TIMEOUT=60m
 # Short names for -a:  dangle -a cheap
 # ALIAS_cheap=claude:haiku

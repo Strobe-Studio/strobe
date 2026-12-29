@@ -41,6 +41,13 @@ Anything longer than a line is a trial in a shell: quotes, `$` and line ends. So
 
 `--try` goes with every command that changes many things or takes something away: it says what would happen and changes nothing. A file that was read before is written with its stamp, so that nobody's newer text is lost (067, `write`).
 
+## How things stand
+
+- **`strobe doctor` only looks.** It changes no file, not even the history or an old `strobe.json`, and each part has 5 seconds on a thread of its own. What it says may be given to others: a mistake in the settings that repeats a value is told by its line only, and the home folder is `~`. A new part is one function in `PARTS` of `doctor.rs`.
+- **The command starts without any library of the system.** So on Linux `doctor` asks the sound server by itself, and not through `strobe-sound`, which needs ALSA's. The window uses its own speaker.
+- **`strobe prime`** has at most 160 lines and 9,500 letters: agents cut what is longer. What waits for the person is one function in `WAITS` of `prime.rs`.
+- **`strobe completions`** makes its scripts from the list of commands. A new command or option is in them by itself.
+
 ## Not taken over
 
 Names of mistakes in place of sentences (`error unknown-ref input=ZZZZ`): short for a program and unkind to people; we give both. A question "Are you sure?" or `--yes`: the history (072) puts back instead.

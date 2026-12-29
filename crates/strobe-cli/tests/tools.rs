@@ -404,7 +404,7 @@ fn manners() {
     assert_eq!(r.refused(&["look", SCENE, "--frame", "soon"]), (2, "frame is \"soon\". It takes a whole number from 1.".into()));
     for v in ["--version", "-V"] { assert_eq!(r.says(&[v]), concat!("strobe ", env!("CARGO_PKG_VERSION"), "\n")); }
     let help = r.says(&[]);
-    assert!(help.lines().count() <= 40 && help.lines().all(|l| l.chars().count() <= 100), "{help}");
+    assert!(help.lines().count() <= 42 && help.lines().all(|l| l.chars().count() <= 100), "{help}");
     for h in [&["--help"][..], &["-h"], &["help"]] { assert_eq!(r.says(h), help); }
     let (names, groups): (Vec<_>, Vec<_>) = shell::all().map(|c| (c.0, c.2)).unzip();
     for (name, about, _) in shell::all() {

@@ -37,6 +37,16 @@ pub fn open(folder: &Path, run: &[String], terminal: Option<&str>) -> Result<(),
     Err(NONE.into())
 }
 
+/// The program that would open a terminal here. Nothing is started.
+pub fn which(terminal: Option<&str>) -> Result<String, String> {
+    let own = std::env::var("TERMINAL").ok();
+    let all = ways(System::here(), ".", &["agent".into()], terminal, own.as_deref())?;
+    all.into_iter().filter_map(|w| match w { Way::Words(w) | Way::File(w, _) => w.into_iter().next() }).find(|p| program(p).is_some()).ok_or_else(|| NONE.into())
+}
+
+/// Where a program is: by its path, or by its name on the PATH.
+pub fn program(name: &str) -> Option<PathBuf> { crate::models::program(Path::new(""), name) }
+
 /// What to try, one after the other, until there is such a program. The person's own command is the only one when it is set.
 fn ways(system: System, folder: &str, run: &[String], terminal: Option<&str>, own: Option<&str>) -> Result<Vec<Way>, String> {
     if run.is_empty() { return Err("agent.run is empty. Set it in Preferences, such as: claude".into()) }

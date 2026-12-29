@@ -1,7 +1,7 @@
 //! The commands that are only in the shell: they are for hands, or have a way of their own to take their options. Their
 //! names, sentences, options and examples stand here once, for the help and for everything else that lists them.
 use crate::tools::{Answer, Group, Wrong, listed};
-use crate::{connect, flash, mcp, play, render, test, to_yaml};
+use crate::{completions, connect, flash, mcp, play, render, test, to_yaml};
 
 pub struct Word {
     pub name: &'static str,
@@ -63,6 +63,9 @@ pub const WORDS: &[Word] = &[
         options: &[Opt("--setup", "", "Only shows the lines that connect an agent: claude, codex, opencode or hermes. Left out: all of them.")],
         shell: &["strobe mcp --setup", "strobe mcp --setup hermes", "strobe mcp --project ."],
         more: "Agents start it by themselves. Without --project it works in the project around the folder it is started in, and each call may name another.\n--setup writes into no file: you paste the lines.", run: Run::Itself(served) },
+    Word { name: "completions", about: "Prints a script that completes commands with Tab in your shell.", group: Group::SetUp, usage: "bash, zsh, fish or powershell", folder: false, options: &[],
+        shell: &["strobe completions bash", "strobe completions fish"],
+        more: completions::MORE, run: Run::Answers(completed) },
     Word { name: "help", about: "Shows all commands, or all about one.", group: Group::SetUp, usage: "[command]", folder: false, options: &[],
         shell: &["strobe help", "strobe help change"],
         more: "strobe change --help and strobe change -h are the same page.", run: Run::Shell },
@@ -105,6 +108,12 @@ impl Given {
 pub fn unknown(command: &str, option: &str, known: Vec<String>) -> Wrong {
     let near = strobe_game::hint(option, known.iter().map(String::as_str));
     Wrong::new("unknown-field", format!("strobe {command} does not know {option}.{near}"), Some(format!("It takes {}.", listed(&known))))
+}
+
+fn completed(list: &[String]) -> Result<Answer, Wrong> {
+    let g = Given::read("completions", list)?;
+    let [shell] = &g.plain[..] else { return Err(g.usage()) };
+    completions::script(shell).map(said).ok_or_else(|| Wrong::written(format!("There is no script for {shell}.{}", strobe_game::hint(shell, completions::SHELLS.into_iter())), format!("There are {}.", listed(&completions::SHELLS))))
 }
 
 fn rendered(list: &[String]) -> Result<Answer, Wrong> {

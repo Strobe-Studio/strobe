@@ -151,6 +151,7 @@ Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column o
 - **Models:** each slot with what it is for, its entries, and a round mark at the usual one. Add offers a web address, ComfyUI and a program. A web address opens as a form; how to send, where the result is and later are folded. **Try it** sends one real request and says so before the first time. It shows the picture, plays the sound, or shows the error with Copy the answer. ComfyUI and a program are only checked. The page is `src/models.tsx`.
 - **Keys:** names with where each is set, Replace and Remove. The field for a key shows dots and is empty after Enter. The file with the keys is never opened as text.
 - **Connect an agent**, after Agents, is the only part without a setting: for each agent that `connect.rs` knows its command and its lines, each with Copy, and one for any other. Above them **Tell your agents about Strobe**: the agents that `skill.rs` finds on this computer, how the skill stands with each, and Install. One that somebody changed has Write over it. When `strobe` is not on the PATH, it says so and the lines have the whole path.
+- **Something does not work? Copy what Strobe sees** ends General. Copy puts what `strobe doctor` says, seen from this window, on the clipboard. It sends nothing.
 - `crates/strobe-core/src/window.json` is a copy of the window's commands, so that the engine knows them. `bin/test` compares the two and says how to copy it.
 
 ## Shortcuts

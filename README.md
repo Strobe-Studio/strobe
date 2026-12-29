@@ -85,6 +85,19 @@ target/release/strobe play my-game --all                              # every sc
 
 `strobe skill install` tells the agents on this computer about Strobe, with one short skill in each one's own folder. From then on "make me a short cartoon" works in Claude Code, Codex, opencode, pi and Hermes, in any folder. `--agent codex` names one, `strobe skill` prints the skill, `strobe skill list` says which ones have it, and `strobe skill remove` takes it away. Run it again after an update of Strobe. It never writes over a skill that you changed, unless you add `--force`. The same is in Preferences, under Connect an agent.
 
+`strobe prime` prints the same skill and how the project stands now: its files, the open notes, what the window shows and what waits for you. Some agents can run a command at the start of each talk. `strobe prime --setup` prints the lines for Claude Code and Codex; you paste them, for Strobe writes into nobody's settings.
+
+| | The agent knows | Good when |
+|---|---|---|
+| `strobe skill install` | how to use Strobe, once a task calls for it | always |
+| `strobe prime` at the start | that, and how this project stands now | you work on one project for weeks |
+
+### When something does not work
+
+`strobe doctor` says what is there and what is not: the graphics card, sound, your settings, the project and your agents. A line with `!!` has one below it that says what to do. It changes nothing and sends nothing. You can give the answer to others, for no key and nothing out of your project is in it. In the window, Preferences, General has **Copy** for it. The exit code is 0 unless you add `--fail`.
+
+`source <(strobe completions bash)` in your `~/.bashrc` completes commands, options and scenes with Tab. `strobe help completions` has the line for zsh, fish and PowerShell.
+
 ### Tests and games
 
 `strobe test` answers in one line when all is well, and else says what failed, in which file and line, what was expected and what came. Rule tests are files called `name.test.ts` in `tests/` or `logic/`, written as for Node with `node:test` and `node:assert/strict`, but they need no Node. `strobe test my-game shooting` runs only those with that word in their path or name, `--only rules` leaves out the rest, and `--json` gives everything as data.

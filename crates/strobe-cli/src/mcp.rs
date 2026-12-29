@@ -124,8 +124,8 @@ impl Server {
     fn run(&self, tool: &Tool, input: Value, project: Option<String>) -> Result<CallToolResult, Wrong> {
         let mut input = tools::fit(tool, input)?;
         let place = Place { project: match project.as_ref().or(self.said.as_ref()) {
-            Some(folder) => Some(crate::around(Path::new(folder)).map_err(|e| Wrong::new("no-project", e, Some(WHICH.into())))?),
-            None => Project::around(Path::new(".")).ok().or_else(crate::window::project),
+            Some(folder) => Some(tools::around(tool, Path::new(folder)).map_err(|e| Wrong::new("no-project", e, Some(WHICH.into())))?),
+            None => tools::around(tool, Path::new(".")).ok().or_else(crate::window::project),
         } };
         let root = place.project.as_ref().map(Project::root);
         paths(tool, &mut input, root)?;

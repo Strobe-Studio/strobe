@@ -3515,6 +3515,7 @@ dependencies = [
  "cfb",
  "jiff",
  "png",
+ "pulseaudio",
  "rmcp",
  "rpassword",
  "serde",
@@ -3524,6 +3525,7 @@ dependencies = [
  "strobe-export",
  "strobe-game",
  "strobe-player",
+ "strobe-sound",
  "swf",
  "tokio",
 ]

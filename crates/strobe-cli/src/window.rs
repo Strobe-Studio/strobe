@@ -106,6 +106,13 @@ pub fn project() -> Option<Project> {
     Project::open(v["project"].as_str()?).ok()
 }
 
+/// What is in front and selected in the window that has this project open. None: there is none, or it is busy.
+pub(crate) fn shown(p: &Project) -> Option<String> {
+    let v = with(p)?.ask(json!({ "do": "state", "in": p.root() }), SHORT)?.ok()?;
+    let pointed = v["state"]["pointed"].as_str().map_or(String::new(), |at| format!("\nWhat the person points at: {at}"));
+    Some(short(&v["state"]) + &pointed)
+}
+
 /// The window that has this project open, if there is one.
 fn with(p: &Project) -> Option<Door> { Door::here().filter(|d| d.project.as_deref() == Some(p.root())) }
 

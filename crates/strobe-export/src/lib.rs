@@ -15,6 +15,12 @@ use strobe_core::{Project, project::library};
 use strobe_player::{Kind, Library, Painter, Scene, Shape};
 use strobe_sound::{Mix, Take, take};
 
+/// Draws a small red picture and looks whether it is red. An error says what is wrong with the graphics card.
+pub fn try_card() -> Result<(), String> {
+    let pixels = Camera::new((64, 64))?.take("#ff0000", |_| {})?;
+    if pixels.chunks(4).all(|p| p == [255, 0, 0, 255]) { Ok(()) } else { Err("The graphics card draws something else than it is told to".into()) }
+}
+
 /// What to make. It owns its scene, so the original can change meanwhile.
 pub struct Job {
     pub project: Project,

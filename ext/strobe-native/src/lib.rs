@@ -14,6 +14,7 @@ use nsh_core::prelude::*;
 use nsh_gpu::GpuRegistry;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, MutexGuard};
+use strobe_cli::doctor;
 use strobe_core::settings::Place;
 use strobe_core::{Checker, Command, Drawing, Editor, Project, Saves, Scenes, Settings};
 use strobe_export::{Export, Job, State};
@@ -434,6 +435,13 @@ impl Studio {
     /// How the skill named strobe stands with each agent we know, as a list of { name, title, here, state, path, reads }. state is "missing",
     /// "installed", "older", "changed" or "link", and reads the folder of another agent whose skill it reads, or null.
     pub fn skills() -> Result<String, String> { Ok(json!(strobe_cli::skill::rows(&memory::agents()?)).to_string()) }
+
+    /// What strobe doctor says, seen from this window, as a text to give to others. It changes nothing and sends nothing.
+    pub async fn doctor() -> Result<String, String> {
+        let around = doctor::Around { project: project().ok(), home: memory::with(|s| s.home().clone()), folders: memory::agents()?, history: memory::history(), window: true, sound: || Speaker::default().open(),
+            ..doctor::Around::here(None).map_err(|w| w.to_string())? };
+        door::beside(move || doctor::run(around, false).text).await.ok_or("Strobe could not look.".into())
+    }
 
     /// Puts the skill in for every agent that is here, or only for this one, over what somebody changed. Fails when a file
     /// could not be written; one that was left as it is shows in skills.

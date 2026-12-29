@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, history, map, notes, render, saves, settings, skill, window};
+use crate::{doctor, flash, history, map, notes, prime, render, saves, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -88,7 +88,7 @@ pub const TOOLS: &[Tool] = &[
         input: || schema(&[], json!({})), example: "{}", args: &[],
         shell: &["strobe project", "strobe project --json"],
         more: "A good first command. The project is the one around the folder you are in, or the one that --project names.",
-        run: |place, _| project(place.project()?) },
+        run: |place, _| Ok(project_in(place.project()?, 20)) },
     Tool { name: "files", about: "Lists the project's files, one path in each line.", group: Group::Look, changes: false, front: false,
         input: || schema(&[], json!({
             "kind": { "type": "string", "enum": KINDS, "description": "Only files of this kind." },
@@ -296,6 +296,20 @@ pub const TOOLS: &[Tool] = &[
         shell: &["strobe skill", "strobe skill install --agent codex --agent hermes", "strobe skill list", "strobe skill remove --agent codex"],
         more: skill::MORE,
         run: |_, input| skill::run(&input) },
+    Tool { name: "prime", about: "Prints what an agent should know at the start of a talk about this project.", group: Group::Agents, changes: false, front: false,
+        input: || schema(&[], json!({
+            "no-skill": { "type": "boolean", "description": "Leaves out the skill, for an agent that has it." },
+            "setup": { "type": "boolean", "description": "Only shows the lines that make an agent run this at the start of each talk." } })),
+        example: r#"{"no-skill":true}"#, args: &[],
+        shell: &["strobe prime", "strobe prime --no-skill", "strobe prime --setup"],
+        more: prime::MORE,
+        run: |place, input| Ok(prime::run(place, &input)) },
+    Tool { name: "doctor", about: "Says what is there and what is not, for when something does not work.", group: Group::SetUp, changes: false, front: false,
+        input: || schema(&[], json!({ "fail": { "type": "boolean", "description": "Makes the exit code 1 when something is wrong." } })),
+        example: "{}", args: &[],
+        shell: &["strobe doctor", "strobe doctor --json"],
+        more: doctor::MORE,
+        run: |place, input| Ok(doctor::run(doctor::Around::here(place.project.clone())?, yes(&input, "fail"))) },
 ];
 
 /// Changes a file while the window may have it open: it saves before, and looks after.
@@ -315,9 +329,15 @@ pub fn call(place: &Place, name: &str, input: Value) -> Result<Answer, Wrong> {
     run(tool, place, fit(tool, input)?)
 }
 
+/// Whether it leaves every file as it is: the history is not brought up to date, and an old strobe.json is not changed over.
+pub(crate) fn only_looks(tool: &Tool) -> bool { tool.name == "doctor" }
+
+/// Opens the project that a path is in, for this tool.
+pub(crate) fn around(tool: &Tool, path: &std::path::Path) -> Result<Project, String> { if only_looks(tool) { Project::seen(path) } else { Project::around(path).map(crate::told) } }
+
 /// Runs one whose input is right. What others changed before is kept first, and then what it changed itself.
 pub(crate) fn run(tool: &Tool, place: &Place, input: Value) -> Result<Answer, Wrong> {
-    let seen = place.project.as_ref().and_then(history::looked);
+    let seen = place.project.as_ref().filter(|_| !only_looks(tool)).and_then(history::looked);
     let done = (tool.run)(place, input);
     if tool.changes && let Some(mut h) = seen { history::look_again(&mut h); }
     done
@@ -411,8 +431,8 @@ pub(crate) fn scene(p: &Project, path: &str) -> Result<(Scene, String), Wrong> {
     Ok(p.scene(path).map_err(|e| if e.contains(path) { e } else { format!("{path}: {e}") })?)
 }
 
-fn project(p: &Project) -> Result<Answer, Wrong> {
-    const MOST: usize = 20;
+/// The project in short, with at most so many documents and scenes.
+pub(crate) fn project_in(p: &Project, most: usize) -> Answer {
     let files = p.files();
     let of = |k: &'static str| files.iter().filter(move |f| f.kind == k);
     let counts: Vec<(&str, usize)> = KINDS.into_iter().map(|k| (k, of(k).count())).filter(|c| c.1 > 0).collect();
@@ -425,17 +445,17 @@ fn project(p: &Project) -> Result<Answer, Wrong> {
     let mut part = |title: &str, kind: &str, rows: Vec<(&str, String)>| {
         if rows.is_empty() { return }
         out += &format!("{title}:\n");
-        let wide = rows.iter().take(MOST).map(|r| r.0.chars().count()).max().unwrap_or(0);
-        for (path, says) in rows.iter().take(MOST) { out += format!("  {path:wide$}   {says}").trim_end(); out.push('\n'); }
-        if rows.len() > MOST { out += &format!("  {MOST} of {}. All: strobe files --kind {kind}\n", rows.len()); }
+        let wide = rows.iter().take(most).map(|r| r.0.chars().count()).max().unwrap_or(0);
+        for (path, says) in rows.iter().take(most) { out += format!("  {path:wide$}   {says}").trim_end(); out.push('\n'); }
+        if rows.len() > most { out += &format!("  {most} of {}. All: strobe files --kind {kind}\n", rows.len()); }
     };
     part("Documents", "doc", docs.iter().map(|(p, t)| (*p, t.clone().unwrap_or_default())).collect());
     part("Scenes", "scene", scenes.iter().map(|(p, s)| (*p, match s { Ok(s) => head(s), Err(_) => "cannot be read, see strobe check".into() })).collect());
     out += &if found == 0 { "Nothing is wrong.".into() } else { format!("{} wrong. See: strobe check", if found == 1 { "1 thing is".into() } else { format!("{} things are", thousands(found)) }) };
-    Ok(Answer::new(out, json!({ "name": p.name(), "folder": p.root(), "files": counts.iter().map(|(k, n)| (k.to_string(), json!(n))).collect::<Map<_, _>>(),
+    Answer::new(out, json!({ "name": p.name(), "folder": p.root(), "files": counts.iter().map(|(k, n)| (k.to_string(), json!(n))).collect::<Map<_, _>>(),
         "documents": docs.iter().map(|(p, t)| json!({ "path": p, "title": t })).collect::<Vec<_>>(),
         "scenes": scenes.iter().map(|(p, s)| match s { Ok(s) => json!({ "path": p, "name": s.name, "size": s.size, "fps": s.fps, "length": s.length }), Err(e) => json!({ "path": p, "error": e }) }).collect::<Vec<_>>(),
-        "found": found })))
+        "found": found }))
 }
 
 /// "20 of 214. All: strobe files --all"

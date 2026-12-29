@@ -93,6 +93,8 @@ pub struct Row {
     /// Whether the agent is on this computer.
     pub here: bool,
     pub state: State,
+    /// Which Strobe wrote it, when it is still as it was written.
+    pub version: Option<String>,
     pub path: String,
     /// The folder of another agent whose skill it reads: "~/.claude".
     pub reads: Option<String>,
@@ -104,11 +106,14 @@ fn signed(text: &str, version: &str) -> String { format!("{text}{}\n", mark(text
 fn mark(text: &str, version: &str) -> String { format!("<!-- strobe {version} {} -->", &blake3::hash(text.as_bytes()).to_hex()[..16]) }
 
 /// Whether a file is as some Strobe wrote it.
-fn is_ours(text: &str) -> bool {
+fn is_ours(text: &str) -> bool { written_by(text).is_some() }
+
+/// The version of the Strobe that wrote it. None: somebody changed it.
+fn written_by(text: &str) -> Option<&str> {
     let end = text.trim_end_matches('\n').rfind('\n').map_or(0, |at| at + 1);
     let (above, last) = text.split_at(end);
     let version = last.strip_prefix("<!-- strobe ").and_then(|l| l.split(' ').next()).unwrap_or_default();
-    last == format!("{}\n", mark(above, version))
+    (last == format!("{}\n", mark(above, version))).then_some(version)
 }
 
 fn state(folder: &Path) -> State {
@@ -128,7 +133,8 @@ fn state(folder: &Path) -> State {
 
 fn row(f: &Folders, a: &Agent) -> Row {
     let folder = f.skill(a);
-    Row { name: a.name, title: a.title, here: f.own(a).is_dir(), state: state(&folder), path: f.shown(&folder.join("SKILL.md")), reads: f.shared(a) }
+    let version = fs::read(folder.join("SKILL.md")).ok().and_then(|b| written_by(&String::from_utf8_lossy(&b).replace("\r\n", "\n")).map(str::to_owned));
+    Row { name: a.name, title: a.title, here: f.own(a).is_dir(), state: state(&folder), version, path: f.shown(&folder.join("SKILL.md")), reads: f.shared(a) }
 }
 
 /// Every agent we know, found here or not.

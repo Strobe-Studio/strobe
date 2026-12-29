@@ -4,7 +4,7 @@
 import { Clipboard, computed, effect, type InputRef, type JSX, type KeyEvent, keymap, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { ContextMenu, Input, Menu, Switch } from "nsh/base";
 import { asBound, calledOf, type Command, FIXED, keysOf, keysSetting, recording, strokesOf, whoHas } from "./commands";
-import { connect, installSkill, type Skill, skills } from "./door";
+import { connect, doctor, installSkill, type Skill, skills } from "./door";
 import { reveal } from "./files";
 import { Icon } from "./icons";
 import { Keys as ServiceKeys, Models, slotsWith } from "./models";
@@ -16,8 +16,10 @@ import { Button, Field, Item, POPUP, RING, Scrub } from "./ui";
 
 /** The part with the lines for other programs. It has no setting. */
 const CONNECT = "Connect an agent";
+/** The part that ends with what Strobe sees, to copy. */
+const GENERAL = "General";
 /** The parts, in this order. One that has no setting does not show. */
-const PARTS = ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", CONNECT, "Models", "Keys", "Export"];
+const PARTS = [GENERAL, "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", CONNECT, "Models", "Keys", "Export"];
 /** Narrower than this, the parts stand over the rows. */
 const NARROW = 620;
 /** From so many choices on they are in a menu. */
@@ -467,6 +469,36 @@ function Connecting() {
   );
 }
 
+// ---- when something does not work ----
+
+const DOCTOR = "Something does not work? Copy what Strobe sees.";
+
+/** Copies what strobe doctor says. It sends nothing. */
+function Doctor() {
+  const state = signal<"" | "looks" | "copied">("");
+  const copy = async () => {
+    if (state() === "looks") return;
+    state.set("looks");
+    try {
+      if ((await Clipboard.writeText(await doctor())) === "failed") throw new Error("The clipboard did not take it. Try again.");
+      state.set("copied");
+      setTimeout(() => state() === "copied" && state.set(""), 1500);
+    } catch (e) {
+      state.set("");
+      tell(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <View testID="doctor" class="mt-3 pl-6 pr-1 min-h-10 py-1 flex-row items-center gap-4">
+      <View class="flex-1 min-w-0 gap-0.5">
+        <Text class="text-sm text-foreground">{DOCTOR}</Text>
+        <Dim>Without your keys and without anything out of your project. Nothing is sent.</Dim>
+      </View>
+      <Button label={state() === "copied" ? "Copied" : state() === "looks" ? "Looking…" : "Copy"} hint="Copy what Strobe sees" off={state() === "looks"} onPress={() => void copy()} />
+    </View>
+  );
+}
+
 // ---- the page ----
 
 const words = computed(() => wanted().trim().toLowerCase());
@@ -487,7 +519,8 @@ const hasModels = (p: string) => holds(p, "models") && !!slotsWith(has).length;
 const hasKeys = (p: string) => holds(p, "keys") && (has("keys", "key") || keys().some((k) => has(k)));
 const commandsOf = (p: string) => (hasCommands(p) ? FIXED.filter((c) => has(calledOf(c), keysSetting(c.id))) : []);
 const layoutsOf = (p: string) => (hasLayouts(p) ? layouts().filter((l) => has(l.name, `layouts.${l.name}`)).map((l) => l.name) : []);
-const isFound = (p: string) => (p === CONNECT && has(CONNECT, "MCP", "skill", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length || hasModels(p) || hasKeys(p);
+const hasDoctor = (p: string) => p === GENERAL && has(DOCTOR, "doctor");
+const isFound = (p: string) => hasDoctor(p) || (p === CONNECT && has(CONNECT, "MCP", "skill", ...lines().agents.map((a) => a.title))) || !!rowsOf(p).length || !!commandsOf(p).length || !!layoutsOf(p).length || hasModels(p) || hasKeys(p);
 
 /** How agents are connected. It is looked up again each time the page opens. */
 const lines = signal(connect());
@@ -518,6 +551,7 @@ function Part(props: { name: string; titled: boolean }) {
   // Asked in the view itself, each change would build them anew, and what is open in them would close.
   const withModels = computed(() => hasModels(p));
   const withKeys = computed(() => hasKeys(p));
+  const withDoctor = computed(() => hasDoctor(p));
   return (
     <View accessibilityLabel={p}>
       {props.titled ? <Heading>{p}</Heading> : null}
@@ -543,6 +577,7 @@ function Part(props: { name: string; titled: boolean }) {
           </View>
         )}
       </Each>
+      {withDoctor() ? <Doctor /> : null}
     </View>
   );
 }

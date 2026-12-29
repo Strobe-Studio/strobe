@@ -2,11 +2,10 @@
 //! single tool stands here, for its options come from its schema. The manner is in docs/design/command-line.md.
 use crate::tools::{self, Answer, Group, Place, TEXT, TOOLS, Tool, Wrong, listed, takes};
 use crate::words::{self, Run, WORDS, Word, unknown};
-use crate::{history, notes, out, settings, window};
+use crate::{doctor, history, notes, out, settings, window};
 use serde_json::{Map, Value, json};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
-use strobe_core::Project;
 use strobe_game::hint;
 
 /// Fields that hold a path in the project. In the shell it may also count from where one stands.
@@ -85,7 +84,8 @@ fn done(plain: &[String], common: &Common) -> Result<i32, Wrong> {
 
 /// Runs a tool in the right project, and prints what it says.
 fn with(tool: &Tool, mut input: Value, common: &Common) -> Result<i32, Wrong> {
-    let place = place(&mut input, common.project.as_deref())?;
+    if tools::only_looks(tool) { doctor::leave_nothing(); }
+    let place = place(tool, &mut input, common.project.as_deref())?;
     let reply = tools::call(&place, tool.name, input)?;
     // The guides in people's projects say that a check prints nothing when all is well.
     let quiet = !common.json && !reply.found && reply.text == "Nothing is wrong.";
@@ -108,12 +108,11 @@ fn piped() -> Result<String, Wrong> {
 
 /// The project that is meant, and the paths in the input as the project says them. A path that is there from where we
 /// stand counts from there, and else from the project's folder.
-fn place(input: &mut Value, said: Option<&str>) -> Result<Place, Wrong> {
-    let news = |p: Project| crate::told(p);
+fn place(tool: &Tool, input: &mut Value, said: Option<&str>) -> Result<Place, Wrong> {
     let given: Vec<(&str, std::path::PathBuf)> = PATHS.iter().filter_map(|f| Some((*f, std::fs::canonicalize(input[*f].as_str()?).ok()?))).collect();
     let project = match said {
-        Some(folder) => Some(crate::around(Path::new(folder)).map_err(|e| Wrong::new("no-project", e, Some("--project needs the folder of a project.".into())))?),
-        None => given.first().and_then(|(_, full)| Project::around(full).ok()).or_else(|| Project::around(Path::new(".")).ok()).map(news),
+        Some(folder) => Some(tools::around(tool, Path::new(folder)).map_err(|e| Wrong::new("no-project", e, Some("--project needs the folder of a project.".into())))?),
+        None => given.first().and_then(|(_, full)| tools::around(tool, full).ok()).or_else(|| tools::around(tool, Path::new(".")).ok()),
     };
     if let Some(p) = &project { for (field, full) in given { if let Ok(rel) = full.strip_prefix(p.root()) {
         let rel = rel.to_string_lossy().replace('\\', "/");
@@ -127,7 +126,7 @@ fn place(input: &mut Value, said: Option<&str>) -> Result<Place, Wrong> {
 /// Whether a field is long: text, or a list of JSON. Those can come from a file or the pipe.
 fn long(field: &Value) -> bool { field["contentMediaType"] == TEXT || field["items"]["type"] == "object" }
 
-fn options(tool: &Tool, schema: &Value) -> Vec<String> {
+pub(crate) fn options(tool: &Tool, schema: &Value) -> Vec<String> {
     let of = |(name, f): (&String, &Value)| [Some(format!("--{name}")), long(f).then(|| format!("--{name}-file"))];
     let mut all: Vec<String> = schema["properties"].as_object().into_iter().flatten().filter(|f| !tool.args.contains(&f.0.as_str()) || long(f.1)).flat_map(of).flatten().collect();
     all.extend(["--json", "--project"].map(String::from));

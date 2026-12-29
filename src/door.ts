@@ -85,6 +85,7 @@ export const CALLS: Record<keyof StudioModule, string> = {
   windowPicture: "tool:window",
   connect: "shell:mcp",
   skills: "tool:skill",
+  doctor: "tool:doctor",
   installSkill: "tool:skill",
   historyLook: "tool:history",
   putBack: "tool:history",
@@ -348,5 +349,7 @@ export const connect = () => JSON.parse(Studio.connect()) as Connect;
 export type Skill = { name: string; title: string; here: boolean; state: "missing" | "installed" | "older" | "changed" | "link"; path: string; reads: string | null };
 /** All agents we know, also those that are not on this computer. */
 export const skills = () => JSON.parse(Studio.skills()) as Skill[];
+/** What strobe doctor says, seen from this window. It takes 5 seconds at most. */
+export const doctor = () => Studio.doctor();
 /** Puts it in for all that are here, or only for this one, over what somebody changed. */
 export const installSkill = (over?: string) => Studio.installSkill(over ?? null);

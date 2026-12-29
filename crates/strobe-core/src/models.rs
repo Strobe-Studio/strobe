@@ -162,7 +162,7 @@ fn same(text: &str) -> Option<(String, String)> { let (place, value) = text.spli
 fn command(v: &Value) -> Vec<String> { match v { Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(), v => vec![v.as_str().unwrap_or_default().into()] } }
 
 /// Where a program is: by its path, seen from beside models.yaml, or by its name on the PATH.
-fn program(folder: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn program(folder: &Path, name: &str) -> Option<PathBuf> {
     if name.contains(['/', '\\']) { return Some(folder.join(name)).filter(|p| p.is_file()) }
     std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|d| [d.join(name), d.join(format!("{name}.exe"))]).find(|p| p.is_file())
 }

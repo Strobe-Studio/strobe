@@ -42,7 +42,7 @@ pub fn run(place: &Place, input: &Value) -> Result<Answer, Wrong> {
     let p = place.project()?;
     let word = |name: &str| input[name].as_str().filter(|w| !w.trim().is_empty()).ok_or_else(|| Wrong::new("missing-field", format!("notes {way} needs {}.", match name { "id" => "the id of a note", "path" => "a file", _ => "a text" }), Some(if name == "id" { "See: strobe notes" } else { "See: strobe help notes" }.into())));
     match way {
-        "list" => list(p, input),
+        "list" => list(p, input, 20),
         "show" => show(p, &one(p, word("id")?)?),
         "answer" => {
             let (note, text) = (one(p, word("id")?)?, word("text")?);
@@ -83,8 +83,10 @@ fn short(text: &str) -> String {
     if one.chars().count() > MOST { one.chars().take(MOST).collect::<String>() + "…" } else { one }
 }
 
-fn list(p: &Project, input: &Value) -> Result<Answer, Wrong> {
-    const MOST: usize = 20;
+/// The open ones, at most so many.
+pub(crate) fn open(p: &Project, most: usize) -> Answer { list(p, &Value::Null, most).unwrap_or_default() }
+
+fn list(p: &Project, input: &Value, most: usize) -> Result<Answer, Wrong> {
     let (all, broken) = pins::all(p);
     let path = input["path"].as_str().map(|f| f.trim_start_matches("./"));
     // Its file may be gone while the note is not.
@@ -94,7 +96,7 @@ fn list(p: &Project, input: &Value) -> Result<Answer, Wrong> {
     let mut found: Vec<&Note> = here.iter().copied().filter(|n| state == "all" || n.state.word() == state).collect();
     // By file, and each file's in the order they were made.
     found.sort_by(|a, b| a.path.cmp(&b.path));
-    let shown = &found[..if input["all"] == true { found.len() } else { found.len().min(MOST) }];
+    let shown = &found[..if input["all"] == true { found.len() } else { found.len().min(most) }];
     let (mut out, mut rows) = (vec![], vec![]);
     for n in shown {
         let (at, v) = data(p, n);

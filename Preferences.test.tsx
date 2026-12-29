@@ -176,6 +176,25 @@ test("a mistake stands over its row, and Open the file goes to its line", async 
   await until(app, () => !all(app).includes("Until this is mended"));
 }, 60000);
 
+test("what Strobe sees is copied, and nothing private is in it", async () => {
+  const app = await start(small);
+  await page(app, "General");
+  await app.waitFor("Something does not work? Copy what Strobe sees.");
+  await app.press("role:button[Copy what Strobe sees]");
+  await app.waitUntil(() => app.clipboard()?.startsWith("strobe ") === true, { timeout: 10000 });
+  await app.waitFor("Copied");
+  await shot(app, "preferences-doctor");
+  const says = app.clipboard()!;
+  for (const line of ["This computer", "graphics card", "Settings", ", open in this window", "Agents"]) expect(says).toContain(line);
+  // Another test may have left something wrong in the project.
+  expect(says).toMatch(/check +(nothing found|\d+ things? (is|are) wrong)/);
+  expect(says).toMatch(/\.\. {2}window +open/);
+  await search(app, "does not work");
+  expect(app.count("id:doctor")).toBe(1);
+  await search(app, "loop");
+  expect(app.count("id:doctor")).toBe(0);
+}, 60000);
+
 test("shortcuts are changed on the page", async () => {
   const app = await start();
   await page(app, "Shortcuts");

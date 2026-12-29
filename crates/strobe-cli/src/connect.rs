@@ -45,10 +45,10 @@ pub fn from_window() -> (String, &'static str) {
 }
 
 fn name() -> String { format!("strobe{}", std::env::consts::EXE_SUFFIX) }
-fn on_path() -> Option<PathBuf> { std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(name())).find(|f| f.is_file())) }
+pub(crate) fn on_path() -> Option<PathBuf> { std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(name())).find(|f| f.is_file())) }
 
 /// "strobe" when that starts the program that runs now, and else its whole path.
-fn program() -> String {
+pub(crate) fn program() -> String {
     let me = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_else(|_| PathBuf::from("strobe"));
     if on_path().and_then(|f| std::fs::canonicalize(f).ok()).is_some_and(|f| f == me) { "strobe".into() } else { shown(&me) }
 }

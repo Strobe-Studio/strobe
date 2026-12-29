@@ -200,10 +200,13 @@ impl Project {
     pub fn starter(name: &str) -> String { format!("# Settings of this project. \"strobe settings\" lists what else can stand here.\n{}", yaml::text(&json!({ "strobe": 1, "name": name }))) }
 
     /// Opens the project that a file or folder is in.
-    pub fn around(path: &Path) -> Result<Self, String> {
+    pub fn around(path: &Path) -> Result<Self, String> { Self::open(&Self::seen(path)?.root.to_string_lossy()) }
+
+    /// The same, but only to look: an old settings file stays what it is.
+    pub fn seen(path: &Path) -> Result<Self, String> {
         let full = fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let root = full.ancestors().find(|p| own_file(p).exists()).ok_or_else(|| format!("This is not in a Strobe project: there is no {FILE}."))?;
-        Self::open(&root.to_string_lossy())
+        Ok(Project { root: root.into(), changed_over: false })
     }
 
     /// Opens a folder and adds the starting files it does not have. Nothing existing is changed.

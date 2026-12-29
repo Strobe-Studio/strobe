@@ -383,6 +383,12 @@ impl History {
     /// How many files the project had when it was last seen.
     pub fn count(&self) -> usize { self.now.files.len() }
 
+    /// How much room all of it takes on the disk, in bytes.
+    pub fn room(&self) -> u64 {
+        let of = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).filter(fs::Metadata::is_file).map(|m| m.len()).sum::<u64>();
+        of(&self.dir) + of(&self.dir.join("kept"))
+    }
+
     /// Whether this file was there at the last look.
     pub fn has(&self, path: &str) -> bool { self.now.files.contains_key(path) }
 

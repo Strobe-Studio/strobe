@@ -64,6 +64,19 @@ One Markdown editor, no Read and Write switch. Headings, bold, italic, code, lis
 
 Saving happens by itself. An edit from outside appears at once; when both sides changed, the page asks which to keep.
 
+**Tables** are drawn as tables, in place of their lines. The file stays plain Markdown.
+
+- **Look:** the head semibold on the color of a card, thin lines between the rows, none between the columns. Columns are as wide as their content, from 48 to 320 points. When they do not fit in the text column, long texts wrap; when even that is too wide, the table scrolls sideways by itself. It does not grow over the text column: nsh 0.11 keeps what stands between the lines of an editor as wide as its text.
+- **A press on a cell** puts the cursor there, in the Markdown as it is written. Leaving it or Enter saves, Escape takes it back. Tab goes on and Shift+Tab back, Enter to the cell below; Tab in the last cell adds a row. A `|` is written as `\|`. Ctrl+click follows a link.
+- **Undo:** each cell and each row or column is one step of the document. Ctrl+Z in a cell takes back what is typed there first, then the document's last step.
+- **Only the line of the cell changes** in the file, and in it only the cell.
+- **Right click:** Row above, Row below, Remove row, Column left, Column right, Remove column, Align left, Align middle, Align right, Copy as CSV, Show as text. Row above on the head makes a new head.
+- **Show as text** shows its lines until the cursor leaves them. So does typing in them: a table made by hand becomes one when the cursor goes elsewhere. Select words in it that way to note them or copy them for AI.
+- **The cursor** goes over a table with the arrow keys. Backspace and Delete beside one do nothing to it.
+- **By hand:** after `| a | b |` and Enter, another Enter on the empty line adds the line of dashes and a first row, with the cursor in it.
+- A table at the very start or end of a file leaves one empty row beside it, because nsh hides lines only under another. With the cursor in that row the table shows as text.
+- What stands in a quote, a list or a code block stays as it is.
+
 ## Playing the game
 
 Two kinds of playing, each with its own button. **Play in the top row** (Ctrl+Enter) always does the same, whatever is in front: it runs the scene as the game or film it is, every clip by its own clock, with its code, the mouse and the keys. While the Play tab is in front the button says Stop. **The button over the timeline** (Space) plays only the scene or clip on the stage, for looking at an animation.

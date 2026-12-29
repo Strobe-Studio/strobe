@@ -6,7 +6,7 @@ import { CopyMenu } from "./hand-over";
 import { Icon } from "./icons";
 import { isMapText, mapOf, showMap, showMapText } from "./map.ts";
 import { MapMistake, MapPage, ShowMenu } from "./map.tsx";
-import { MarkdownEditor, NOTE } from "./markdown";
+import { type InTables, MarkdownEditor, NOTE } from "./markdown";
 import { follow, holdText, marksIn, reveal, showAt } from "./notes.ts";
 import { markWords, type Stretch } from "./point";
 import { setting } from "./settings";
@@ -18,8 +18,10 @@ import { Button, Conflict } from "./ui";
 export const caret = signal<{ path: string; line: number; column: number } | null>(null);
 
 /** Lets the box of a note stand beside the words of a text, as far as they can be seen, and goes to a line that is wanted. */
-function hold(path: string, editor: EditorRef) {
+function hold(path: string, editor: EditorRef, tables?: InTables) {
   holdText(path, async ({ from, to }: Stretch) => {
+    const cell = tables?.cell({ from, to });
+    if (cell) return cell;
     const seen = await editor.visibleRange();
     const rows = (await editor.rangeBounds({ start: from, end: to })).filter((r) => r.bounds.size.width > 0);
     // The rows out of view have places too, above or below the page.
@@ -153,6 +155,7 @@ export function TextPage(props: { path: string }) {
   // A tab that moved to the other side starts from what was typed, not from the file.
   t.given.set(untracked(() => t.text()));
   let page: EditorRef | undefined;
+  cleanup(() => (t.settle = undefined));
   const marks = computed(() => (doc ? marksIn(t.path).map((m) => m.at) : []), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   effect(() => {
     const to = reveal();
@@ -174,7 +177,7 @@ export function TextPage(props: { path: string }) {
       {map ? <MapMistake path={t.path} /> : null}
       {t.round() >= 0 ? (
         doc ? (
-          <Words path={t.path}>{(onMenu) => <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} onSelect={(all) => markWords(t.path, all)} onMenu={onMenu} marks={marks()} onPlace={(line, column) => showAt(t.path, { line, column })} onEditor={(r) => ((page = r), hold(t.path, r))} onMove={() => void follow()} />}</Words>
+          <Words path={t.path}>{(onMenu) => <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} onSelect={(all) => markWords(t.path, all)} onMenu={onMenu} marks={marks()} onPlace={(line, column) => showAt(t.path, { line, column })} onEditor={(r, tables) => ((page = r), (t.settle = tables.settle), hold(t.path, r, tables))} onMove={() => void follow()} />}</Words>
         ) : drawn() ? (
           <MapPage path={t.path} />
         ) : cells() ? (

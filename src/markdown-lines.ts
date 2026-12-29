@@ -62,6 +62,13 @@ function inline(text: string, from: number, to: number, line: Line, keep = false
   }
 }
 
+/** What stands in a cell of a table: bold, links and the like, and nothing that only the start of a line can be. */
+export function readCell(text: string): Line {
+  const line: Line = { parts: [], links: [], before: "", after: "" };
+  inline(text, 0, text.length, line);
+  return line;
+}
+
 export function readLine(text: string, before: State): Line {
   const line: Line = { parts: [], links: [], before, after: "" };
   const { parts } = line;

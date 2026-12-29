@@ -208,6 +208,8 @@ export type OpenText = {
   stamp: string;
   onDisk: string;
   timer?: ReturnType<typeof setTimeout>;
+  /** Takes in what is typed beside the text, in a cell of a table, before everything is saved. */
+  settle?: () => void;
 };
 const texts = new Map<string, OpenText>();
 export const textOf = (path: string) => texts.get(path);
@@ -278,7 +280,7 @@ export function saveText(t: OpenText, over = false) {
 export function dropText(path: string, sure = false): boolean {
   const t = texts.get(path);
   if (!t) return true;
-  if (!sure) saveText(t);
+  if (!sure) (t.settle?.(), saveText(t));
   if (!sure && !t.saved()) return false;
   clearTimeout(t.timer);
   texts.delete(path);
@@ -286,7 +288,7 @@ export function dropText(path: string, sure = false): boolean {
 }
 
 export function saveAll() {
-  for (const t of texts.values()) saveText(t);
+  for (const t of texts.values()) (t.settle?.(), saveText(t));
   saveScene();
 }
 

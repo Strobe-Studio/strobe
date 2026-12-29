@@ -31,7 +31,7 @@
 | `crates/strobe-export` | Renders pictures and videos, for the command and the window. |
 | `crates/strobe-cli` | The `strobe` command. |
 | `ext/strobe-native` | Joins the engine to the window. Keep it thin. |
-| `App.tsx`, `src/` | The window. `src/studio.ts` holds what is open, and `src/point.ts` says what is meant. `src/notes.ts` has the notes at their places. |
+| `App.tsx`, `src/` | The window. `src/studio.ts` holds what is open, and `src/point.ts` says what is meant. `src/notes.ts` has the notes at their places. `src/markdown.tsx` is the page of documents, and `src/markdown-tables.ts` changes their tables as text. |
 | `examples/first-bounce` | The example project, also used by the tests. |
 | `docs/design/` | `window.md` is the contract for the window; `ui-mockup.html` is the picture of it. |
 | `docs/superpowers/plans/` | Small plans, one goal each, ready for an agent. |

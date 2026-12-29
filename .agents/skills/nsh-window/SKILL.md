@@ -1,6 +1,6 @@
 ---
 name: nsh-window
-description: Use when changing Strobe's window: App.tsx, anything in src/, or ext/strobe-native.
+description: "Use when changing Strobe's window: App.tsx, anything in src/, or ext/strobe-native."
 ---
 
 # Working on the window

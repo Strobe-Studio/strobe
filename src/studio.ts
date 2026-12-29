@@ -107,6 +107,11 @@ export function saveScene() {
   else attempt(() => show(Studio.run('{"do":"save"}')));
 }
 
+/** What is selected on the stage, with the names that people gave. */
+export const selection = () => (scene() ? (JSON.parse(Studio.selection()) as { id: string; name: string | null }[]) : []);
+/** Starts the person's own agent in their own terminal. */
+export const openTerminal = () => Studio.openAgent();
+
 /** Puts a scene on the stage. The one before it is saved and stays open in the engine. */
 export function useScene(path: string): boolean {
   if (scene()?.path === path) return true;

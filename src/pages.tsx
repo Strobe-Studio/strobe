@@ -1,14 +1,16 @@
 // What a file looks like in a pane: a document, code, a picture, or a card for the rest.
-import { computed, effect, openUrl, signal, Text, untracked, View } from "nsh";
-import { DataTable, Editor, type EditorRef } from "nsh/base";
+import { cleanup, computed, effect, type JSX, openUrl, type Point, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { DataTable, Editor, type EditorContextMenuEvent, type EditorRef } from "nsh/base";
 import { openOutside } from "./files";
+import { CopyMenu } from "./hand-over";
 import { Icon } from "./icons";
 import { isMapText, mapOf, showMap, showMapText } from "./map.ts";
 import { MapMistake, MapPage, ShowMenu } from "./map.tsx";
 import { MarkdownEditor } from "./markdown";
+import { markWords } from "./point";
 import { setting } from "./settings";
 import { cellsOf, infoOf, type OpenText, reloadText, saveText, textOf, typed } from "./studio";
-import { closeGone, followLink, goal, kindOf, nameOf, openAsText } from "./tabs";
+import { closeGone, followLink, goal, inFront, kindOf, nameOf, open, openAsText } from "./tabs";
 import { Button, Conflict } from "./ui";
 
 /** Where the cursor is in a code file. */
@@ -17,7 +19,7 @@ export const caret = signal<{ path: string; line: number; column: number } | nul
 /** The size of the text that everything here was made for. */
 const USUAL = 14;
 
-function Code(props: { file: OpenText }) {
+function Code(props: { file: OpenText; onMenu: OnMenu }) {
   const t = props.file;
   let editor: EditorRef | undefined;
   let first = true;
@@ -48,8 +50,12 @@ function Code(props: { file: OpenText }) {
       fontSize={setting<number>("look.text")}
       lineHeight={Math.round((setting<number>("look.text") * 22) / USUAL)}
       onChange={({ value }) => typed(t, value)}
-      onSelectionChange={({ selections }) => selections[0] && caret.set({ path: t.path, line: selections[0].head.line + 1, column: selections[0].head.column + 1 })}
+      onSelectionChange={({ selections }) => {
+        markWords(t.path, selections);
+        if (selections[0]) caret.set({ path: t.path, line: selections[0].head.line + 1, column: selections[0].head.column + 1 });
+      }}
       onBlur={() => saveText(t)}
+      onContextMenu={(e) => props.onMenu(e, () => editor?.focus())}
     />
   );
 }
@@ -81,6 +87,27 @@ function Table(props: { file: OpenText }) {
       classes={{ headerCell: "px-3 font-semibold text-foreground", cell: "px-3 text-foreground", row: "border-b border-border", rowHeader: "text-muted-foreground" }}
       empty={<Text class="p-4 text-sm text-muted-foreground">No rows yet.</Text>}
     />
+  );
+}
+
+type OnMenu = (e: EditorContextMenuEvent, back?: () => void) => void;
+/** A text with its right click menu. What is selected in it is forgotten when it goes. */
+function Words(props: { path: string; children: (onMenu: OnMenu) => JSX.Element }) {
+  const path = untracked(() => props.path);
+  cleanup(() => void setTimeout(() => markWords(path)));
+  let around: ViewRef | undefined;
+  let back: (() => void) | undefined;
+  const at = signal<Point | null>(null);
+  const menu = async (e: EditorContextMenuEvent) => {
+    if (inFront() !== path) open(path);
+    const from = (await around?.measure())?.pagePosition ?? { x: 0, y: 0 };
+    at.set({ x: e.x - from.x, y: e.y - from.y });
+  };
+  return (
+    <View ref={(r: ViewRef) => (around = r)} class="flex-1 min-h-0">
+      {props.children((e, editor) => ((back = editor), void menu(e)))}
+      <CopyMenu at={at()} onClose={() => (at.set(null), setTimeout(() => back?.()))} />
+    </View>
   );
 }
 
@@ -122,13 +149,13 @@ export function TextPage(props: { path: string }) {
       {map ? <MapMistake path={t.path} /> : null}
       {t.round() >= 0 ? (
         doc ? (
-          <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} />
+          <Words path={t.path}>{(onMenu) => <MarkdownEditor label="Document text" scale={setting<number>("look.text") / USUAL} text={t.given()} onChange={(text) => typed(t, text)} onBlur={() => saveText(t)} onLink={link} onSelect={(all) => markWords(t.path, all)} onMenu={onMenu} />}</Words>
         ) : drawn() ? (
           <MapPage path={t.path} />
         ) : cells() ? (
           <Table file={t} />
         ) : (
-          <Code file={t} />
+          <Words path={t.path}>{(onMenu) => <Code file={t} onMenu={onMenu} />}</Words>
         )
       ) : null}
     </View>

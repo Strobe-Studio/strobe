@@ -215,6 +215,12 @@ impl Editor {
     /// The id of the current layer.
     pub fn layer(&self) -> &str { &self.layer }
     pub fn selected(&self) -> &[String] { &self.selected }
+    /// The same with the names that people gave them, when they did.
+    pub fn selected_names(&self) -> Vec<(String, Option<String>)> {
+        if self.selected.is_empty() { return vec![] }
+        let here = self.shapes();
+        self.selected.iter().map(|id| (id.clone(), here.iter().find(|s| s.id == *id).and_then(|s| s.name.clone()))).collect()
+    }
     /// Whether the file is not as it was read, so that saving did not write.
     pub fn conflict(&self) -> bool { self.conflict }
     fn now(&self) -> Now { Now { frame: self.frame, passed: self.frame - 1, fps: self.scene.fps } }

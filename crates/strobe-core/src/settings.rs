@@ -77,6 +77,8 @@ pub const SETTINGS: &[Setting] = &[
     one("layouts.*.split", "How much of the width the left side has. With none there is one side.", Kind::Part { min: 0.2, max: 0.8 }, "none", Place::Mine, "Layouts"),
     one("layouts.*.footer", "Whether the row at the bottom shows.", Kind::YesNo, "true", Place::Mine, "Layouts"),
     one("shortcuts.*", "The keys for a command of the window.", Kind::Keys, "none", Place::Mine, "Shortcuts"),
+    one("agent.run", "Which command starts your agent? For example: claude, codex, opencode, hermes.", Kind::Words, "\"\"", Place::Mine, "Agents"),
+    one("agent.terminal", "The command that opens your terminal, such as foot -D {folder} {run}. Left out, it is the computer's own.", Kind::Words, "\"\"", Place::Mine, "Agents"),
     one("models.image.use", "What makes pictures: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
     one("models.video.use", "What makes videos: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),
     one("models.sound.use", "What makes sounds: the name of one of the entries here. Left out, it is the first.", Kind::Words, "\"\"", Place::Both, "Models"),

@@ -9,6 +9,7 @@ import { isMapText } from "./map.ts";
 import { mapFacts } from "./map.tsx";
 import { caret, sized } from "./pages";
 import { pictureSize } from "./picture";
+import { copied } from "./point";
 import { cancelExport, captionsOn, infoOf, isDrawing, job, scene, sizeOf, tell, textOf } from "./studio";
 import { inFront as front, isFile, isMine, isUnsaved, kindOf, nameOf, PLAY } from "./tabs";
 import { IconButton, RING } from "./ui";
@@ -139,6 +140,7 @@ export function Footer() {
       {/* The agents get their place here, before the file's. */}
       <Trail />
       {going() ? <Export /> : null}
+      {copied() ? <Text role="status" class="shrink-0 text-xs text-foreground">Copied for AI</Text> : null}
       <View class="flex-1" />
       <Facts />
       <View class="shrink-0 flex-row items-center gap-0.5">

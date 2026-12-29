@@ -1,6 +1,6 @@
 // The Markdown editor: the text looks formatted while you type, and its marks show only on the line with the cursor.
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
-import { Editor, type EditorDecoration, type EditorRef, type EditorSelection } from "nsh/base";
+import { Editor, type EditorContextMenuEvent, type EditorDecoration, type EditorRef, type EditorSelection } from "nsh/base";
 import { Lines, type Look } from "./markdown-lines";
 import { type Change, enter, isItem, move } from "./markdown-lists";
 
@@ -87,6 +87,10 @@ export type MarkdownEditorProps = {
   onBlur?: () => void;
   /** Ctrl+click on a link: the name in [[name]], or the address. */
   onLink?: (name: string) => void;
+  /** The selections changed: every one, the newest last. Lines and columns count from 0. */
+  onSelect?: (selections: EditorSelection[]) => void;
+  /** A right click on the text. back gives the keys to the text again. */
+  onMenu?: (e: EditorContextMenuEvent, back: () => void) => void;
   label?: string;
   /** How large the text is, beside the size it was made for. */
   scale?: number;
@@ -294,7 +298,8 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
           said = crlf ? value.replace(/\n/g, "\r\n") : value;
           props.onChange(said);
         }}
-        onSelectionChange={({ selections }) => (remember(), carets.set(selections))}
+        onSelectionChange={({ selections }) => (remember(), carets.set(selections), props.onSelect?.(selections))}
+        onContextMenu={(e) => props.onMenu?.(e, () => editor?.focus())}
         onFocus={() => (remember(), focused.set(true))}
         onBlur={() => (focused.set(false), props.onBlur?.())}
         onScroll={() => void seen()}

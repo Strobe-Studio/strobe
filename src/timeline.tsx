@@ -1,9 +1,13 @@
 // Layers and frames. A dot is a drawn frame; a line behind it means the app makes the frames in between.
-import { computed, effect, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
+import { computed, effect, type Point, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
 import { command, type Command, labelOf, keyOf } from "./commands";
+import { CopyMenu } from "./hand-over";
 import type { IconName } from "./icons";
+import { choose, chosenNow } from "./point";
 import { type Layer, looping, playFrame, playing, run, scene } from "./studio";
+import { focusStage } from "./stage";
+import { inFront, open } from "./tabs";
 import { Handle, IconButton } from "./ui";
 
 const CELL = 14;
@@ -21,7 +25,34 @@ const last = () => first() + 100 + wide();
 const now = () => (playing() ? playFrame() : (scene()?.frame ?? 1));
 const layers = computed(() => [...(scene()?.layers ?? [])].reverse());
 const length = computed(() => scene()?.length ?? 1);
+const frameAt = (x: number) => Math.min(length(), Math.max(1, Math.floor(x / CELL) + 1));
 const seek = (x: number) => run({ do: "set_frame", frame: Math.max(1, Math.floor(x / CELL) + 1) });
+
+/** The frames of a layer that are chosen, the first and the last. */
+const stretch = computed(() => {
+  const c = chosenNow();
+  return c?.is === "frames" ? c : null;
+});
+/** Where the stretch began, which stays when it gets longer or shorter. */
+let began = 1;
+/** Goes to a frame of a layer. With more, all from where one was to there are chosen. */
+function goTo(layer: string, x: number, more: boolean) {
+  const to = frameAt(x);
+  if (!more || scene()?.layer !== layer) began = more ? to : 0;
+  else if (stretch()?.layer !== layer) began = now();
+  run({ do: "set_layer", layer });
+  seek(x);
+  choose(more ? { is: "frames", layer, from: Math.min(began, to), to: Math.max(began, to) } : null);
+}
+/** A right press means the frame under it, or the stretch that it is in. */
+function mean(layer: string, x: number) {
+  const [s, at] = [stretch(), frameAt(x)];
+  if (scene() && inFront() !== scene()!.path) open(scene()!.path);
+  if (s?.layer === layer && at >= s.from && at <= s.to) return;
+  goTo(layer, x, false);
+  began = at;
+  choose({ is: "frames", layer, from: at, to: at });
+}
 
 function LayerName(props: { layer: Layer }) {
   const naming = signal(false);
@@ -61,25 +92,28 @@ function Track(props: { layer: Layer }) {
       .map((k, i, all) => ({ ...k, end: Math.min(all[i + 1]?.at ?? length() + 1, length() + 1) }))
       .filter((k) => k.end >= first() && k.at <= last()),
   );
+  const long = computed(() => (stretch()?.layer === props.layer.id && stretch()!.to > stretch()!.from ? stretch() : null));
+  const menu = signal<Point | null>(null);
   return (
     <View
       style={{ height: ROW }}
       accessibilityLabel={`Frames of ${props.layer.name}`}
-      onTouchStart={(e) => {
-        run({ do: "set_layer", layer: props.layer.id });
-        seek(e.locationX);
-      }}
+      onTouchStart={(e) => goTo(props.layer.id, e.locationX, e.modifiers.shift)}
+      onContextMenu={(e) => (mean(props.layer.id, e.position.x), menu.set(e.position))}
     >
+      {/* The bars take no presses: a touch says where it is in the view under it, and that has to be the whole layer. */}
       {spans().map((k) => (
         <View
           class="absolute rounded-sm"
           classList={{ "bg-chart-1": !!k.tween, "bg-chart-3": !k.tween && !k.empty, "border border-border": !k.tween && k.empty }}
-          style={{ left: (k.at - 1) * CELL + 1, top: 3, width: Math.max((k.end - k.at) * CELL - 2, 2), height: ROW - 6 }}
+          style={{ pointerEvents: "none", left: (k.at - 1) * CELL + 1, top: 3, width: Math.max((k.end - k.at) * CELL - 2, 2), height: ROW - 6 }}
         >
           {k.tween && k.end - k.at > 1 ? <View class="absolute h-px bg-chart-2" style={{ left: 15, right: 5, top: 9.5 }} /> : null}
           <View class="absolute rounded-full" classList={{ "bg-foreground": !k.empty, "border border-muted-foreground": k.empty }} style={{ left: 3, top: 7, width: 6, height: 6 }} />
         </View>
       ))}
+      {long() ? <View testID="stretch" class="absolute rounded-sm border border-primary bg-primary/25" style={{ pointerEvents: "none", left: (long()!.from - 1) * CELL, top: 1, width: (long()!.to - long()!.from + 1) * CELL, height: ROW - 2 }} /> : null}
+      <CopyMenu at={menu()} onClose={() => (menu.set(null), focusStage())} />
     </View>
   );
 }

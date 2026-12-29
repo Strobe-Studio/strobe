@@ -113,6 +113,17 @@ A small dialog asks for the size (as drawn, HD, Full HD, 4K, or a width; Full HD
 
 The footer shows how far it is, with Cancel, and says Finishing while the file is closed. Work can go on meanwhile. Then it offers Show in file manager and Open. Quitting asks first, and waits until the half file is removed.
 
+## Working with your own agent
+
+Strobe has no terminal and no talk. It says what is meant, and starts what the person already uses.
+
+- **Copy for AI** (Ctrl+Shift+C, under Edit, and in the right click menus of Files, the stage, the timeline, documents, code and the problems) copies one line: the project's full path, then what is in front and selected. "/home/me/my-film: scenes/title.scene.yaml, frame 13, layer Sky: "sun" (shape-4)". The footer says "Copied for AI" for two seconds.
+- What it says: the selected shapes (five at most, "and 12 more"), frames, words with their lines (200 letters at most), files, a problem, the mistake in the Play tab, or else the open file and its frame. What was chosen last counts. It is made in `src/point.ts`, and `strobe window` gives the same as `pointed`.
+- **Frames:** a press with Shift on a layer's frames chooses all from the current one to there. Going to another frame ends it. **Several files:** a press with Ctrl (Cmd) in Files.
+- A right press on the stage selects what is under it, and on the timeline goes to that frame, unless it is in the chosen ones.
+- **Open my agent**, under File, in the project's menu in Files and in the finder, starts `agent.run` in the person's terminal, in the project's folder. It goes on when Strobe quits. With nothing set it opens Preferences at that field. Agents cannot press it through `strobe window`.
+- **Give this to your agent** (`src/hand-over.tsx`) is a plate with a text, Copy and Open my agent, for pages that need an agent.
+
 ## Preferences
 
 Ctrl+, or Edit, Preferences opens a tab with every setting, in one calm column of at most 760. It is made from the list in `settings.rs`: a new entry is on the page by itself, and `src/preferences.tsx` names no single setting.
@@ -148,6 +159,7 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+S | save now |
 | Ctrl+Shift+E | export a video |
 | Ctrl+Z, Ctrl+Shift+Z | undo, redo |
+| Ctrl+Shift+C | copy for AI |
 | Ctrl+Plus, Ctrl+Minus | closer to a picture or a map, and further |
 | 0 or Ctrl+0, 1 or Ctrl+1 | fit the picture or the map, its actual size |
 | Ctrl+Enter | play, and stop |

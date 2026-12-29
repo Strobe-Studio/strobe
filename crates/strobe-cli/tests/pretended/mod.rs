@@ -45,9 +45,11 @@ impl Window {
     pub fn asked(&self) -> Vec<Value> { std::mem::take(&mut *self.asked.lock().unwrap()) }
 }
 
+pub fn pointed(project: &Path) -> String { format!("{}: scenes/first-bounce.scene.yaml, frame 13, layer Ball: ball", project.display()) }
+
 pub fn state(project: &Path) -> Value {
     json!({ "project": { "name": "First bounce", "folder": project }, "front": "scenes/first-bounce.scene.yaml", "side": null,
         "sides": [{ "tabs": ["game-design.md", "scenes/first-bounce.scene.yaml"], "front": "scenes/first-bounce.scene.yaml" }],
-        "scene": { "path": "scenes/first-bounce.scene.yaml", "frame": 13, "length": 48, "layer": "layer-3", "selected": ["ball"] }, "playing": null,
+        "scene": { "path": "scenes/first-bounce.scene.yaml", "frame": 13, "length": 48, "layer": "layer-3", "selected": ["ball"] }, "pointed": pointed(project), "playing": null,
         "layout": { "panel": "right", "width": 256, "show": "both", "share": 0.5, "split": "none", "footer": true, "only": false }, "unsaved": [], "message": null })
 }

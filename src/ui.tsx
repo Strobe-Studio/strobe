@@ -1,5 +1,5 @@
 // The small parts the window is made of.
-import { type JSX, keymap, linkedSignal, signal, Text, View } from "nsh";
+import { effect, type InputRef, type JSX, keymap, linkedSignal, signal, Text, View } from "nsh";
 import { Input, MenuItem, Tooltip } from "nsh/base";
 import { Icon, type IconName } from "./icons";
 
@@ -87,9 +87,13 @@ export function Line(props: { label: string; children?: JSX.Element }) {
 }
 
 /** Text that is applied on Enter or when it is left. Escape takes it back. */
-export function Field(props: { label: string; value: string; autoFocus?: boolean; onCommit: (value: string) => void; onLeave?: () => void }) {
+export function Field(props: { label: string; value: string; autoFocus?: boolean; /** Whether it should get the cursor now. */ wanted?: boolean; onCommit: (value: string) => void; onLeave?: () => void }) {
   const draft = linkedSignal(() => props.value);
   let open = false;
+  let field: InputRef | undefined;
+  effect(() => {
+    if (props.wanted) setTimeout(() => field?.focus(), 50);
+  });
   const leave = (keep: boolean) => {
     if (!open) return;
     open = false;
@@ -100,6 +104,7 @@ export function Field(props: { label: string; value: string; autoFocus?: boolean
   };
   return (
     <Input
+      ref={(r: InputRef) => (field = r)}
       class="h-7 flex-1 min-w-0 px-2 rounded-md bg-input text-sm text-foreground"
       accessibilityLabel={props.label}
       value={draft()}

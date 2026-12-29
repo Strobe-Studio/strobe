@@ -130,7 +130,7 @@ test("every way of strobe window", async () => {
 
 test("every entry that is about the window alone runs by its id, and asks for nothing", async () => {
   const app = await start();
-  for (const c of ENTRIES.filter((e) => e.outside === "window" && e.id !== "quit")) {
+  for (const c of ENTRIES.filter((e) => e.outside === "window" && !["quit", "open-agent"].includes(e.id))) {
     // So that each of them is possible.
     await says(app, "open", "docs/ball.md");
     if (c.id === "reopen") await says(app, "close", "docs/ball.md");

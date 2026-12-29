@@ -144,10 +144,13 @@ export const part = signal("General");
 export const wanted = signal("");
 /** Goes up when the search field should have the cursor. */
 export const wantsSearch = signal(0);
-export function openPreferences(at?: string) {
+/** The setting whose field should have the cursor instead, until it has it. */
+export const wantsField = signal<string | null>(null);
+export function openPreferences(at?: string, field?: string) {
   if (at) batch(() => (part.set(at), wanted.set("")));
+  wantsField.set(field ?? null);
   open(PREFERENCES);
-  wantsSearch.update((n) => n + 1);
+  if (!field) wantsSearch.update((n) => n + 1);
 }
 
 /** Opens a file of an unknown kind as text. The message says when it is none. */

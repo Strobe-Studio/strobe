@@ -1,11 +1,14 @@
 // What opens over the footer, whatever is in front: the game's console, and the project's problems.
 import { computed, effect, List, type ListRef, Scroll, signal, Text, View } from "nsh";
+import { ContextMenu } from "nsh/base";
 import { below, clearConsole, type Line, lines } from "./game";
+import { CopyItem } from "./hand-over";
 import { openPlace, placeOf } from "./play";
+import { choose } from "./point";
 import { type Mistake, mistakes } from "./settings";
 import { type Problem, problems, project, tell } from "./studio";
 import { openAt, openMistake } from "./tabs";
-import { Handle, IconButton, RING } from "./ui";
+import { Handle, IconButton, POPUP, RING } from "./ui";
 
 const height = signal(180);
 
@@ -57,14 +60,24 @@ function showProblem(p: Problem | Mistake) {
   else tell(`${p.path} cannot be opened here.`);
 }
 
+/** One of your own files has its whole path. */
+const mean = (p: Problem | Mistake) => choose({ is: "problem", path: "file" in p && !p.project ? p.file : p.path, line: p.line, says: p.says });
+
 function ProblemLines() {
   return (
     <Scroll class="flex-1 min-h-0" accessibilityLabel="Problem lines">
       {allProblems().map((p) => (
-        <View role="button" accessibilityLabel={`${p.path}: ${p.says}`} onPress={() => showProblem(p)} class={`mx-1.5 px-2.5 py-1 flex-row items-start gap-3 rounded-md hover:bg-accent ${RING}`}>
-          <Text class="flex-1 min-w-0 text-sm text-foreground">{p.says}</Text>
-          <Text class="shrink-0 text-xs text-muted-foreground">{p.line ? `${p.path}:${p.line}` : p.path}</Text>
-        </View>
+        <ContextMenu
+          popupClass={POPUP}
+          trigger={
+            <View role="button" accessibilityLabel={`${p.path}: ${p.says}`} onPress={() => (showProblem(p), mean(p))} class={`mx-1.5 px-2.5 py-1 flex-row items-start gap-3 rounded-md hover:bg-accent ${RING}`}>
+              <Text class="flex-1 min-w-0 text-sm text-foreground">{p.says}</Text>
+              <Text class="shrink-0 text-xs text-muted-foreground">{p.line ? `${p.path}:${p.line}` : p.path}</Text>
+            </View>
+          }
+        >
+          <CopyItem first={() => mean(p)} />
+        </ContextMenu>
       ))}
     </Scroll>
   );

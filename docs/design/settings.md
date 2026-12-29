@@ -43,7 +43,7 @@ A published game holds no YAML. `strobe-player`, `-gpu`, `-sound`, `-game`, `-ma
 
 | File | What is in it |
 |---|---|
-| `preferences.yaml` | text size, saving, playing, sound, stage, drawing, new scenes, export |
+| `preferences.yaml` | text size, saving, playing, sound, stage, drawing, new scenes, export, your own agent |
 | `grids.yaml` | named grids, snapping, rulers, guides. Comes with grids (132, 134) |
 | `layouts.yaml` | named layouts |
 | `shortcuts.yaml` | only the keys you changed |
@@ -83,6 +83,8 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `scene.speed` | 24 | 1 to 120 frames a second | both |
 | `scene.length` | 48 | 1 to 100000 frames | both |
 | `export.width` | 1920 | 16 to 7680 | both |
+| `agent.run` | nothing: the button asks | a command, such as `claude` | yours |
+| `agent.terminal` | the computer's own terminal | the terminal's command with `{folder}` and `{run}`, such as `foot -D {folder} {run}` | yours |
 | `layouts.*.panel` | right | right, left, hidden | yours |
 | `layouts.*.width` | 276 | 200 to 480 | yours |
 | `layouts.*.show` | files | files, properties, both | yours |
@@ -94,6 +96,8 @@ A setting has one name everywhere: in the list, the page, the shell and MCP. For
 | `keys.*` | none | a key in one line, never shown | yours |
 | `shortcuts.*` | what the command comes with | keys, a list of at most 3, or none | yours |
 | `name` | the folder's name | words | project |
+
+In `agent.*` a word with spaces stands in quotes: `"/home/me/my tools/agent" --continue`. `{run}` is a word of its own there.
 
 `scene.*` counts for new scenes only. Colors have quotes, because `#` begins a comment in YAML.
 

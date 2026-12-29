@@ -1,9 +1,10 @@
 // A scene's page: the tools, the stage and the timeline.
-import { computed, gpuView, pixelRatio, Text, untracked, View, type ViewRef } from "nsh";
+import { computed, gpuView, pixelRatio, type Point, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { CopyMenu } from "./hand-over";
 import { Icon } from "./icons";
 import { captionsOn, drawingOf, ended, looping, playFrame, playing, revision, run, scene, shown, useScene } from "./studio";
 import { setting } from "./settings";
-import { focusMode, nameOf, panelTab } from "./tabs";
+import { focusMode, inFront, nameOf, open, panelTab } from "./tabs";
 import { Timeline } from "./timeline";
 import { Tools } from "./tools";
 import { Button, Conflict } from "./ui";
@@ -37,6 +38,15 @@ function Stage() {
     if (some && !told) panelTab.set("properties");
     told = some;
   };
+  const menu = signal<Point | null>(null);
+  /** A right press means what is under it, as a press does. */
+  const mean = (at: { x: number; y: number }) => {
+    const s = scene();
+    if (s && inFront() !== s.path) open(s.path);
+    if (playing() || s?.tool !== "select") return;
+    send("down", at, false);
+    send("up", at, false);
+  };
   return (
     <View class="flex-1 min-h-0">
       {conflict() ? <Conflict what={drawingOf(scene()?.path ?? "") ?? "scene"} onTheirs={() => run({ do: "reload" })} onMine={() => run({ do: "overwrite" })} /> : null}
@@ -57,7 +67,9 @@ function Stage() {
           // Coming back over the stage with no button held means it was let go outside.
           onMouseMove={(e) => scene()?.dragging && send(e.pressedButton === "left" ? "move" : "up", e.position, e.modifiers.shift)}
           onMouseUp={(e) => scene()?.dragging && send("up", e.position, e.modifiers.shift)}
+          onContextMenu={(e) => (mean(e.position), menu.set(e.position))}
         />
+        <CopyMenu at={menu()} onClose={() => (menu.set(null), focusStage())} />
         {caption() ? (
           <View class="absolute left-4 right-4 bottom-4 items-center" style={{ pointerEvents: "none" }}>
             <Text class="px-3 py-1 rounded-md text-xl text-center" style={{ color: "#ffffff", backgroundColor: "rgba(0,0,0,0.75)" }}>{caption()}</Text>

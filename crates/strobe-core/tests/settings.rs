@@ -32,10 +32,12 @@ fn settle(s: &mut Settings) -> bool { let first = s.look(); std::thread::sleep(D
 
 /// In a project: its name and the eight models. Empty, they are not written.
 const NAMELESS: usize = 9;
+/// The two commands for an agent, which are empty as well.
+const AGENTS: usize = 2;
 
 #[test]
 fn every_default_is_right() {
-    assert_eq!(SETTINGS.len(), 52);
+    assert_eq!(SETTINGS.len(), 54);
     let r = Room::new("defaults");
     let s = r.open();
     for d in SETTINGS {
@@ -49,6 +51,8 @@ fn every_default_is_right() {
         let g = again.get(d.name).unwrap();
         // An empty name is none: it is the folder's.
         if d.name == "name" { assert_eq!((g.value, g.from), (json!("film"), From::Default)); continue }
+        // Nor are empty words a command.
+        if d.name.starts_with("agent.") { assert_eq!((g.value, g.from, d.part), (json!(""), From::Default, "Agents")); continue }
         assert!(g.from == From::Mine && g.value == d.usual() && !g.changed, "{g:?}");
         assert!(d.about.ends_with('.') && ["General", "Look", "Stage and grids", "Layouts", "Shortcuts", "Agents", "Models", "Export"].contains(&d.part), "{}", d.name);
         assert_eq!(SETTINGS.iter().filter(|o| o.name == d.name).count(), 1);
@@ -67,7 +71,7 @@ fn every_default_is_right() {
         let s = r.open();
         assert_eq!(told(&s), Vec::<String>::new(), "{text}");
         let there = SETTINGS.iter().filter(|d| match file { File::Project => d.place != Place::Mine, File::Layouts => d.part == "Layouts", _ => d.place != Place::Project && !["Layouts", "Shortcuts", "Models", "Keys"].contains(&d.part) }).count();
-        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - if file == File::Project { NAMELESS } else { 0 }, there), "{text}");
+        assert_eq!((s.all().iter().filter(|g| g.from != From::Default && !g.changed).count(), text.matches("It takes").count()), (there - match file { File::Project => NAMELESS, File::Preferences => AGENTS, _ => 0 }, there), "{text}");
     }
 }
 
@@ -96,6 +100,19 @@ fn the_later_file_wins_value_by_value() {
     fs::remove_file(r.dir.join("film/strobe.yaml")).unwrap();
     assert_eq!(r.open().set("drawing.width", Some(json!(1)), Place::Project).unwrap_err(), "This project has no strobe.yaml yet.");
     assert!(Settings::open(&r.home, None).set("drawing.width", Some(json!(1)), Place::Project).is_err());
+}
+
+#[test]
+fn a_project_never_says_what_to_run() {
+    let r = Room::new("agent");
+    fs::write(r.mine(), "agent:\n  run: claude --continue\n  terminal: foot -D {folder} {run}\n").unwrap();
+    fs::write(r.dir.join("film/strobe.yaml"), "strobe: 1\nagent:\n  run: another\n  terminal: sh {run}\n").unwrap();
+    let mut s = r.open();
+    assert_eq!(told(&s), ["run", "terminal"].iter().zip([3, 4]).map(|(n, line)| format!("strobe.yaml:{line}: agent.{n} does nothing here. It is each person's own, and belongs in preferences.yaml.")).collect::<Vec<_>>());
+    assert_eq!((s.get("agent.run").unwrap().value, s.get("agent.terminal").unwrap().value), (json!("claude --continue"), json!("foot -D {folder} {run}")));
+    assert!(s.set("agent.run", Some(json!("codex")), Place::Project).unwrap_err().contains("each person's own"));
+    s.set("agent.terminal", Some(json!("kitty -d {folder} {run}")), Place::Mine).unwrap();
+    assert_eq!(r.open().get("agent.terminal").unwrap().value, json!("kitty -d {folder} {run}"));
 }
 
 #[test]

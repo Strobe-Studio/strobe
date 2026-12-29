@@ -3,6 +3,7 @@ import { cleanup, computed, effect, type KeyBindingOptions, keymap, signal } fro
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
 import { askMap, endFrom, mapCloser, mapFurther, mapInFront } from "./map.ts";
+import { copyForAi, openAgent, pointed } from "./point";
 import { actual, closer, fit, further, noPicture } from "./picture";
 import { commandsOut, got, layouts, list } from "./settings";
 import { attempt, captionsOn, looping, playing, project, run, saveAll, scene } from "./studio";
@@ -34,6 +35,7 @@ export const COMMANDS: Command[] = [
   { id: "open-project", outside: "tool:window", label: "Open project", menu: "File", keys: "mod+o", line: true, run: () => void pickProject(false) },
   { id: "new-project", outside: "tool:new", label: "New project", menu: "File", run: () => void pickProject(true) },
   { id: "save", outside: "edit:save", label: "Save now", menu: "File", keys: "mod+s", line: true, run: saveAll },
+  { id: "open-agent", outside: "window", label: "Open my agent", menu: "File", line: true, off: () => !project(), run: openAgent },
   { id: "export-mp4", outside: "tool:export", label: "Export a video", menu: "File", keys: "mod+shift+e", line: true, off: () => !playable(), run: () => exporting.set("mp4") },
   { id: "export-png", outside: "tool:export", label: "Export this frame as a picture", menu: "File", off: () => !playable(), run: () => exporting.set("png") },
   { id: "close", outside: "window", label: "Close tab", menu: "File", keys: "mod+w", line: true, off: () => !inFront() && !split(), run: closeFront },
@@ -45,6 +47,7 @@ export const COMMANDS: Command[] = [
   { id: "front", outside: "edit:order", label: "Bring to front", menu: "Edit", line: true, off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: true }) },
   { id: "back", outside: "edit:order", label: "Send to back", menu: "Edit", off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: false }) },
   { id: "delete", outside: "edit:delete", label: "Delete", menu: "Edit", keys: "delete", also: "backspace", off: () => noScene() || !scene()?.selected, run: () => run({ do: "delete" }) },
+  { id: "copy-for-ai", outside: "window", label: "Copy for AI", menu: "Edit", keys: "mod+shift+c", line: true, off: () => !pointed(), run: () => void copyForAi() },
   { id: "preferences", outside: "window", label: "Preferences", menu: "Edit", keys: "mod+,", line: true, run: () => openPreferences() },
 
   { id: "find", outside: "tool:files", label: "Find a file or a command", menu: "View", keys: "mod+k", run: () => finderOn.update((on) => !on) },

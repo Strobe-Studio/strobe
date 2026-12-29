@@ -11,7 +11,7 @@ import { Keys as ServiceKeys, Models, slotsWith } from "./models";
 import { Swatch } from "./properties";
 import { type Entry, got, isLayoutWritten, isOurs, keys, type Layout, layouts, list, type Mistake, models, putBack, removeLayout, renameLayout, type SettingKind, setSetting, settingsFolder, wordsOf, wrong } from "./settings";
 import { attempt, project, scene, tell } from "./studio";
-import { mineOf, openAt, openMistake, part, pickLayout, wanted, wantsSearch } from "./tabs";
+import { mineOf, openAt, openMistake, part, pickLayout, wanted, wantsField, wantsSearch } from "./tabs";
 import { Button, Field, Item, POPUP, RING, Scrub } from "./ui";
 
 /** The part with the lines for other programs. It has no setting. */
@@ -109,7 +109,7 @@ function Control(props: { kind: SettingKind; name: string; label: string; value:
     case "choice":
       return k.of.length < MANY ? <Few label={props.label} value={props.value as string} of={k.of} onPick={props.onPick} /> : <Many label={props.label} value={props.value as string} of={k.of} onPick={props.onPick} />;
     case "words":
-      return <View class="w-[184px]"><Field label={props.label} value={props.value as string} onCommit={props.onPick} /></View>;
+      return <View class="w-[184px]"><Field label={props.label} value={props.value as string} wanted={wantsField() === props.name} onCommit={props.onPick} /></View>;
     case "size":
       return (
         <View class="flex-row items-center gap-2">
@@ -551,7 +551,9 @@ function Search() {
   let field: InputRef | undefined;
   effect(() => {
     wantsSearch();
-    setTimeout(() => field?.focus());
+    // A setting's own field may have the cursor instead.
+    if (untracked(wantsField)) setTimeout(() => wantsField.set(null), 200);
+    else setTimeout(() => field?.focus());
   });
   return (
     <View class="h-9 px-3 flex-row items-center gap-2.5 rounded-lg bg-input">

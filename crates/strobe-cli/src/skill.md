@@ -46,7 +46,7 @@ strobe commands tween
 strobe window
 ```
 
-It says what is open and selected in the person's window, so that "this" and "here" have a meaning. When Strobe is not open, it says so, and everything else works all the same.
+It says what is open and selected in the person's window, and names what the person points at, so that "this" and "here" have a meaning. When Strobe is not open, it says so, and everything else works all the same.
 
 ## Done
 

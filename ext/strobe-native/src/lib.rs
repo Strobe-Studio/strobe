@@ -359,8 +359,19 @@ impl Studio {
     /// Forgets all of it. A game that runs goes on and finds nothing the next time it asks.
     pub fn forget_saves() -> Result<(), String> { Saves::of(&project()?).forget_all() }
 
-    /// The ids of what is selected on the open scene, as a list.
-    pub fn selection() -> String { json!(open().as_ref().and_then(Scenes::current).map_or(&[][..], Editor::selected)).to_string() }
+    /// What is selected on the open scene, as a list of { id, name }. The name is the one that somebody gave it, or null.
+    pub fn selection() -> String {
+        let all = open().as_ref().and_then(Scenes::current).map(Editor::selected_names).unwrap_or_default();
+        json!(all.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>()).to_string()
+    }
+
+    /// Starts the person's own agent in their own terminal, in the project's folder: the settings agent.run and
+    /// agent.terminal. It is free of Strobe from then on.
+    pub fn open_agent() -> Result<(), String> {
+        let get = |n: &str| memory::with(|s| s.get(n)).map(|g| g.value.as_str().unwrap_or_default().to_owned());
+        let run = strobe_core::terminal::words(&get("agent.run")?).map_err(|e| format!("agent.run {e}"))?;
+        strobe_core::terminal::open(project()?.root(), &run, Some(&get("agent.terminal")?))
+    }
 
     /// Waits for the next thing an agent asks the window, and gives it as { ask, do, ... }, ask being its number. The first call opens the door, unless
     /// the setting outside.window is off. src/door.ts does what is asked.

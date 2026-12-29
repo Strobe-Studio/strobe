@@ -17,6 +17,7 @@ pub mod scenes;
 pub mod script;
 pub mod settings;
 pub mod summary;
+pub mod terminal;
 pub mod web;
 pub mod yaml;
 

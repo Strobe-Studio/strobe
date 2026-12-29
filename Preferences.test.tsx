@@ -64,7 +64,7 @@ test("it opens as a tab, comes to the front again and is remembered", async () =
   expect(app.value("id:find-setting")).toBe("l");
   await app.clear("id:find-setting");
   // No part without a setting, and no word about what may come.
-  expect([app.count("role:button[Models]"), app.count("role:button[Agents]")]).toEqual([1, 0]);
+  expect([app.count("role:button[Models]"), app.count("role:button[Agents]")]).toEqual([1, 1]);
   await app.wait(300);
   await shot(app, "preferences-general");
   await app.press("role:tab[game-design.md]");

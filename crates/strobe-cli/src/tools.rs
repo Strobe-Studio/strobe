@@ -491,6 +491,9 @@ fn guided(p: &Project, add: bool) -> Result<Answer, Wrong> {
     Ok(Answer::new(out.join("\n"), data))
 }
 
+/// The one entry of the window's menus that nobody else can run: it starts a program of the person's.
+const BY_HAND: &str = "open-agent";
+
 fn commands(input: &Value) -> Result<Answer, Wrong> {
     const MOST: usize = 15;
     let words: Vec<String> = input["about"].as_array().into_iter().flatten().filter_map(Value::as_str).flat_map(str::split_whitespace).map(str::to_lowercase).collect();
@@ -511,7 +514,7 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
         let mut parts: Vec<&str> = SETTINGS.iter().map(|s| s.name.split('.').next().unwrap_or(s.name)).collect();
         parts.dedup();
         out.push(format!("Settings: {}.", listed(&parts)));
-        out.push(format!("In the window, for strobe window run: {}.", listed(&actions.iter().map(|a| a.id.as_str()).collect::<Vec<_>>())));
+        out.push(format!("In the window, for strobe window run: {}.", listed(&actions.iter().map(|a| a.id.as_str()).filter(|id| *id != BY_HAND).collect::<Vec<_>>())));
         out.push("More about some of them: strobe commands <words>. The whole of one: strobe help <command>.".into());
     } else {
         for t in &tools {
@@ -522,7 +525,7 @@ fn commands(input: &Value) -> Result<Answer, Wrong> {
         out.extend(others.iter().map(|w| format!("{}: {}\n    Only in the shell. See: strobe help {}", w.name, w.about, w.name)));
         out.extend(editing.iter().map(|(name, about, example)| format!("{name}, for strobe change: {about}\n    Example: {example}")));
         out.extend(settings.iter().map(|s| format!("{}, a setting: {}\n    It takes {}. See: strobe settings {}", s.name, s.about, s.kind.takes(), match s.name.split_once(".*") { Some((part, _)) => format!("list {part}"), None => format!("get {}", s.name) })));
-        out.extend(actions.iter().map(|a| format!("{}, in the window: {}\n    See: strobe window run {}{}", a.id, a.label, a.id, elsewhere(&a.outside))));
+        out.extend(actions.iter().map(|a| if a.id == BY_HAND { format!("{}, in the window: {}\n    Only the person can do this.", a.id, a.label) } else { format!("{}, in the window: {}\n    See: strobe window run {}{}", a.id, a.label, a.id, elsewhere(&a.outside)) }));
         if out.is_empty() { out.push(format!("Nothing has \"{}\" in its name or sentence. strobe commands lists all.", words.join(" "))); }
         else if total > MOST && !yes(input, "all") {
             out.truncate(MOST);

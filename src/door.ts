@@ -4,8 +4,9 @@ import { type StudioModule, Studio } from "strobe-native";
 import { calledOf, everyCommand } from "./commands";
 import { game } from "./game";
 import { lookAtMaps } from "./map.ts";
+import { pointed } from "./point";
 import { type Layout, layouts } from "./settings";
-import { isDrawing, job, lookOutside, message, playFrame, playing, play as playTimeline, project, refreshFiles, run, saveAll, scene, stop, unsaved } from "./studio";
+import { isDrawing, job, lookOutside, message, playFrame, playing, play as playTimeline, project, refreshFiles, run, saveAll, scene, selection as selected, stop, unsaved } from "./studio";
 import { close, fitPanel, focusMode, focused, inFront, isFile, isMine, kindOf, layoutNow, lookAtOwn, move, moveToSide, open, openAt, openPreferences, openProject, panes, pickLayout, PLAY, PREFERENCES, quit, settled, showLayout, split, stageOn } from "./tabs";
 
 /**
@@ -70,6 +71,7 @@ export const CALLS: Record<keyof StudioModule, string> = {
   hasSaves: "tool:saves",
   forgetSaves: "tool:saves",
   selection: "tool:window",
+  openAgent: "window",
   asked: "own",
   answer: "own",
   closeDoor: "setting:outside.window",
@@ -103,7 +105,7 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const PLAYED = "strobe:play";
 const outsideName = (tab: string) => (tab === PLAY ? PLAYED : tab);
 const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "none") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-const selection = () => JSON.parse(Studio.selection()) as string[];
+const selection = () => selected().map((s) => s.id);
 
 function state() {
   const [p, s] = [project(), scene()];
@@ -113,6 +115,8 @@ function state() {
     side: split() ? (focused() ? "right" : "left") : null,
     sides: panes().map((x) => ({ tabs: x.tabs.map(outsideName), front: x.on && outsideName(x.on) })),
     scene: s && stageOn() ? { path: s.path, frame: playing() ? playFrame() : s.frame, length: s.length, layer: s.layer, selected: selection() } : null,
+    /** What Copy for AI copies now. */
+    pointed: pointed() || null,
     playing: playing() ? "timeline" : game().on ? "game" : null,
     layout: { ...layoutNow(), only: focusMode() },
     unsaved: unsaved(),
@@ -229,6 +233,8 @@ function layout(ask: Ask) {
 
 /** Runs an entry of the menus. What it says is told, too. */
 function runEntry(id: string): string | null {
+  // What starts a program of the person's is for the person alone, and so is saying which.
+  if (id === "open-agent" || id.startsWith("agent.")) throw new Wrong("not-possible", id === "open-agent" ? "Only the person can open their agent." : `Only the person sets ${id}, in Preferences.`, "An agent that wants another one can start it itself.");
   const c = everyCommand().find((x) => x.id === id);
   if (!c) throw new Wrong("unknown-command", `There is no entry "${id}" in the menus.`, "strobe commands lists them.");
   if (c.off?.()) throw new Wrong("not-possible", `${calledOf(c)} is not possible now.`);

@@ -234,6 +234,7 @@ fn whole(s: &Value) -> String {
     let words = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
     let mut out = vec![if s["project"].is_null() { "No project is open.".into() } else { format!("{}, in {}", words(&s["project"]["name"]), words(&s["project"]["folder"])) }];
     if !s["front"].is_null() || !s["project"].is_null() { out.push(short(s)); }
+    if let Some(p) = s["pointed"].as_str() { out.push(format!("What the person points at: {p}")); }
     let sides = s["sides"].as_array().map_or(&[][..], Vec::as_slice);
     for (side, name) in sides.iter().zip(if sides.len() > 1 { ["Open at the left", "Open at the right"] } else { ["Open", ""] }) {
         let tabs: Vec<&str> = side["tabs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();

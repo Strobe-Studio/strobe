@@ -12,7 +12,7 @@ use strobe_core::editor::{EXAMPLES, command_name};
 use strobe_core::settings::{ACTIONS, SETTINGS};
 
 mod pretended;
-use pretended::{Window, state};
+use pretended::{Window, pointed, state};
 
 const SCENE: &str = "scenes/first-bounce.scene.yaml";
 const NOT_OPEN: &str = "Strobe is not open. Everything but window works without it.\n";
@@ -90,7 +90,7 @@ fn every_way_asks_the_window_and_tells_what_is_there_now() {
         ask["in"] = json!(r.film());
         assert_eq!(w.asked(), [ask], "{args:?}");
     }
-    assert_eq!(r.says(&["window"]), format!("First bounce, in {}\n{now}Open: game-design.md, scenes/first-bounce.scene.yaml\nLayout: panel right, width 256, show both, share 0.5, split none, footer true\nEverything is saved.\n", r.film().display()));
+    assert_eq!(r.says(&["window"]), format!("First bounce, in {}\n{now}What the person points at: {}\nOpen: game-design.md, scenes/first-bounce.scene.yaml\nLayout: panel right, width 256, show both, share 0.5, split none, footer true\nEverything is saved.\n", r.film().display(), pointed(&r.film())));
     let picture = r.says(&["window", "picture", "--of", "window", "--out", "../w.png"]);
     assert_eq!((picture.lines().next().unwrap().starts_with("The picture is "), w.asked()[1]["of"].clone()), (true, json!("window")));
     // From anywhere, and as JSON.

@@ -3,7 +3,9 @@ import { Clipboard, computed, Text, View } from "nsh";
 import { ContextMenu, Menu, Tree, type TreeItem } from "nsh/base";
 import { openPath, revealPath } from "nsh/desktop";
 import { keyOf } from "./commands";
+import { CopyItem } from "./hand-over";
 import { Icon } from "./icons";
+import { alsoFile, choose, chosenFiles, openAgent } from "./point";
 import { focusStage } from "./stage";
 import { infoOf, isDrawing, project, tell } from "./studio";
 import { chosen, close, folders, kindOf, nameOf, naming, open, openToSide, panes, pickProject, remember } from "./tabs";
@@ -62,16 +64,25 @@ const setOpened = (expanded: string[]) => {
   remember();
 };
 
+/** The press that is on its way through the tree has Ctrl or Cmd held: it takes one more file. */
+let adding = false;
+
 /** A folder has a chevron before its icon. What is in it lines up under its name. */
 function Row(props: { id: string; label: string; folder: boolean; depth: number }) {
   const kind = () => (props.folder ? "folder" : kindOf(props.id));
+  /** This one, or all that are chosen when it is one of them. */
+  const mean = () => !chosenFiles().includes(props.id) && choose({ is: "files", paths: [props.id] });
   return (
     <ContextMenu
       popupClass={POPUP}
       class="flex-1"
-      disabled={props.folder && props.id !== "docs/" && props.id !== "scenes/"}
       trigger={
-        <View class="h-[26px] pr-2 flex-row items-center gap-1.5" style={{ paddingLeft: 2 + props.depth * 21 }}>
+        <View
+          class="h-[26px] pr-2 flex-row items-center gap-1.5 rounded-md"
+          classList={{ "bg-accent": chosenFiles().length > 1 && chosenFiles().includes(props.id) }}
+          style={{ paddingLeft: 2 + props.depth * 21 }}
+          onTouchStartCapture={(e) => (adding = e.modifiers.control || e.modifiers.platform)}
+        >
           <View class="w-3.5 -mr-1">{props.folder ? <Icon name={opened().includes(props.id) ? "down" : "right"} size={14} /> : null}</View>
           <Icon name={kind()} size={15} />
           <Text class="flex-1 min-w-0 text-sm truncate" classList={{ "text-muted-foreground": props.folder, "text-foreground": !props.folder }}>{props.label}</Text>
@@ -79,13 +90,17 @@ function Row(props: { id: string; label: string; folder: boolean; depth: number 
       }
     >
       {props.folder ? (
-        <Item label={props.id === "docs/" ? "New document" : "New scene"} onSelect={() => naming.set(props.id === "docs/" ? "doc" : "scene")} />
+        <View>
+          {props.id === "docs/" || props.id === "scenes/" ? <Item label={props.id === "docs/" ? "New document" : "New scene"} onSelect={() => naming.set(props.id === "docs/" ? "doc" : "scene")} /> : null}
+          <CopyItem first={mean} />
+        </View>
       ) : (
         <View>
           <Item label="Open" onSelect={() => open(props.id)} />
           <Item label="Open to the side" onSelect={() => openToSide(props.id)} />
           <Item label="Open in another app" onSelect={() => openOutside(props.id)} />
           <Item label="Copy path" onSelect={() => copyPath(props.id)} />
+          <CopyItem first={mean} />
           <Item label="Close tab" off={!panes().some((p) => p.tabs.includes(props.id))} onSelect={() => close(props.id)} />
         </View>
       )}
@@ -117,6 +132,7 @@ export function Files() {
             <Item label="Open project" keys={keyOf("open-project")} onSelect={() => void pickProject(false)} />
             <Item label="New project" onSelect={() => void pickProject(true)} />
             <Item label="Show in file manager" onSelect={() => project() && reveal(project()!.root)} />
+            <Item label="Open my agent" onSelect={openAgent} />
           </Menu>
         </View>
         <Menu popupClass={POPUP} align="end" offset={4} trigger={<View class={`h-7 w-7 items-center justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`} role="button" accessibilityLabel="New file"><Icon name="plus" size={16} /></View>}>
@@ -132,8 +148,14 @@ export function Files() {
         expanded={opened()}
         onExpandedChange={({ expanded }) => setOpened(expanded)}
         selected={chosen()}
-        onSelectedChange={({ selected }) => chosen.set(selected)}
-        onItemPress={({ id, clicks }) => clicks < 2 && show(id)}
+        onSelectedChange={({ selected }) => {
+          chosen.set(selected);
+          if (!adding) choose({ is: "files", paths: [selected] });
+        }}
+        onItemPress={({ id, clicks }) => {
+          if (clicks < 2) (adding ? alsoFile : show)(id);
+          adding = false;
+        }}
         onAction={({ id }) => show(id)}
         itemClass={`rounded-md hover:bg-muted selected:bg-accent selected:hover:bg-accent ${RING}`}
         renderItem={(e) => <Row id={e.id} label={e.label} folder={e.folder} depth={e.depth} />}

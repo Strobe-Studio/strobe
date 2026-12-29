@@ -62,10 +62,11 @@ const PATHS = {
   outside: "M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5",
   copy: "M8 8h12v12H8zM4 16V4h12",
   warn: "M12 4l9 16H3zM12 10v5M12 17.5v.2",
+  dots: "M5 10.4a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zM12 10.4a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zM19 10.4a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z",
   dot: "M12 8a4 4 0 100 8 4 4 0 000-8z",
 };
 export type IconName = keyof typeof PATHS;
-const SOLID = new Set<IconName>(["dot", "play", "stop", "pause", "step", "first", "back1", "on1", "last"]);
+const SOLID = new Set<IconName>(["dot", "dots", "play", "stop", "pause", "step", "first", "back1", "on1", "last"]);
 
 const url = (name: IconName) =>
   `data:image/svg+xml,${encodeURIComponent(

@@ -13,7 +13,7 @@ use nsh_gpu::GpuRegistry;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use strobe_core::settings::Place;
-use strobe_core::{Checker, Drawing, Editor, Project, Scenes, Settings};
+use strobe_core::{Checker, Drawing, Editor, Project, Saves, Scenes, Settings};
 use strobe_export::{Export, Job, State};
 use strobe_sound::{File, Speaker};
 
@@ -338,6 +338,12 @@ impl Studio {
     /// { path, line, column, says } with line 0 when it is not known. lines are what the code wrote since this was last
     /// asked: { kind: "log"|"warn"|"error", path, line, column, says, count }. voices is how many of its sounds the speaker plays.
     pub fn game_state() -> String { game::state().to_string() }
+
+    /// Whether games in the Play tab have saved something.
+    pub fn has_saves() -> bool { project().is_ok_and(|p| !Saves::of(&p).names().is_empty()) }
+
+    /// Forgets all of it. A game that runs goes on and finds nothing the next time it asks.
+    pub fn forget_saves() -> Result<(), String> { Saves::of(&project()?).forget_all() }
 
     /// The ids of what is selected on the open scene, as a list.
     pub fn selection() -> String { json!(open().as_ref().and_then(Scenes::current).map_or(&[][..], Editor::selected)).to_string() }

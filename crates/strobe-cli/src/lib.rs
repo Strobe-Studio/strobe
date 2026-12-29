@@ -7,6 +7,7 @@ mod map;
 pub mod mcp;
 mod play;
 pub mod render;
+mod saves;
 pub mod settings;
 pub mod shell;
 pub mod skill;

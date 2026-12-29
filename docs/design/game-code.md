@@ -127,7 +127,7 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - All of it is the state of this step, the same for whoever asks.
 - `pads[0]?.down("a")`, `.left.x`, `.right.y`.
 - `random()`, `random.whole(1, 6)`, `random.pick(list)`, `random.chance(0.3)`, `random.mix(list)` for a new list. `Math.random` is the same one inside a game. `random.seed` can be read and set; it comes from the clock, and is 1 in tests and `strobe play`.
-- `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove`. Any JSON, up to 1 MB each.
+- `save.set("progress", { level: 3 })`, `save.get("progress", { level: 1 })`, `save.remove("progress")`, `save.names()`. See "Saving".
 - `table("items")` reads `data/items.csv`: `table("items").get("sword").price`, `.rows`, `.find(r => r.price < 10)`. Column names and types are known while typing. A name with a folder counts from the project's folder: `table("levels/waves")`. A column has one type: with one word in it, all its cells are text. Empty is `null`. Rows are frozen.
 - `data("story")` reads `data/story.json`, frozen too.
 - `const music = sounds.music("theme")`, then `music.go("fight")` goes to another part of a song on the next bar (343).
@@ -147,6 +147,14 @@ import { keys, pointer, pads, random, save, table, sounds, game, map } from "str
 - They begin at the end of the step, in the order in which they were asked for. `playing` is counted in steps from the length of the file and never asks a speaker, so a game goes the same way with sound and without. A sound that was told to stop is not `playing`, though it may still fade.
 - Files are read before they are needed: at the start and when a scene opens, those whose names stand as plain text in the code, on its frames and on its buttons. The scene waits for that, at most 3 seconds. A name that code puts together is read when it is first asked for: that one time it is left out, and the console says so.
 - `strobe play --json` lists under `sounds` what would be heard: `step`, `path`, `volume`, `pan`, `speed`, `loop`, `music`, and `ended` for one that was ended early.
+
+## Saving
+
+- `save.set` takes any JSON, up to 1 MB for each name and 5 MB together. More is an error, and so are functions, clips and `NaN`, with their place: "progress.hero is a clip." It gives `false`, with one line in the console, when it could not be kept, and the game goes on.
+- `save.get` gives a copy, or its second value (else `null`) when there is none. One that cannot be read counts as not there.
+- **In the Play tab** each name is a file in `.strobe/play/saves/`, which is not under version control. The one before stays beside it as `.old`, for when the newest is broken. **Forget saved values** in the tab's dots menu, or `strobe saves --forget`, takes them away.
+- **In `strobe play` and `strobe test`** every game begins with nothing saved and leaves nothing behind, so each run is the same.
+- Whoever runs a game says where it is kept, with `keep`, `kept` and `kept_names` of `Files`.
 
 ## The step
 

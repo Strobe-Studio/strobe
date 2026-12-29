@@ -3,7 +3,7 @@
 
 const NO_GAME = "There is no game in a rule test. Use a play script.";
 // What of "strobe" works without a scene.
-const FREE = ["table", "data", "random", "gameMath"];
+const FREE = ["table", "data", "random", "gameMath", "save"];
 /** The most letters of one value in an answer. An answer has two of them. */
 const MOST = 80;
 /** The most games of one `many`. */

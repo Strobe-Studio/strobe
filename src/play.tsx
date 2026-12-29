@@ -1,11 +1,12 @@
 // The Play tab: the running game, a thin row to pause it, step it and start it again, and its mistakes.
 import { computed, effect, gpuView, type KeyEvent, lifecycle, List, cleanup, platform, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
-import { badLine, game, gameKeys, input, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
+import { Menu } from "nsh/base";
+import { badLine, forgetSaves, game, gameKeys, hasSaves, input, pauseGame, type Place, skipMistake, stepGame, wantsKeys } from "./game";
 import { Icon } from "./icons";
 import { setSetting, setting } from "./settings";
 import { attempt, isBlank } from "./studio";
 import { focusMode, nameOf, openAt, playAgain } from "./tabs";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, Item, POPUP, RING } from "./ui";
 
 const Surface = gpuView("strobe/game", { props: [] });
 
@@ -179,6 +180,18 @@ export function PlayPage() {
           <IconButton icon="step" label="One step" off={off()} onPress={stepGame} />
           <IconButton icon={hears() ? "sound" : "silent"} label={hears() ? "Sound off" : "Sound on"} onPress={() => attempt(() => setSetting("sound.on", !hears()))} />
           <Text class="flex-1 min-w-0 pl-2 text-sm text-muted-foreground truncate">{nameOf(game().scene)}</Text>
+          <Menu
+            popupClass={POPUP}
+            align="end"
+            offset={4}
+            trigger={
+              <View role="button" accessibilityLabel="More" class={`shrink-0 h-8 w-8 items-center justify-center rounded-md hover:bg-muted aria-expanded:bg-muted ${RING}`}>
+                <Icon name="dots" />
+              </View>
+            }
+          >
+            <Item label="Forget saved values" off={!hasSaves()} onSelect={() => attempt(forgetSaves)} />
+          </Menu>
         </View>
       )}
       {stuck() ? (

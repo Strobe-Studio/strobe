@@ -525,6 +525,35 @@ test("a CSV is shown as a table, and as text when asked", async () => {
   await app.waitFor("text:aname");
 }, 60000);
 
+test("what a game saves is there the next time, until it is forgotten", async () => {
+  const app = await start(small, "keeper");
+  await app.keyboard.press("mod+enter");
+  await reads(app, "level 1 true");
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("role:tab[Play]", { state: "gone" });
+  await app.keyboard.press("mod+enter");
+  await reads(app, "level 2 true");
+  await app.press("role:button[More]");
+  await app.waitFor("role:menuitem[Forget saved values]");
+  expect(app.accessibility("role:menuitem[Forget saved values]")?.disabled).toBeFalsy();
+  await app.wait(200);
+  await app.screenshot(".nsh/shots/play-saves.png");
+  await app.press("role:menuitem[Forget saved values]");
+  await app.waitFor("role:menuitem[Forget saved values]", { state: "gone" });
+  // The game goes on, and there is nothing more to forget.
+  const now = step(app);
+  await app.waitUntil(() => step(app) > now + 5);
+  await app.press("role:button[More]");
+  await app.waitFor("role:menuitem[Forget saved values]");
+  expect(app.accessibility("role:menuitem[Forget saved values]")?.disabled).toBe(true);
+  await app.wait(200);
+  await app.screenshot(".nsh/shots/play-saves-none.png");
+  await app.keyboard.press("escape");
+  await app.waitFor("role:menuitem[Forget saved values]", { state: "gone" });
+  await app.press("role:button[Start again]");
+  await reads(app, "level 1 true");
+}, 60000);
+
 test("an empty scene says that it is empty", async () => {
   const app = await start(small);
   await app.press("role:button[New file]");

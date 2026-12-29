@@ -139,6 +139,9 @@ export function stepGame() {
   held = true;
   act("step");
 }
+/** Whether games have saved something in this project. */
+export const hasSaves = () => Studio.hasSaves();
+export const forgetSaves = () => Studio.forgetSaves();
 /** Says whether the tab can be seen. */
 export function inView(on: boolean) {
   if (on === seen) return;

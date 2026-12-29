@@ -2,6 +2,7 @@
 use crate::input::{Input, Key};
 use crate::node::{Node, Prop};
 use crate::maps;
+use crate::saves;
 use crate::sounds::Wish;
 use crate::tables;
 use crate::world::{From, How, Id, News, World};
@@ -92,6 +93,13 @@ enum Ask {
     Table { name: String },
     /// The text of a file with JSON in it.
     Data { name: String },
+    /// Keeps a value, which is JSON already. Answers with why that could not be done, or nothing.
+    Keep { name: String, text: String },
+    /// Forgets it, with the same answer.
+    Forget { name: String },
+    /// Its text, or nothing.
+    Kept { name: String },
+    KeptNames,
     /// Why there is no key with this name.
     NoKey { name: String },
     /// The numbers of all instances, outer before inner. Nothing when they are those it was last asked for, but with "again".
@@ -193,6 +201,10 @@ fn answer(world: &mut World, ask: Ask) -> Result<Value, String> {
         Ask::EndSounds => world.sounds.end_all(),
         Ask::Keys => return Ok(Key::ALL.iter().map(|k| k.word()).collect()),
         Ask::Table { name } => return tables::table(&mut *world.files, &name),
+        Ask::Keep { name, text } => return saves::keep(&mut *world.files, &name, &text).map(|why| json!(why)),
+        Ask::Forget { name } => return Ok(json!(world.files.keep(&name, None).err())),
+        Ask::Kept { name } => return Ok(json!(world.files.kept(&name))),
+        Ask::KeptNames => return Ok(json!(world.files.kept_names())),
         Ask::Data { name } => return Ok(tables::data(&mut *world.files, &name)?.into()),
         Ask::NoKey { name } => return Err(Key::missing(&name)),
         Ask::Order { again } => return Ok(world.order().or_else(|| again.then(|| world.tree(0))).map_or(Value::Null, |o| json!(o))),

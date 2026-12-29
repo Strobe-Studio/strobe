@@ -385,6 +385,9 @@ impl Files for NoScene {
     fn library(&mut self, path: &str) -> &Library { self.0.library(path) }
     fn text(&mut self, path: &str) -> Result<String, String> { self.0.text(path) }
     fn tables(&mut self) -> Option<Vec<String>> { self.0.tables() }
+    fn keep(&mut self, name: &str, text: Option<&str>) -> Result<(), String> { self.0.keep(name, text) }
+    fn kept(&mut self, name: &str) -> Option<String> { self.0.kept(name) }
+    fn kept_names(&mut self) -> Vec<String> { self.0.kept_names() }
 }
 
 /// What js/test.js says of an error.
@@ -467,7 +470,12 @@ impl<'a> Tests<'a> {
     pub fn run(&mut self, index: usize, test: &Found, seed: Option<u32>, limit: Duration) -> Result<(), Fault> {
         self.shared.limit.set(limit);
         self.shared.begin();
-        if seed.is_some() { self.shared.out.borrow_mut().clear(); }
+        if seed.is_some() {
+            self.shared.out.borrow_mut().clear();
+            // Each game begins with nothing saved, whichever were played before it.
+            let files = &mut self.shared.world.borrow_mut().files;
+            for name in files.kept_names() { let _ = files.keep(&name, None); }
+        }
         let (file, line) = (self.file, test.line);
         let promise = self.context.with(|ctx| {
             let tell = self.tell.clone().restore(&ctx);

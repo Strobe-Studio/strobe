@@ -69,7 +69,7 @@ Two kinds of playing, each with its own button. **Play in the top row** (Ctrl+En
 
 - It starts from the scene that is open, else the one used last, else the first. Everything is saved first, since the game reads the project's files; when something cannot be saved, the usual question comes and the game does not start.
 - There is one tab for it, **Play**. With two sides it opens beside the scene, else in front. Playing again starts the game anew in the same tab.
-- The tab: a thin row (Start again, Pause or Go on, One step, Sound off or on, the scene's name), and the game fitted into the room with the scene's background around it. A scene with nothing in it says so.
+- The tab: a thin row (Start again, Pause or Go on, One step, Sound off or on, the scene's name, and a dots menu with **Forget saved values**, grey when there are none), and the game fitted into the room with the scene's background around it. A scene with nothing in it says so.
 - Ctrl+Enter in the Play tab ends the game and goes back to the scene. Closing the tab or opening another project ends it too.
 - Out of view it pauses, and goes on when it is back, unless it was paused by hand.
 - **Keys.** The game has them from the start, and again after a press on it. Then every key is the game's, Escape, Tab and Space too, except those with Ctrl or Cmd. A press anywhere else gives the keys back to the window, and lets go of every key that is down. Keys are places on the keyboard, the same on every layout.

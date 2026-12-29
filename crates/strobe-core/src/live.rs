@@ -1,7 +1,8 @@
-//! A project's files for a running game. It only reads.
-use crate::{Project, scene_text};
+//! A project's files for a running game. It only reads them. What the game saves is kept as long as it runs, or in the
+//! project's folder for that.
+use crate::{Project, Saves, scene_text};
 use crate::project::{Shelf, gather};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 use strobe_game::Files;
 use strobe_player::{Library, Scene, names};
@@ -16,15 +17,20 @@ pub struct Live { project: Project, kept: Arc<Mutex<Kept>>, libraries: HashMap<S
     /// The files of clips that were asked for by name, or that there is none.
     clips: HashMap<String, Option<String>>,
     /// The sounds that were asked for: what is set beside them, and how many seconds they are long.
-    sounds: HashMap<String, Result<(Tuning, f64), String>> }
+    sounds: HashMap<String, Result<(Tuning, f64), String>>,
+    /// What the game saved. None in `folder`: it is forgotten with the game, so that each run is the same.
+    saved: BTreeMap<String, String>, folder: Option<Saves> }
 
 impl Live {
-    pub fn new(project: Project) -> Self { Live { project, kept: Default::default(), libraries: HashMap::new(), clips: HashMap::new(), sounds: HashMap::new() } }
+    pub fn new(project: Project) -> Self { Live { project, kept: Default::default(), libraries: HashMap::new(), clips: HashMap::new(), sounds: HashMap::new(), saved: BTreeMap::new(), folder: None } }
+
+    /// What the game saves is still there the next time, as in the Play tab.
+    pub fn keeping(self) -> Self { Live { folder: Some(Saves::of(&self.project)), ..self } }
 
     /// For the next start: what others changed meanwhile is read again, and the rest is there already.
     pub fn again(&self) -> Self {
         self.kept().problems.clear();
-        Live { project: self.project.clone(), kept: self.kept.clone(), libraries: HashMap::new(), clips: HashMap::new(), sounds: HashMap::new() }
+        Live { project: self.project.clone(), kept: self.kept.clone(), libraries: HashMap::new(), clips: HashMap::new(), sounds: HashMap::new(), saved: BTreeMap::new(), folder: self.folder.clone() }
     }
 
     /// What could not be drawn since the last start, each with its path.
@@ -95,4 +101,17 @@ impl Files for Live {
     fn clips(&mut self) -> Option<Vec<String>> {
         Some(self.project.files().into_iter().map(|f| f.path).filter(|p| p.starts_with("library/") && names::is_clip(p)).collect())
     }
+
+    fn keep(&mut self, name: &str, text: Option<&str>) -> Result<(), String> {
+        match (&self.folder, text) {
+            (Some(f), Some(t)) => f.keep(name, t),
+            (Some(f), None) => f.forget(name),
+            (None, Some(t)) => { self.saved.insert(name.into(), t.into()); Ok(()) }
+            (None, None) => { self.saved.remove(name); Ok(()) }
+        }
+    }
+
+    fn kept(&mut self, name: &str) -> Option<String> { match &self.folder { Some(f) => f.kept(name), None => self.saved.get(name).cloned() } }
+
+    fn kept_names(&mut self) -> Vec<String> { match &self.folder { Some(f) => f.names(), None => self.saved.keys().cloned().collect() } }
 }

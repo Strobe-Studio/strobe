@@ -8,6 +8,7 @@ mod maps;
 mod node;
 #[cfg(feature = "quick")]
 pub mod quick;
+mod saves;
 mod sounds;
 mod tables;
 mod words;

@@ -1,6 +1,6 @@
 //! Everything an agent can do to a project, in one list. The shell, its help and MCP follow from it: a new command is one
 //! entry in TOOLS and nothing else. How they speak is in docs/design/command-line.md.
-use crate::{flash, map, render, settings, skill, window};
+use crate::{flash, map, render, saves, settings, skill, window};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use strobe_core::editor::{Command, EXAMPLES, Editor, command_name};
@@ -217,6 +217,15 @@ pub const TOOLS: &[Tool] = &[
         shell: &["strobe export scenes/first-bounce.scene.yaml ../film.mp4 --width 320", "strobe export scenes/first-bounce.scene.yaml ../part.mp4 --from 10 --to 20 --width 320 --wait false"],
         more: "A video needs FFmpeg, and both need a graphics card. The last line of the .log is \"done\" at the end, or what went wrong.",
         run: |place, input| { let p = place.project()?; let path = text(&input, "path"); scene(p, path)?; render::export_scene(p, path, &input) } },
+    Tool { name: "saves", about: "Lists what games have saved in the window's Play tab, or forgets it.", group: Group::Play, changes: true, front: false,
+        input: || schema(&[], json!({
+            "name": { "type": "string", "description": "Only this one, by the name that the game's code gave it. Left out: all." },
+            "forget": { "type": "boolean", "description": "Takes it away." },
+            "try": { "type": "boolean", "description": "With forget: only says what would go, and takes nothing away." } })),
+        example: "{}", args: &["name"],
+        shell: &["strobe saves", "strobe saves --forget --try", "strobe saves --forget"],
+        more: "strobe saves --forget progress takes only that one away. A game that is running goes on, and finds nothing the next time it asks.\nstrobe play and strobe test neither read nor change these: there, each game begins with nothing saved.",
+        run: |place, input| saves::run(place.project()?, &input) },
     Tool { name: "settings", about: "Lists, reads, changes and checks the settings, yours and the project's.", group: Group::SetUp, changes: true, front: false,
         input: || schema(&[], json!({
             "do": { "type": "string", "enum": settings::WAYS, "description": "What to do. Left out: show what is not the default." },

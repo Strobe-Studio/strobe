@@ -249,7 +249,7 @@ fn warn(says: String) { desk().console.add(Say::Warn, Trouble { says, ..Default:
 
 /// The game itself, until it is asked to end. Answers with what kept it from starting.
 fn play(project: &Project, scene: &str, number: u64) -> Vec<Wrong> {
-    let live = Live::new(project.clone());
+    let live = Live::new(project.clone()).keeping();
     let halt = desk().halt.clone();
     let every = Duration::from_secs(1) / RATE;
     let mut due = None;

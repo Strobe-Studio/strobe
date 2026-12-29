@@ -1,7 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
 // game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, one
-// with a sound, one with a map whose hero goes where one presses, one where a unit shows where it can go, one with words, and one that is YAML.
+// with a sound, one that counts its starts, one with a map whose hero goes where one presses, one where a unit shows where it can go, one with words, and one that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -57,6 +57,16 @@ const files: Record<string, string> = {
   "library/Hum.clip.json": JSON.stringify(square("Hum", "#f59e0b")),
   "scenes/noisy.scene.json": JSON.stringify(scene("Noisy", [put("Hum", 590, 310)])),
   "library/Hum.ts": clipCode("Hum", '  onPress() {\n    if (this.hum?.playing) this.hum.stop();\n    else this.hum = this.sound("bounce", { loop: true, pan: "place" });\n  }'),
+  "scenes/keeper.scene.json": JSON.stringify(scene("Keeper", [put("Ball", 590, 310)])),
+  "scenes/keeper.ts": `import { Scene, save } from "strobe";
+
+export default class Keeper extends Scene {
+  start() {
+    const { level } = save.get("progress", { level: 1 });
+    console.log("level", level, save.set("progress", { level: level + 1 }));
+  }
+}
+`,
   // Large letters in the scene, and others in a clip.
   "library/Sign.clip.json": JSON.stringify(square("Sign", "#22c55e", { layers: [{ id: "layer-1", name: "Sign", keys: [{ at: 1, shapes: [
     { ...box("board", 0, 0, 100, 100, { fill: "#22c55e" }) },

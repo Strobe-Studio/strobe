@@ -67,6 +67,8 @@ export const CALLS: Record<keyof StudioModule, string> = {
   gameDo: "shell:play",
   gameInput: "shell:play",
   gameState: "shell:play",
+  hasSaves: "tool:saves",
+  forgetSaves: "tool:saves",
   selection: "tool:window",
   asked: "own",
   answer: "own",

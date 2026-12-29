@@ -39,6 +39,12 @@ pub trait Files {
     fn sounds(&mut self) -> Vec<String> { vec![] }
     /// For how many seconds a sound is heard, as it is set beside its file and varied by this seed. Err says why it cannot be.
     fn sound(&mut self, path: &str, _seed: u32) -> Result<f64, String> { Err(format!("{path} cannot be played here.")) }
+    /// Keeps a text under a name, or forgets it. Err says why it could not be kept.
+    fn keep(&mut self, _name: &str, _text: Option<&str>) -> Result<(), String> { Err("Nothing can be kept here.".into()) }
+    /// The text that was kept under a name, as JSON. One that is broken is given as it is, and is told then.
+    fn kept(&mut self, _name: &str) -> Option<String> { None }
+    /// The names under which something is kept, sorted.
+    fn kept_names(&mut self) -> Vec<String> { vec![] }
 }
 
 /// Where to play from.

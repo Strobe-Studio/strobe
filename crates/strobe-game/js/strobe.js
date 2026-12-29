@@ -1359,9 +1359,70 @@ export function strobe(host) {
   });
   const readData = (name) => readOnce(datas, "data", name, (text) => freeze(JSON.parse(text)));
 
+  // What stays for the next time. How much that may be is in src/saves.rs, and where it lies is up to who runs the game.
+
+  /** The most levels of lists and objects in each other. */
+  const LEVELS = 100;
+  /** Why something cannot be saved. It becomes an error only in set: in one from deep inside, the game's own line would be cut off. */
+  class Refused { constructor(says) { this.says = says; } }
+  /** A copy of a value with only what JSON can say. `way` is where it is, such as progress.hero, and `around` all that it is in. */
+  function asJson(value, way, around) {
+    const no = (what, instead) => { throw new Refused(`${way} is ${what}. ${instead}`); };
+    if (value instanceof Clip) no("a clip", "Save what you need of it, such as its x and y.");
+    if (value instanceof Sound) no("a sound", "Save its name.");
+    if (typeof value?.toJSON === "function") value = value.toJSON();
+    if (typeof value === "number" && !Number.isFinite(value)) no(value, "Save a number that can be read again, or null.");
+    if (["function", "symbol", "bigint"].includes(typeof value)) no(`a ${typeof value}`, "Save text, numbers, true or false, lists and objects.");
+    if (typeof value !== "object" || value === null) return value;
+    if (value instanceof Map || value instanceof Set) no(`a ${value instanceof Map ? "Map" : "Set"}`, "Save a list of what is in it: [...it].");
+    if (around.includes(value)) no("inside itself", "Save each thing once.");
+    if (around.length === LEVELS) throw new Refused(`${way.slice(0, 60)}… goes more than ${LEVELS} levels deep. Save something simpler.`);
+    const inside = [...around, value];
+    if (Array.isArray(value)) return Array.from(value, (v, i) => asJson(v, `${way}[${i}]`, inside));
+    // Without a prototype every key is only a key.
+    const out = Object.create(null);
+    for (const key of Object.keys(value)) out[key] = asJson(value[key], /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(key) ? `${way}.${key}` : `${way}[${JSON.stringify(key)}]`, inside);
+    return out;
+  }
+  function savedName(call, name) {
+    if (typeof name !== "string" || !name) throw new Error(`save.${call} takes a name such as "progress", not ${show(name)}.`);
+    return name;
+  }
+  /** One line in the console, however often it happens. */
+  function warn(text) {
+    if (told.has(text)) return;
+    told.add(text);
+    host.say("warn", text, new Error().stack);
+  }
+  const save = Object.freeze({
+    /** Keeps a value for the next time. False when that could not be done. */
+    set(name, value) {
+      savedName("set", name);
+      if (value === undefined) throw new Error(`save.set takes a value after the name. To forget it: save.remove(${show(name)}).`);
+      let text;
+      try { text = JSON.stringify(asJson(value, name, [])); } catch (e) { throw e instanceof Refused ? new Error(e.says) : e; }
+      const why = ask({ do: "keep", name, text });
+      if (why !== null) warn(`${name} was not saved. ${why}`);
+      return why === null;
+    },
+    /** A copy of what was kept, or else the second. */
+    get(name, other = null) {
+      const text = ask({ do: "kept", name: savedName("get", name) });
+      if (text === null) return other;
+      try { return JSON.parse(text); } catch { warn(`${name} was saved, but cannot be read any more. It counts as not there.`); }
+      return other;
+    },
+    remove(name) {
+      const why = ask({ do: "forget", name: savedName("remove", name) });
+      if (why !== null) warn(`${name} could not be removed. ${why}`);
+    },
+    /** All names that there are, sorted. */
+    names() { return ask({ do: "kept_names" }); },
+  });
+
   for (const one of [Clip, Scene, Ground, Sound]) { Object.freeze(one.prototype); Object.freeze(one); }
   /** Tells of a promise that failed while nobody caught it. The engine calls it: what is behind an await is in no call. */
   const lost = (error) => fail(error, null);
 
-  return { api: Object.freeze({ Clip, Scene, data: readData, game, gameMath, keys, pointer, random, sounds, table }), step, reload, lost, look: seek };
+  return { api: Object.freeze({ Clip, Scene, data: readData, game, gameMath, keys, pointer, random, save, sounds, table }), step, reload, lost, look: seek };
 }

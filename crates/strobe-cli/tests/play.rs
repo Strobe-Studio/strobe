@@ -338,14 +338,14 @@ fn blocks() -> Vec<(&'static str, &'static str)> {
 
 #[test]
 fn the_examples_of_the_skill_work() {
-    assert!(SKILL.lines().count() <= 150);
+    assert!(SKILL.lines().count() <= 170);
     let button = square("#0000ff");
     let main = film([800, 600], "", &[on("Hero", 150, 310, ""), on("Button", 0, 0, "").replace("\"name\":\"button\"", "\"name\":\"homeButton\"")]);
     let labels = square("#ff0000").replace("\"layers\"", "\"labels\":[{\"at\":1,\"name\":\"idle\"}],\"layers\"");
     let empty = film([800, 600], "", &[]);
     let mut files = vec![("library/Hero.clip.json", labels.as_str()), ("library/Coin.clip.json", button.as_str()), ("library/Button.clip.json", button.as_str()), ("scenes/level-1.scene.json", main.as_str()), ("scenes/level-2.scene.json", empty.as_str()), ("scenes/home.scene.json", empty.as_str())];
     let found = blocks();
-    assert_eq!(found.iter().map(|b| b.0).collect::<Vec<_>>(), ["library/Hero.ts", "logic/rules.ts", "scenes/level-1.ts", "tests/level-1.play.yaml"]);
+    assert_eq!(found.iter().map(|b| b.0).collect::<Vec<_>>(), ["library/Hero.ts", "logic/rules.ts", "scenes/level-1.ts", "logic/progress.ts", "tests/level-1.play.yaml"]);
     files.extend(&found);
     let t = Temp::new(&files);
     assert_eq!(t.found(), [""; 0]);
@@ -353,6 +353,10 @@ fn the_examples_of_the_skill_work() {
     assert!(r.status.success(), "{}", text(&r.stdout));
     let (code, r) = t.script("scene: level-1\nsteps:\n  - wait: 1\n  - expect: lives == 3\n  - press: homeButton\n  - expect: scene == home\n");
     assert_eq!(code, 0, "{r}");
+    // Progress of an older version does not get through.
+    t.put("tests/progress.test.ts", "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { save } from \"strobe\";\nimport { load, keep } from \"../logic/progress.ts\";\ntest(\"progress\", () => {\n  assert.deepEqual(load(), { level: 1, coins: 0 });\n  assert.equal(keep(3, 20), true);\n  assert.deepEqual(load(), { level: 3, coins: 20 });\n  save.set(\"progress\", { level: \"three\" });\n  assert.deepEqual(load(), { level: 1, coins: 0 });\n});\n");
+    let r = strobe(&["test", t.at()]);
+    assert!(r.status.success(), "{}", text(&r.stdout));
 }
 
 /// The steps in the table of the skill. A word that is no step of its own belongs to the one before it.
@@ -399,4 +403,23 @@ fn scripts_with_the_old_name_are_played_and_the_check_says_it_once() {
     assert_eq!(t.found(), ["tests/a.play.json: play scripts are YAML now. strobe to-yaml changes them over."]);
     t.put("tests/sub/b.play.json", &old.replace("expect", "expct"));
     assert_eq!(t.found()[1], "tests/sub/b.play.json:2: Step 2 has \"expct\". Did you mean expect?");
+}
+
+#[test]
+fn what_the_play_tab_has_saved_does_not_count() {
+    const KEPT: &str = ".strobe/play/saves/progress.json";
+    let t = Temp::new(&[
+        ("scenes/main.scene.json", &film([800, 600], "", &[])),
+        ("scenes/main.ts", "import { Scene, save } from \"strobe\";\nexport default class Main extends Scene {\n  level = 0;\n  start() { this.level = save.get(\"progress\", { level: 1 }).level; save.set(\"progress\", { level: this.level + 1 }); this.level += save.get(\"progress\").level * 10; }\n}\n"),
+        (KEPT, "{\"level\":7}"),
+        ("tests/save.play.yaml", "scene: main\nsteps:\n  - wait: 2\n  - expect: level == 21\n"),
+        ("tests/save.test.ts", "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { save } from \"strobe\";\nimport { many } from \"strobe/test\";\nfor (const n of [1, 2]) test(`empty ${n}`, () => { assert.equal(save.get(\"progress\"), null); save.set(\"progress\", n); assert.equal(save.get(\"progress\"), n); });\nmany(\"always empty\", 20, () => { assert.deepEqual(save.names(), []); save.set(\"progress\", 1); });\n"),
+    ]);
+    let steps = json!([{ "wait": 2 }, { "expect": "level == 21" }]);
+    assert_eq!(t.well(steps.clone()), t.well(steps));
+    let r = strobe(&["test", t.at()]);
+    assert!(r.status.success(), "{}{}", text(&r.stdout), text(&r.stderr));
+    let files: Vec<_> = fs::read_dir(t.0.join(".strobe/play/saves")).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert_eq!((files, fs::read_to_string(t.0.join(KEPT)).unwrap()), (vec!["progress.json".into()], "{\"level\":7}".into()));
+    assert!(!t.0.join(".strobe/.gitignore").exists());
 }

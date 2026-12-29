@@ -260,6 +260,27 @@ fn an_export_goes_on_by_itself() {
 }
 
 #[test]
+fn saved_values_are_listed_and_forgotten() {
+    let r = Room::new("saves");
+    assert_eq!((r.says(&["saves"]), r.says(&["saves", "--forget"])), ("Nothing is saved.\n".into(), "Nothing is saved.\n".into()));
+    let saves = strobe_core::Saves::of(&Project::open(r.at("").to_str().unwrap()).unwrap());
+    for (name, text) in [("progress", "{\"level\":3}"), ("best times", "1"), ("sound", "false")] { saves.keep(name, text).unwrap(); }
+    let says = r.says(&["saves"]);
+    let rows: Vec<&str> = says.lines().collect();
+    assert!(rows.len() == 3 && rows[0].starts_with("'best times'     1 byte   20") && rows[1].starts_with("progress       11 bytes   20") && rows[1].ends_with(" UTC"), "{says}");
+    assert!(r.says(&["saves", "progress"]).starts_with("progress   11 bytes   20"));
+    let data = r.json(&["saves"]);
+    assert_eq!((&data["saves"][1]["name"], &data["saves"][1]["bytes"], &data["forgotten"]), (&json!("progress"), &json!(11), &json!(false)));
+    assert_eq!(r.refused(&["saves", "--forget", "progres"]), (1, "Nothing is saved as \"progres\". Did you mean progress? See: strobe saves".into()));
+    assert_eq!(r.says(&["saves", "--forget", "--try"]), "'best times', progress and sound would be forgotten.\n");
+    assert_eq!(saves.names().len(), 3);
+    assert_eq!(r.says(&["saves", "--forget", "progress"]), "progress is forgotten.\n");
+    assert_eq!(saves.names(), ["best times", "sound"]);
+    assert_eq!(r.says(&["saves", "--forget"]), "'best times' and sound are forgotten.\n");
+    assert_eq!((saves.names().len(), fs::read_dir(r.at(".strobe/play/saves")).unwrap().count()), (0, 0));
+}
+
+#[test]
 fn every_tool_is_whole() {
     let r = Room::new("whole");
     assert!(TOOLS.iter().filter(|t| t.front).count() <= 9);

@@ -1,78 +1,71 @@
-# The song page: see and hear a song
-<!-- dangle: depends=343,069 -->
+# Song page engine: tuning, Studio.song and notes renderer
+<!-- dangle: depends=973,069 -->
 
-Read first: `AGENTS.md`, `.agents/skills/scene-format/SKILL.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md` and the design note named below. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
+Carries out the engine side of the song page in `docs/design/music.md` and `docs/design/window.md`.
+
+This is part 1 of the old plan 360. UI is 974; instrument menu/download is 975; changing notes is 362/976. Do not write them here.
+
+Read first: `AGENTS.md`, `docs/design/music.md`, `docs/design/window.md`, `.agents/skills/nsh-window/SKILL.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-core/src/songs/` (341–342, 968–972), `crates/strobe-core/src/editor.rs`, `crates/strobe-sound/src/speaker.rs`, `ext/strobe-native/src/stage.rs`, `src/studio.ts`. Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
+
+**Plan 320 (`tuning.rs`, `try_out`) is not landed in this chain.** Build the minimal pieces this page needs here, modeled on the existing speaker and scene editor code. Do not wait for 320 and do not build the sound page.
 
 ## Goal
 
-A song opens as a page to see its notes and parts, hear it, and choose what plays them. Both kinds of file open here: `.song.yaml` (`docs/design/music.md`) and `.mid`. There is one page for music, not two. 362 adds changing the notes of song files.
+Give the song page its engine: tuning of the file beside a `.mid` with undo, a summary for the window, a GPU note renderer with hit testing, and speaker preview calls.
 
-**This plan runs before the sound page (320).** What it needs of 320 it makes itself, as 320 describes it, and 320 will use it: `tuning.rs` with undo for the file beside a sound, `try_out`, `retune` and `at` of the speaker, and the top row of the page as a component. If 320 is there already, use its code.
+## Files
 
-## For a song file
+- new `crates/strobe-core/src/tuning.rs`
+- `crates/strobe-sound/src/speaker.rs` — minimal `try_out`/`retune`/`at`
+- `ext/strobe-native/src/lib.rs`
+- new `ext/strobe-native/src/notes.rs`
+- `src/studio.ts`
+- tests in `crates/strobe-core`, `crates/strobe-sound`, and `crates/strobe-native` / window where appropriate
 
-- **Parts** along the top of the grid, under the bar numbers: each a block with its name, as wide as its bars. A press goes there. Double click plays that part round and round.
-- **Rows** under the notes, 24 points each: the patterns of each part as blocks in the colour of their instrument, with name and what was added ("tune +12"). A pattern that begins again shows a thin line at each beginning. At most 6 rows are seen at once, then it scrolls.
-- Marks show as a small flag over their bars, with the words when pointed at; locked places have a small lock and a fine hatching.
-- The instruments of the file are the tracks below. Volume, "Plays as" and Silent are written into the song file with the commands of 342, for a `.mid` into the file beside it.
-- Mistakes of 341 stand in one line at the bottom, "tune, bar 2 is 1/8 too long", with Open, which shows the text at that line.
-- The tab's menu has **Show as text**, and for a `.mid` **Make a song of it** (342), which opens the new file.
-- A file changed from outside, such as by an agent, is shown and heard within a second, at the same place.
+## tuning.rs
 
-Files: `crates/strobe-core/src/tuning.rs`; `ext/strobe-native/src/lib.rs`, new `src/notes.rs`; `src/studio.ts`, new `src/music.tsx`, `src/sound.tsx` (shared top row), `src/panes.tsx`, `docs/design/window.md`, new `Music.test.tsx`.
+`SongTuning` (from 340) with undo, for the file beside a `.mid` (`theme.mid.yaml`):
 
-## The engine
+- Commands: `{"do":"set","volume":0.9}`, `{"do":"track","track":2,"plays":"bass-finger"}`; track fields `"volume"`, `"mute"`, `"name"`; `null` takes a field out.
+- For a `.mid` the `.mid` bytes are the same after all of them. For a `.song.yaml`, volume/plays/mute changes go into the song file through the change commands of 971; there is no beside file.
+- `open(command)`, `run`, `undo`, `redo`, stamp, and "changed outside" as for scenes (`crates/strobe-core/src/editor.rs`).
+- Comments in the beside YAML stay, via `yaml.rs`.
 
-`tuning.rs` (320) learns the file beside a `.mid`: `SongTuning` with the same undo. Commands: `{"do":"set","volume":0.9}`, `{"do":"track","track":2,"plays":"bass-finger"}`, `"volume"`, `"mute"`, `"name"`; `null` takes a field out.
+## Studio.song and the notes renderer
 
-`Studio.song(path)` gives once what the page needs: length, tempo and bars in short, and for each track `{ track, name, plays, label, volume, mute, notes: number }`. **The notes themselves are not sent to the window.** They are drawn by a GPU renderer `strobe/notes` in `notes.rs`, made like `stage.rs`, with the props `song`, `front` (the track), `from`, `scale` (seconds, points per second), `low`, `high` (keys), `at` (playhead) and `revision`. A file of 100,000 notes must scroll without a stutter.
+`Studio.song(path)` gives once what the page needs: length, tempo and bars in short, and for each track `{ track, name, plays, label, volume, mute, notes: number }`. **The notes themselves are not sent to the window.**
 
-Playing: `try_out` of 320 with the song's `Take`. A changed track makes a new `Take` in the background; the old one plays on until it is ready, then it is changed over at the same place with a fade of 20 ms. While it is being made for longer than 0.3 seconds, the row shows "Getting it ready…".
+They are drawn by a GPU renderer `strobe/notes` in `ext/strobe-native/src/notes.rs`, made like `stage.rs`, with the props `song`, `front` (the track), `from`, `scale` (seconds, points per second), `low`, `high` (keys), `at` (playhead) and `revision`. A file of 100,000 notes must scroll without a stutter.
 
-**Hear one track:** `from_tracks` of 340.
+`fn note_at(x, y) -> Hit` in `notes.rs` answers which note, and which part of it (body, end, strength), is under a point, and for a song file also its pattern and bar. The page uses it to show and play a note; 362 uses it to change one.
 
-## The page: src/music.tsx
+## Playing
 
-- **Top row** as on the sound page: Play, loop, the time as "Bar 3 of 16" with the seconds in grey after it.
-- **Tracks:** a row of buttons under it, one for each: a dot in the track's colour and its name. Press to bring it to the front. A muted one is crossed out in grey. Colours in this order, then again from the first: `#ffcf3f #22c55e #8fb4ff #f472b6 #f97316 #a78bfa`.
-- **The grid:** at the left a small keyboard, 48 points wide, with C written on each octave. Rows of 12 points, those of black keys a little darker. Bars as lines, beats as weaker ones; above it the bar numbers. Notes are rounded bars: the track in front in its colour, brighter for stronger ones; the others at 25 %, behind. No names in the notes.
-- Along the bottom, 48 points: the strength of each note of the front track as thin upright lines.
-- The playhead goes over all of it, and the page follows it while playing, one page at a time. Press the ruler above to put it there.
-- Wheel moves up and down, with Shift in time, with Ctrl zooms time. At first the view shows all notes of the front track in height and 8 bars in width.
-- Pointing at a note shows "E4, strength 90, bar 3" at the bottom right.
-- For drums the rows have names ("Bass drum", "Snare", "Closed hi-hat") in place of keys, only those that are used.
-
-Pressing a note plays it; changing notes is 362. No words about what is missing.
-
-## The right panel
-
-**Song:** Volume, Fade in, Fade out, Pitch; Tempo "120" and Time "4/4" as plain text; "Back to the original" when something is set.
-
-**Track,** for the one in front: Name; **Plays as**, a menu: "Simple waves" (Square wave, Pulse, Triangle, Saw, Sine, Noise), then the real instruments by group, each group a part that opens; "A SoundFont from this project". Choosing one plays three notes with it (for drums: four). The menu stays open so several can be tried; Enter keeps, Escape goes back. Volume in %, Silent (a switch), "Only this one" (a switch that is not saved).
-
-When the instruments are not installed the groups are grey, with the line: "The recorded instruments are not installed. Run bin/instruments." and the button **Get them**, which runs the same download in the background with "4 of 14 MB", checks the hash, and then goes on without a restart. Put the download in `strobe-core` behind a function that `bin/instruments`'s place and hash agree with; use the HTTP client the workspace has, or `curl` through the system if there is none.
-
-**In a game:** "Adds nothing: waves only." or "Adds 3.8 MB for Piano."
-
-## For 362
-
-`fn note_at(x, y) -> Hit` in `notes.rs` answers which note, and which part of it (body, end, strength), is under a point, and for a song file also its pattern and bar. This page uses it to show and play a note; 362 uses it to change one.
+- Add the minimal speaker calls to `speaker.rs`:
+  ```rust
+  pub fn try_out(take: Take);
+  pub fn retune(take: Take);        // change to a new Take at the same place, 20 ms fade
+  pub fn at() -> f64;               // current position in seconds
+  ```
+  Follow how 300 plays previews now. Use interior mutability/singleton state as `speaker.rs` already does.
+- A changed track makes a new `Take` in the background; the old one plays on until it is ready, then it is changed over at the same place with a 20 ms fade.
+- `from_tracks` of 340/965 gives the `Take` for "Only this one" / hearing one track.
 
 ## Tests
 
-- `tuning.rs`: commands and undo for tracks. The `.mid` has the same bytes after all of them.
-- A song file with two parts, a mark, a lock and a mistake in one bar: a picture; press the second part and hear from there (the playhead); Silent is written into the file and its comments stay; the file changed from outside; a `.mid` made into a song.
+- `tuning.rs`: commands and undo for tracks; the `.mid` has the same bytes after all of them; comments stay; outside change reported.
+- For a `.song.yaml`, tuning changes go through 971's commands and change the song file.
+- `Studio.song` returns the right summary and does **not** include note lists.
 - `note_at` at the body, the end, the strength line, between two notes, and where notes of two tracks lie on each other (the front one wins).
 - 100,000 notes: one picture under 8 ms in a release build. Print it.
-- Window (`Music.test.tsx`): a small song written by the test (melody, bass, drums, 8 bars); open, picture; bring the bass to the front, picture; choose Triangle; Silent; undo; Play and see the playhead move; without instruments, see the line (`STROBE_INSTRUMENTS=/nowhere`).
-- Look at the picture beside `ui-mockup.html#midi`.
+- Speaker `try_out`/`retune`/`at`: a retune changes over with a 20 ms fade and keeps the position.
 
 ## Left out
 
-Changing notes and parts (362), a keyboard one can play, showing the score, recording from a MIDI keyboard.
+The page UI and shared top row (974), Plays as menu, real instrument groups and Get them download (975), changing notes/arranging (362, 976), sound page (305, 977), a keyboard to play, showing the score, recording from a MIDI keyboard.
 
 ## When you are done
 
-- Quick check while working: `cargo test -q` and `bin/hidden nsh test --target linux Music.test.tsx`.
-- Every new test above exists and passes, and you have looked at the pictures the tests leave in `.nsh/shots/`.
+- Quick check while working: `cargo test -q -p strobe-core -p strobe-sound`.
+- Every test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".

@@ -1,21 +1,27 @@
-# Change a map: paint, fill, stamp, undo
-
-<!-- dangle: depends=922,591 -->
+# Changing a map: core edits and undo
+<!-- dangle: depends=922,596 -->
 
 Carries out the working part of "The map editor" in `docs/design/maps.md`, with no window.
 
-**Goal:** everything that Strobe's window and an agent need for changing a map, in `strobe-map`, once.
+This is part 1 of the old plan 915. Stamps, objects changes and limits are 916. Do not write them here.
 
-Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/`.
+Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/`. Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
+
+## Goal
+
+Everything the map editor needs to change cells, heights, layers, view and tiles, in `strobe-map`, once. No window.
 
 ## Files
 
-`crates/strobe-map/Cargo.toml` (a feature `edit`, off by default: a game that does not change maps must not carry this), new `src/edit.rs`, `src/shapes.rs` (lines and boxes of cells), `src/check.rs`, `tests/edit.rs`.
+- `crates/strobe-map/Cargo.toml` — a feature `edit`, off by default: a game that does not change maps must not carry this
+- new `crates/strobe-map/src/edit.rs`
+- new `crates/strobe-map/src/shapes.rs` — lines and boxes of cells
+- new `crates/strobe-map/tests/edit.rs`
 
 ## The editor
 
 ```rust
-pub struct MapEditor { map: Map, tiles: Arc<TileSet>, /* undo, selection, what is in hand */ pub limits: Limits }
+pub struct MapEditor { map: Map, tiles: Arc<TileSet>, /* undo, selection, what is in hand */ }
 impl MapEditor {
     pub fn new(map: Map, tiles: Arc<TileSet>) -> Self;
     pub fn map(&self) -> &Map;
@@ -26,7 +32,7 @@ impl MapEditor {
 }
 ```
 
-`Change` is read from JSON with `do`, as commands of scenes are. All cells are `[col, row]`.
+`Change` is read from JSON with `do`, as commands of scenes are. All cells are `[col, row]`. (`Limits` and the `pub limits: Limits` field are added in 916.)
 
 | Change | Does |
 |---|---|
@@ -34,51 +40,38 @@ impl MapEditor {
 | `{"do":"line","layer":"ground","from":[0,0],"to":[7,3],"tile":"road"}` | cells in a row that touch by their sides, so a road has no gaps |
 | `{"do":"box","layer":"ground","from":[0,0],"to":[3,3],"tile":"grass","outline":false}` | |
 | `{"do":"fill","layer":"ground","at":[0,0],"tile":"water","everywhere":false}` | touching cells with the same tile; four neighbours |
-| `{"do":"stamp","stamp":{…},"at":[2,2]}` | puts a piece of map there |
 | `{"do":"height","cells":[[3,2]],"by":1}`, or `"to":2` | 0 to 35 |
 | `{"do":"level","from":[0,0],"to":[4,4]}` | makes all of it as high as the first cell |
 | `{"do":"clear","layer":"things","from":[0,0],"to":[4,4]}` | |
 | `{"do":"resize","size":[12,8],"at":[2,0]}` | where the old map goes in the new one; what falls outside is lost |
 | `{"do":"add_layer","name":"Roofs"}`, `remove_layer`, `rename_layer`, `move_layer`, `layer_flags` | as in scenes |
 | `{"do":"set_view","kind":"square","size":[32,32],"up":8}` | |
-| `{"do":"add_object","object":{…}}`, `change_object`, `remove_object` | `change_object` takes `id` and any fields |
 | `{"do":"rename_tile","from":"grass","to":"meadow"}` | in all legends |
+
+## Rules the editor keeps
 
 - A tile not in a layer's legend gets its `letter` from the tile set, or the next free character: letters first, then digits, then other printable ones. Legend entries that are no longer used stay until the file is saved.
 - **Wide tiles:** painting one clears, in its layer, every tile whose cells it touches. Clearing any cell of a wide tile takes the whole tile. A wide tile that would stick out of the map is refused: "The house is 3 by 2 and does not fit here."
 - In a stroke with a wide tile, the next one is put only where it does not touch the one before.
 - Locked and hidden layers refuse, in the words of scenes.
 - A cell change outside the map is ignored, not an error: pointers go outside all the time.
-
-**Stamp:** `{ "size": [3, 2], "layers": { "ground": ["ggg", "g.g"] }, "legend": { "g": "grass" }, "heights": ["111","111"], "objects": [] }`. `pub fn copy(&self, area: Cells, layers: &[&str]) -> Stamp` makes one. Empty cells in a stamp leave what is there; `"empty": true` clears instead. Heights come along only if the stamp has them. `turn()` and `flip()` turn it by quarters; tiles with a `slope` take the tile whose name ends in the turned direction (`ramp-north` to `ramp-east`) when there is one.
-
-**Undo:** a step keeps only the changed cells: layer, box and the cells before and after, run-length packed; other changes keep the small part they touch. 500 steps, 16 MB at most.
-
-## Limits
-
-```rust
-pub struct Limits { pub size: [u32; 2], pub tiles: Option<Vec<String>>, pub layers: Option<Vec<String>>, pub objects: Option<Vec<(String, u32, u32)>> } // clip, at least, at most
-pub fn problems(map: &Map, tiles: &TileSet, limits: &Limits) -> Vec<Problem>;     // Problem { at: Option<[i32; 2]>, says }
-```
-
-The editor refuses what a limit forbids; `problems` says what is still missing ("The map needs one start.").
-
-## What can be reached
-
-`reach.rs` is there since 912, outside the feature `edit`. `check.rs` gives `reach` and `can_walk` on (`pub use`), so 950 and 990 find them there. Nobody writes a second.
+- **Undo:** a step keeps only the changed cells: layer, box and the cells before and after, run-length packed; other changes keep the small part they touch. 500 steps, 16 MB at most.
 
 ## Tests
+
+In `crates/strobe-map/tests/edit.rs`:
 
 1. Each change, then undo: the map is as before. Then redo.
 2. A wide tile over parts of two others removes both, and undo brings both back.
 3. Fill on 1024 by 1024 takes under 100 ms in a release build and does not use recursion.
 4. A line between any two cells of a 12 by 12 map is joined by sides.
-5. `copy`, `turn` four times, `stamp`: nothing changed.
-6. 5,000 random changes on a small map: every one gives a map that `from_value` takes, and undoing all gives the first map.
-7. Without the feature, `cargo tree -p strobe-map` shows only `serde`, `serde_json` and `strobe-table`, and theirs.
+5. 5,000 random changes on a small map: every one gives a map that `from_value` takes, and undoing all gives the first map.
+6. Without the feature, `cargo tree -p strobe-map` shows only `serde`, `serde_json` and `strobe-table`, and theirs.
+
+(Stamp/copy and limit tests are in 916.)
 
 ## Left out
 
-The pointer and the window (930), edges (940), drawing (920).
+Stamps, object changes and limits (916), the pointer and window (930–933), edges (935), drawing (920).
 
 Done when: `cargo test -q -p strobe-map --all-features`

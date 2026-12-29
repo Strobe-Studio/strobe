@@ -1,20 +1,28 @@
-# Edges that fit themselves
+# Edges that fit themselves: rules, drawing and checks
+<!-- dangle: depends=949 -->
 
-<!-- dangle: depends=946 -->
+Carries out "Edges that fit themselves" of `docs/design/maps.md`, engine side.
 
-Carries out "Edges that fit themselves" of `docs/design/maps.md`.
+This is part 1 of the old plan 935. The window page and example tiles are 952. Do not write them here.
 
-**Goal:** paint water into grass, and the right shore tiles appear. The rules live in `strobe-map`, so a finished game has them too.
+Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/edit.rs`, `tiles.rs`, `crates/strobe-player/src/map.rs`, `crates/strobe-core/src/check.rs`. Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
 
-Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/edit.rs` and `tiles.rs`, `src/map.tsx`.
+## Goal
+
+Paint water into grass and the right shore tiles appear. The rules live in `strobe-map`, so a finished game has them too.
 
 ## Files
 
-New `crates/strobe-map/src/edges.rs`; `tiles.rs`, `edit.rs`, `crates/strobe-player/src/map.rs` (which picture is shown); `crates/strobe-map/tests/edges.rs`; `src/map.tsx`; `crates/strobe-core/src/check.rs`; `examples/first-bounce/levels/` and its `library/tiles/`; the template's `maps` skill.
+- new `crates/strobe-map/src/edges.rs`
+- `crates/strobe-map/src/tiles.rs`, `edit.rs`
+- `crates/strobe-player/src/map.rs` — which picture is shown
+- `crates/strobe-core/src/check.rs`
+- new `crates/strobe-map/tests/edges.rs`
+- `examples/first-bounce/levels/` and `library/tiles/`
 
 ## How it is kept
 
-**The map stays simple:** its rows say `water` and `grass`, never `water-corner-3`. Which picture a cell shows is worked out from its neighbours when it is drawn. So an agent writes plain rows, a merge of two changes cannot leave wrong corners, and the rules can be changed later for all maps at once.
+**The map stays simple:** its rows say `water` and `grass`, never `water-corner-3`. Which picture a cell shows is worked out from its neighbours when it is drawn. So an agent writes plain rows, a merge of two changes cannot leave wrong corners, and rules can be changed later for all maps at once.
 
 The tile set gets the column `edges`:
 
@@ -46,11 +54,7 @@ pub fn shown<'a>(tiles: &'a TileSet, tile: &str, around: u8, col: i32, row: i32)
 
 `MapEditor::take_changed` widens its box by one cell all around. The player's kept blocks use `shown`; a tile set is worked out once into a table of 256 entries for each tile, so drawing costs nothing more.
 
-## In the window
-
-- Tiles with edges show their `nesw` picture, or the first there is, with a small corner mark.
-- **Edges** in the tile's menu opens a small page: the 16 or 47 places as a grid with small drawings of what each stands for, filled where a picture is there. Dropping a picture on a place copies it into the folder under the right name. Pressing an empty one makes a picture of the tile's size and opens it, with its neighbours' pictures faintly around it as a guide.
-- `strobe check` says how many places of an edged tile have no picture ("water has 9 of its 47 edges. The others use the nearest one."), as a note and not as an error.
+`strobe check` says how many places of an edged tile have no picture ("water has 9 of its 47 edges. The others use the nearest one."), as a note and not as an error.
 
 ## The example
 
@@ -58,16 +62,24 @@ Draw as SVG in the example's tile set: `water` as `blob` with the 13 most used p
 
 ## Tests
 
+In `crates/strobe-map/tests/edges.rs` (and existing player/core tests):
+
 1. Every one of the 256 combinations gives a name; there are exactly 47 different ones for `blob` and 16 for `sides`.
 2. A lake of 3 by 3 with one more cell on a corner: the names of all ten, written out in the test.
 3. The map's edge, `with`, a height next to it, and a slope.
 4. The nearest picture with only `none`, `n`, `ns` there.
 5. 10,000 cells with `grass3:0.1`: between 8% and 12%, and the same again.
 6. The rows of the map never hold an edge name, after 1,000 random strokes.
-7. A picture from `strobe render` of a lake, a road with a crossing and a cliff, isometric. Look at it closely: no gaps, no wrong corners. `bin/hidden nsh test --target linux Map.test.tsx` for the page of edges.
+7. A picture from `strobe render` of a lake, a road with a crossing and a cliff, isometric. Save the picture's path for a person; do not claim you saw it.
+
+Done when: `cargo test -q -p strobe-map --all-features`
 
 ## Left out
 
-Edges between two special tiles (sand to snow without grass between: 948), rules written by hand, drawing the missing pictures by AI (an agent can, with the slots of 790).
+Window edge page (952), edges between two special tiles (948), rules written by hand, drawing missing pictures with AI (790).
 
-Done when: `cargo test -q -p strobe-map --all-features`
+## When you are done
+
+- Quick check while working: `cargo test -q -p strobe-map --all-features`.
+- Every test above exists and passes.
+- Say plainly what you did not test. Do nothing from "Left out".

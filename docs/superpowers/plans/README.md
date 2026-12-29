@@ -30,6 +30,8 @@ Each file here is one job for one agent: it starts with nothing but the reposito
 
 Then the game. It runs in this order. The numbers are not in order, since the plans kept the names that others refer to; the line `<!-- dangle: depends=... -->` in each keeps it. Nothing in it is thrown away later: a plan that was cut has its other half in `later/`, which adds to it.
 
+**These plans are split for a small agent.** Each row is one goal. The `depends` line chains the parts; a later plan depends on the last part it needs.
+
 | Plan | What | What can be seen or tried after it | Really needs |
 |---|---|---|---|
 | 061 | Two script engines in one program: a trial | Nothing yet; a clear yes or no. **Everything with code rests on it** | 060 |
@@ -63,36 +65,71 @@ Then the game. It runs in this order. The numbers are not in order, since the pl
 | 200 | Text | Words in a scene and in a clip | 060; order |
 | 210 | Values in text | A number that flies up; a button with its own word | 200, 500 |
 | 547 | Saved values | Stop the game, start it again: what was reached is still there | 515, 551; order |
-| 576 | Sounds, texts and frame actions from a `.swf` | The old sounds and changing texts are there too | 578, 210, 505, 536 |
-| 591 | A small tactics game of our own | **A whole battle to play,** our own drawings | 570 to 576 |
-| 915 | Changing maps, without a window | Tests only | 910 |
-| 930 | The map editor | **Paint a map:** layers, fill, stamps, hills, undo | 922, 915, 074 |
-| 940 | Objects on a map | Put down a start, a door, a trap; link a lever to a gate | 930 |
-| 942 | Kinds of objects | Say once what a guard is, then fill in fields | 940 |
-| 944 | Paths on maps | Draw a guard's round, and the guard walks it | 942, 522 |
-| 946 | Picture layers, groups of layers | A sky behind the map; a roof that goes away | 930 |
-| 935 | Edges that fit themselves | Paint water, and the shore appears | 930 |
-| 948 | Brushes with chance, terrain | A forest in one stroke; sand meets snow | 935 |
-| 950 | Maps by agents | Select an area, copy, paste into your own agent | 942 |
-| 955 | From and to Tiled | Bring a `.tmx` along | 942 to 948 |
-| 302 | Sounds made of layers | A shot from crack, body, thump and bolt, with the echo of a street | 300 |
-| 340 | MIDI files play, with simple waves | Put a `.mid` into a scene and hear it | 300; order |
-| 350 | Recorded instruments | The same with a piano; `strobe music list` | 340 |
-| 341 | Songs written as text | Write `music/theme.song.yaml` and hear it; mistakes are named by bar | 340, 062 |
-| 342 | `strobe music` | An agent looks at a song, changes one bar, locks the rest; MIDI in and out | 341, 350, 068 |
-| 303 | `strobe sound`, and a sound style | An agent makes a sound "heavier"; new projects have `docs/sound-style.md` | 302, 068 |
-| 343 | Music follows the game | `music.go("fight")` on the next bar | 341, 536 |
-| 360 | The song page | See and hear a song and its parts | 350, 342, 069 |
-| 305 | The page for layered sounds | **Put a sound together by hand** and hear it | 303, 360 |
-| 362 | Make songs on the page | **Make a loop by hand,** and an agent goes on from it | 360 |
+| 576 | Sounds from a `.swf` | Old sounds come into `audio/`/`music/`; a frame `StartSound` becomes calls | 578, 210, 505, 536 |
+| 593 | Texts from a `.swf` | Changing texts become real text with outlines and settings | 576 |
+| 594 | Frame actions from a `.swf` | Simple frame stop/play/goto/calls imported; others noted | 593 |
+| 591 | Small tactics: map, art and table | Our own small iso map, soldier clips, effects and `guns.csv` | 570 to 594 |
+| 595 | Small tactics: rules, enemy and battles | Rule tests and 200 whole battles by the computer | 591 |
+| 596 | Small tactics: screen, window test and report | **A whole battle to play** and the report | 595 |
+| 915 | Changing a map: core edits and undo | Tests only: paint, line, box, fill, heights, layers, undo | 922, 596 |
+| 916 | Changing a map: stamps, objects and limits | Tests only: copy/turn/stamp, object changes, limits, reach re-export | 915 |
+| 930 | Map editor engine state and commands | Tests only: `MapFile` commands, pointer, save, conflict | 916, 074 |
+| 931 | Map editor view and page state | Editor overlays and state in `strobe/map` | 930 |
+| 932 | Map editor page | **Edit a map in the window:** tools, layers, tiles, properties, undo, save | 931 |
+| 933 | Map editor extras | New map and tile set, add tile, stamps, Play, notes, conflicts | 932 |
+| 940 | Map objects: format, areas, links and checks | Objects, areas, `@` links and game map access | 933 |
+| 941 | Map objects: Object tool, Properties and list | Put down/edit objects, link lines, Objects list | 940 |
+| 942 | Kinds: file, typed values and full objects | `levels/kinds.yaml`; `full_map` used everywhere | 941 |
+| 943 | Kinds: checks and map commands | `strobe check` kinds; `strobe map kinds`/`objects` | 942 |
+| 945 | Kinds in the map window | Typed fields, reset dots, Make a kind of this | 943 |
+| 944 | Paths: format, geometry, game code and checks | Paths in map YAML; `m.path`/`follow`; checks | 943 |
+| 947 | Paths in the map window | Draw and edit paths on the map | 944, 945 |
+| 946 | Picture layers and groups: engine | Sky/fog pictures and hidden floor groups in format/drawing/game | 947 |
+| 949 | Picture layers and groups in the window | Make groups and picture layers in the editor | 946 |
+| 935 | Edges that fit themselves: engine | Edge rules, nearest pictures, checks, example tiles | 949 |
+| 952 | Edges in the map window | Edges page to fill missing pictures | 935 |
+| 948 | Brushes with chance and terrain: engine | Weighted scatter brushes and sand/snow mixing | 952 |
+| 953 | Brushes with chance and terrain: window | Multi-tile hand, weights, Save as brush, Terrain brush | 948 |
+| 950 | Maps by agents: commands and skill | `strobe map look/change/new/check/picture`; `maps` skill | 953 |
+| 954 | Hand over a map area in the window | Copy for an agent and Note from a selected area | 950 |
+| 955 | Tiled import: tile layers, tile sets, flips and animation | Read `.tmx`/`.tmj` tile data into maps | 954 |
+| 956 | Tiled import: objects, kinds, properties, paths and layers | Tiled objects, classes, properties and layers come over | 955 |
+| 957 | Tiled import: command, report and hostile files | `strobe map import`, report, File drop; safe on strange files | 956 |
+| 958 | Tiled export and round trips | `strobe map export` and the map back again unchanged | 957 |
+| 302 | Layered sounds: format, layers and filters | `audio/rifle.sound.yaml` mixes takes and waves | 958, 300 |
+| 961 | Layered sounds: punch, distance, place and versions | Whole-sound effects and six varying versions | 302 |
+| 962 | Layered sounds in projects, scenes and code | `strobe check` and scenes/code play layered sounds | 961 |
+| 303 | `strobe sound`: look and make | `strobe sound look`/`make` with hints and picture | 962, 068 |
+| 340 | MIDI files: read and tuning | Read `.mid` and `.mid.yaml`; check unknown tracks | 596, 962 |
+| 963 | `strobe sound`: change, SoundEditor and MCP | `change`/`new` with locks, comments and undo | 303 |
+| 964 | Sound style and sound skills | New projects get `docs/sound-style.md`; `sounds` skill | 963 |
+| 965 | MIDI waves and playback | A `.mid` in a scene plays with simple waves | 340 |
+| 341 | Song files: read, mistakes and `write_bar` | `.song.yaml` parsed with exact notes and line mistakes | 965, 062 |
+| 350 | Recorded instruments: download, licence and names | `bin/instruments`, licence and 128 names | 965 |
+| 966 | SoundFont bank: read and cut | Read/cut `.sf2`/`.sf3`; tiny bank tests | 350 |
+| 967 | Recorded instruments in songs, exports and music command | Piano plays; `strobe music list`; export bank | 966 |
+| 968 | Song files in projects, playback and the songs skill | `.song.yaml` plays in projects; `strobe check`; `songs` skill | 341 |
+| 342 | `strobe music look` and musical hints | `strobe music look`, hints and `--picture` | 968, 967, 068 |
+| 971 | `strobe music change`, locks and SongEditor | Change bars/parts/instruments with undo and locks | 342 |
+| 972 | `strobe music`: MIDI in and out | MIDI to song file and back; song to `.mid`/`.wav` | 971 |
+| 343 | Singer: music played piece by piece | Tests only: `go`/`level`/`place` without cuts | 972, 536 |
+| 973 | Music follows the game | `music.go`/`only`/`level` in Play tab and `strobe play` | 343 |
+| 360 | Song page engine: tuning, Studio.song and notes renderer | Engine for song page; `note_at`; 100k notes | 973, 069 |
+| 974 | Song page: notes, parts and tracks | See/hear a song, parts, tracks, simple waves | 360 |
+| 975 | Song page: Plays as and instrument download | Recorded instruments menu, audition, Get them | 974 |
+| 305 | Layered sound page: rows, dragging and playback | **Put a sound together by hand** and hear it | 964, 975 |
+| 362 | Changing a pattern on the song page | Edit notes, chords, drums and bars with undo | 975 |
+| 976 | Arranging songs and making new songs on the page | **Make a loop by hand** and arrange parts; New song | 362 |
+| 977 | Layered sound page: right panel, actions and wave layers | Edit fields/curve/waves, Used by, commands | 305 |
 
 "order" means that the line in the plan also holds a plan back only to keep this order. They run one after another, because many change the same files.
 
 - **If 061 says no:** stop, and decide before 515. 500 and 551 are not touched by it, nor is the import.
 - **If 583 gets stuck,** the game can still go on: change `depends=500,583` in 505 to `depends=500`. Then 576 has to wait, too: it needs 578.
-- **The game comes before the map editor.** 922 to 547 are what a battle needs: a map to look at, maps in code, text, saving. 915 to 942, the editor, come after 591. Until then maps are written as text. 942 also fills in what `kinds.yaml` says for the running game. 944 to 955 come last of the maps.
-- **302 to 362, layered sounds and music, come last** (`docs/design/sound-and-tables.md`, `docs/design/music.md`). A game with realistic guns wants 302 and 303 first, so they come before the music. The game does not need them.
-- **After 591** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
+- **The game comes before the map editor.** 922 to 547 are what a battle needs: a map to look at, maps in code, text, saving. 591 to 596 make the small tactics game and use the whole chain. 915 to 958 are the map editor, kinds, paths, picture layers, edges, brushes, agent map tools and Tiled import; they come after 596. Until then maps are written as text. 942–943 fill in what `kinds.yaml` says for the running game. 944 to 958 come last of the maps.
+- **302 to 977, layered sounds and music, come last** (`docs/design/sound-and-tables.md`, `docs/design/music.md`). A game with realistic guns wants 302 to 303 and 340 to 967 first; the music page and song writing come after. The game does not need them.
+- **After 596** comes `later/592`, the first piece of a real game. It needs a person and their own files, so it is done by hand, with an agent in conversation, not by dangle.
+- When moving a plan up from `later/`, its `depends` may name an old combined plan number; change it to the last part of the split plan from the tables above.
 
 ## With dangle
 

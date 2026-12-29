@@ -1,13 +1,25 @@
-# Paths and free shapes on a map
-<!-- dangle: depends=591,942 -->
+# Paths: format, geometry, game code and checks
+<!-- dangle: depends=943 -->
 
-Read first: `AGENTS.md`, `docs/design/maps.md`, `docs/design/game-code.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/format.rs`, `crates/strobe-game/src/maps.rs`, `src/map.tsx`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
+Carries out paths and free shapes in `docs/design/maps.md` and `docs/design/game-code.md`, engine side.
+
+This is part 1 of the old plan 944. The Path tool and drawing are 947. Do not write them here.
+
+Read first: `AGENTS.md`, `docs/design/maps.md`, `docs/design/game-code.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-map/src/format.rs`, `crates/strobe-game/src/maps.rs`, `crates/strobe-game/js/strobe.js`. Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
+
+Note: `crates/strobe-map/src/path.rs` already holds pathfinding (the cheapest way). Do not overwrite it. Put the new shape geometry in a new `crates/strobe-game/src/path.rs` (or a new module with another name if the game crate already has one); keep the public functions below.
 
 ## Goal
 
-A guard's round, a river's bank, a part of the map that is not made of whole cells: drawn on the map, and used by game code.
+A guard's round, a river's bank and shapes that are not whole cells exist in the map file, can be queried by game code and are checked.
 
-Files: `crates/strobe-map/src/format.rs`, new `src/path.rs`; `crates/strobe-core/src/maps.rs`, `check.rs`; `ext/strobe-native/src/map.rs`; `src/map.tsx`; `crates/strobe-game/src/maps.rs`, `js/strobe.js`; the template's `maps` skill.
+## Files
+
+- `crates/strobe-map/src/format.rs`
+- new `crates/strobe-game/src/path.rs`
+- `crates/strobe-core/src/maps.rs`, `check.rs`
+- `crates/strobe-game/src/maps.rs`, `js/strobe.js`
+- tests in `crates/strobe-map`, `crates/strobe-core`, `crates/strobe-game`
 
 ## The format
 
@@ -20,35 +32,40 @@ objects:
 - `points` in place of `at`: columns and rows, with fractions, 2 to 1,000 of them. Having both is an error. `closed` joins the last to the first; `filled` (only with `closed`) says that its inside counts too.
 - Kinds (942) may say `closed` and `filled`, so a path tool already knows what it draws.
 
-## In the window
+## Geometry and game code
 
-- Tool **Path** (P): each press adds a point, in the middle of a cell; Alt: anywhere. Enter or a press on the first point ends it, Backspace takes the last one back, Escape gives it up.
-- A chosen path shows its points. Drag one to move it, press the line to add one, Delete removes a point, and with two points left the whole path.
-- Drawn as a line on the ground, over hills, in the kind's colour, with small arrows for its direction; filled ones at 15%.
+`path.rs`, without a window:
 
-## For game code
+- `length`
+- `at(distance) -> [f32; 2]`
+- `inside(point)`
+- `cells(map) -> Vec<[i32; 2]>` — the cells whose middle is inside, or that the line crosses
 
-`path.rs`, without a window: `length`, `at(distance) -> [f32; 2]`, `inside(point)`, `cells(map) -> Vec<[i32; 2]>` (the cells whose middle is inside, or that the line crosses). `m.path("round-1")` gives `{ points, closed, length, at(d), inside(col, row), cells() }`; `m.at(col, row)` (940) also finds filled ones.
+`m.path("round-1")` gives `{ points, closed, length, at(d), inside(col, row), cells() }`; `m.at(col, row)` (from 940) also finds filled ones.
 
 `await hero.follow(m.path("round-1"), { speed: 3, round: true })` walks it straight from point to point, by the moves of 522. It does not look for ways round things; that is `walk` (572).
 
 ## Checks
 
-`strobe check`: points outside the map; a filled path that crosses itself (a note); a `path` whose straight line crosses a cell with `walk` no, with the cell (a note, only when its kind has `walked: yes`).
+`strobe check` says:
+
+- points outside the map;
+- a filled path that crosses itself (a note);
+- a `path` whose straight line crosses a cell with `walk` no, with the cell (a note, only when its kind has `walked: yes`).
 
 ## Tests
 
 1. Round trips; both `at` and `points`; one point; 1,001 points.
 2. `at` at 0, at the end, beyond it (closed: goes on; open: stays); `inside` for points on a corner and an edge; `cells` against a slow method on 200 random shapes.
 3. A play script: a guard goes twice round and is where the sum says.
-4. The window: draw, move a point, add one, undo each; a line over a hill in the isometric view follows the ground. Look at the picture.
+4. Checks: each finding above.
 
 ## Left out
 
-Curves, ways round things, physics with these shapes.
+The Path tool, drawing and window (947), curves, ways round things, physics with these shapes.
 
 ## When you are done
 
-- Quick check while working: `cargo test -q -p strobe-map -p strobe-game --features strobe-game/quick`.
-- Every test above exists and passes, and you have looked at the pictures.
+- Quick check while working: `cargo test -q -p strobe-map -p strobe-core` and `cargo test -q -p strobe-game --features quick`.
+- Every test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".

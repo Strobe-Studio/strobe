@@ -1,20 +1,25 @@
-# Maps made or filled in by an agent
+# Maps by agents: look, change, check and picture
+<!-- dangle: depends=953 -->
 
-<!-- dangle: depends=948 -->
+Carries out "An agent can make a map, or fill in a selected area" of `docs/design/maps.md`, commands side.
 
-Carries out "An agent can make a map, or fill in a selected area" of `docs/design/maps.md`.
+This is part 1 of the old plan 950. The window hand-over is 954. Do not write it here.
 
-**Goal:** an agent can read a map in short, change it safely, prove that it can be walked, and see a picture. A person can select an area and hand it over.
+Read first: `AGENTS.md`, `docs/design/maps.md`, `docs/design/command-line.md`, `docs/design/settings.md` ("Adding a setting or a command"), `.agents/skills/verify/SKILL.md`, `crates/strobe-cli/src/main.rs`, `crates/strobe-cli/src/tools.rs` (plan 067 exists), `crates/strobe-map/src/check.rs` (`reach`, `Limits`) and `edit.rs` (`Change`). Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
 
-Read first: `AGENTS.md`, `docs/design/maps.md`, `.agents/skills/verify/SKILL.md`, `crates/strobe-cli/src/main.rs`, `crates/strobe-map/src/check.rs` (`reach`, `Limits`) and `edit.rs` (`Change`).
+`strobe map picture` is there since 922, and kinds and objects are listed since 942–943. Paths, groups and picture layers (944, 946) belong in what `look` prints, in one line each.
 
-`strobe map picture` is there since 922, and kinds and objects are listed since 942. Paths, groups and picture layers (944, 946) belong in what `look` prints, in one line each.
+## Goal
 
-It works with any agent in a terminal. If `crates/strobe-cli/src/tools.rs` exists by now (plan 067), add these as tools to its list; if not, add them to the command line in the same form, so that 067 can take them over.
+An agent can read a map in short, change it safely, prove it can be walked, and see where things are. Everything works in the shell and over MCP.
 
 ## Files
 
-`crates/strobe-cli/src/main.rs` and new `map.rs`; new `crates/strobe-core/src/map_summary.rs`; `src/map.tsx`; `crates/strobe-cli/tests/map.rs`; the template's `maps` skill.
+- `crates/strobe-cli/src/main.rs` and new `crates/strobe-cli/src/map.rs`
+- new `crates/strobe-core/src/map_summary.rs`
+- `crates/strobe-cli/src/tools.rs` — add the map tools to the one list (067), so MCP has them too
+- new `crates/strobe-cli/tests/map.rs`
+- the template's `maps` skill
 
 ## Reading
 
@@ -34,7 +39,7 @@ From start one can reach 1,180 of 1,536 cells, the exit, and 11 of 12 coins. Not
 
 With `--area`, each layer as rows with column numbers above and row numbers at the left, then the objects inside. At most 80 by 60 cells; more is refused with the advice to ask for parts.
 
-## Changing
+## Changing, creating and checking
 
 ```sh
 strobe map change levels/hill.map.yaml '{"do":"box","layer":"ground","from":[2,2],"to":[6,4],"tile":"water"}'
@@ -55,22 +60,11 @@ strobe map picture levels/hill.map.yaml --area 10,4,20,12 --out /tmp/area.png
 
 `picture` draws the numbers of columns and rows along the edges of the area, small, so that an agent can say where something is wrong.
 
-## In the window
-
-Select an area with M, then right press: **Copy for an agent**. It puts on the clipboard, ready to paste into any agent:
-
-```
-In levels/hill.map.yaml, fill in columns 10 to 20, rows 4 to 12.
-Change nothing outside. Read the skill in .agents/skills/maps first.
-See it with: strobe map look levels/hill.map.yaml --area 10,4,20,12
-What I want: 
-```
-
-**Note** in the same menu makes a note of the area (`cells`, 074), which agents find with `strobe notes`. The open map takes in the change from outside as one undo step (930 has this already), so Undo gives the old area back.
+Each command follows `docs/design/command-line.md`: help with examples that run, mistakes with a next step, `--try` where it changes much.
 
 ## The skill
 
-Add to `maps`, in this order, in under 60 lines:
+Update the template's `maps` skill, in this order, in under 60 lines:
 
 1. `look`, then `look --area` for the part you change.
 2. Plan in words first: where it begins, where it ends, one main way, one or two side ways with something to find.
@@ -81,13 +75,21 @@ Add to `maps`, in this order, in under 60 lines:
 
 ## Tests
 
+In `crates/strobe-cli/tests/map.rs`:
+
 1. The commands above on the example, and their exit codes.
 2. A map cut in two by water: the message names the right cell. With `--can-swim water` there is a way.
 3. An area put back with one row too short: refused, file unchanged. With good rows: nothing outside changed, compared cell by cell.
 4. `look` on the largest map takes under a second and is under 30 lines.
 5. `map new` and `strobe check`: nothing found.
-6. By hand, if an agent is at hand in a terminal: "Fill columns 10 to 20 with a small village by the river." Put the picture and how many tries it took in the report.
+6. Help output for the map tools includes examples that run; the MCP tool list stays in sync.
 
 ## Left out
 
-Generating with fixed recipes (caves, mazes), making the tiles themselves.
+The window Copy for an agent and Note (954), generating with fixed recipes (caves, mazes), making the tiles themselves.
+
+## When you are done
+
+- Quick check while working: `cargo test -q -p strobe-cli --test map`.
+- Every test above exists and passes.
+- Say plainly what you did not test. Do nothing from "Left out".

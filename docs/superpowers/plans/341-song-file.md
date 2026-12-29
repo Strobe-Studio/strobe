@@ -1,17 +1,27 @@
-# Songs written as text: read, check, play
-<!-- dangle: depends=340,062 -->
+# Song files: read, mistakes and write_bar
+<!-- dangle: depends=965,062 -->
 
-Read first: `AGENTS.md`, `docs/design/music.md` (the whole format; this plan carries it out), `docs/design/sound-and-tables.md` ("Music"), `crates/strobe-core/src/yaml.rs` (062), `crates/strobe-sound/src/song.rs` (340), `.agents/skills/verify/SKILL.md`. Names and line positions below are from when this was written. Look at the code as it is now, and keep the behaviour described here when a name has moved.
+Carries out "Songs written as text" of `docs/design/music.md` (the whole format is the specification).
+
+This is part 1 of the old plan 341. Project integration and the songs skill are 968. Do not write them here.
+
+Read first: `AGENTS.md`, `docs/design/music.md` (the whole format), `docs/design/sound-and-tables.md` ("Music"), `crates/strobe-core/src/yaml.rs` (062), `crates/strobe-sound/src/song.rs`, `waves.rs`, `voice.rs` (340, 965), `.agents/skills/verify/SKILL.md`. Look at the code as it is now. If a name has moved, find it with `rg` and keep the behaviour below; do not rename unrelated code.
 
 ## Goal
 
-A `.song.yaml` in `music/` plays wherever a `.mid` does, and a mistake in it is told with its line, in words a small model can act on.
+A `.song.yaml` is read and written with exact fractions, played as a `Song`, and every mistake is told with its line in words a small model can act on.
 
-Files: new `crates/strobe-core/src/songs.rs`, new `tests/songs.rs`, new `tests/data/songs/`; `src/project.rs`, `check.rs`, `lib.rs`; `crates/strobe-sound/src/song.rs`, `waves.rs`; the template's new skill `songs` and its row in `AGENTS.md` (with the copies in `examples/first-bounce`).
+## Files
+
+- new `crates/strobe-core/src/songs.rs`
+- `crates/strobe-core/src/yaml.rs` — only what songs need; add tests there
+- `crates/strobe-sound/src/song.rs`, `waves.rs`, `voice.rs` — `Section`, `again`, and looping to a place
+- new `crates/strobe-core/tests/songs.rs`
+- new `crates/strobe-core/tests/data/songs/`
 
 ## Where it lives
 
-Reading is in `strobe-core`, playing in `strobe-sound`, which must not know YAML and must not depend on `strobe-core`.
+Reading is in `strobe-core`; playing in `strobe-sound`, which must not know YAML and must not depend on `strobe-core`.
 
 ```rust
 // songs.rs
@@ -28,7 +38,6 @@ pub struct Section { pub name: String, pub from: u32, pub to: u32 }            /
 pub sections: Vec<Section>, pub again: Option<u32>                              // where it goes back to; None: it ends
 ```
 
-- `Project::song(path)` gives `Song` and `SongTuning` for both kinds of file; `Takes` asks only that. `.song.yaml` has no file beside it: its own `volume`, `plays` and so on are the tuning.
 - Fractions are exact (two `i64`, kept shortest). `per_quarter` is 960; a length that is no whole tick is rounded where the note begins, never added up.
 - One `Track` for each instrument, in the file's order. Strength: `?` 50, plain 90, `!` 120. A row's per cent multiplies the strength of its notes, at most 127.
 - `swing` moves what lies on the second eighth of each quarter, and lengths that end there.
@@ -59,16 +68,6 @@ With line, pattern and bar, what is wrong and by how much. A test holds each sen
 
 A broken bar is silent and the rest plays, so one slip does not silence a game. A file that is no YAML does not play.
 
-## In the project
-
-- `.song.yaml` is allowed as `src` in `audio` of a scene and of a shot, in `sounds.music("theme")` and `sound("theme")` (536), and in `files()` under music. A name stands for `theme.song.yaml`, else `theme.mid`, else a recording; two of them: `strobe check` says which one plays.
-- `strobe check` gives every mistake of every song with file and line.
-- A saved change is heard at the next Play, by the stamp, as for other sounds.
-
-## The skill `songs`
-
-At most 90 lines: the format from `music.md` with one complete example, the table of what is in a bar, "run `strobe check` after writing", and six rules for music that works in a game: a loop ends so that its start follows; bass on the root when the chord changes; leave room, not every eighth filled; a melody has a shape that comes back changed; two instruments not in the same octave; quieter than the sounds of the game. **A test reads each example in the skill and in `music.md`.**
-
 ## Tests
 
 - The example of `music.md` to its exact list of notes, written out in the test.
@@ -77,14 +76,13 @@ At most 90 lines: the format from `music.md` with one complete example, the tabl
 - `write_bar` and back for 10,000 random bars: the same notes.
 - The same tune as a `.mid` (built in the test) and as a song file give the same samples.
 - A song of 200 patterns is read in under 20 ms in a release build. Print it.
-- `strobe render` of a scene with a song has sound.
 
 ## Left out
 
-The command and changing songs by command (342), choosing parts while a game runs (343), the page (360, 362), `echo`, sounds made in Strobe as instruments, `@`, web games (355).
+Project integration, `.song.yaml` as a project source, `strobe check`, and the songs skill (968); `strobe music` and changing songs (342, 971–972); choosing parts while a game runs (343, 973); the page (360, 362); `echo`, Strobe-made instruments, `@`, web games (355).
 
 ## When you are done
 
 - Quick check while working: `cargo test -q -p strobe-core --test songs` and `cargo test -q -p strobe-sound`.
-- Every test above exists and passes. Look at the pictures you made.
+- Every test above exists and passes.
 - Say plainly what you did not test. Do nothing from "Left out".

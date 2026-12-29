@@ -1,0 +1,3 @@
+strobe: 1
+styles:
+  - {name: Text, font: fonts/Inter.ttf, size: 24}

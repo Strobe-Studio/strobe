@@ -246,3 +246,26 @@ fn instances_of_one_clip_have_colours_of_their_own() {
         if end + 8 < SIZE { p.has(end + 8, y, [255; 3]); }
     }
 }
+
+#[test]
+fn letters_have_holes_and_hold_a_picture() {
+    let font = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../strobe-core/template/fonts/Inter.ttf")).unwrap();
+    let (s, mut library) = pixels();
+    assert!(library.fonts().add("fonts/Inter.ttf", font.into()));
+    library.styles = strobe_player::Styles::parse(&serde_json::json!({ "strobe": 1, "styles": [{ "name": "Text", "font": "fonts/Inter.ttf", "size": 80, "weight": 900, "align": "center", "valign": "middle" }] })).unwrap();
+    let text = |words: &str| Shape { text: Some(words.into()), fill: Some("#ff0000".into()), ..Shape::new("t", Kind::Text, 0.0, 0.0, 64.0, 64.0) };
+    let see = |s: Shape| { let library = &library; move |p: &mut Painter| p.shape(&s, library) };
+    let [o, i, none] = draw([
+        &see(text("O")),
+        &see(Shape { fill: None, inside: vec![s.clone()], ..text("I") }),
+        &see(Shape { inside: vec![s.clone()], ..text("") }),
+    ]);
+    o.has(32, 32, [255; 3]);
+    for at in [8, 56] { o.has(at, 32, [255, 0, 0]); }
+    // Red and green above, blue and white below, and only where the letter is.
+    i.has(29, 20, [255, 0, 0]);
+    i.has(35, 20, [0, 255, 0]);
+    i.has(29, 44, [0, 0, 255]);
+    for at in [10, 54] { i.has(at, 20, [255; 3]); }
+    none.has(32, 32, [255; 3]);
+}

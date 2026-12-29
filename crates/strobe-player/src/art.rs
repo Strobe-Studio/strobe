@@ -6,13 +6,41 @@ use lyon::algorithms::hit_test::hit_test_path;
 use lyon::math::{Point, Transform, point};
 use lyon::path::{Event, FillRule, Path};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use strobe_map::{Map, TileSet};
+use crate::format::Shape;
+use crate::text::{self, Fonts, Laid, Styles};
 
 /// The files a scene and its clips use, by the name the scene gives them.
 #[derive(Clone, Default)]
 pub struct Library { pub art: HashMap<String, Arc<Art>>, pub pictures: HashMap<String, Arc<Picture>>, pub clips: HashMap<String, Arc<Scene>>,
-    pub maps: HashMap<String, Arc<Map>>, pub tiles: HashMap<String, Arc<TileSet>> }
+    pub maps: HashMap<String, Arc<Map>>, pub tiles: HashMap<String, Arc<TileSet>>,
+    pub styles: Styles,
+    /// Copies of a library have the same fonts, and what one has laid out is there for all.
+    pub fonts: Arc<Mutex<Fonts>> }
+
+impl Library {
+    pub fn fonts(&self) -> MutexGuard<'_, Fonts> { self.fonts.lock().unwrap_or_else(|e| e.into_inner()) }
+
+    /// The words of a text as outlines. None: there is nothing to draw it with.
+    pub fn lay(&self, s: &Shape) -> Option<Arc<Laid>> {
+        let mut look = text::look(&self.styles, s);
+        let mut fonts = self.fonts();
+        // Without its own font it is written in the usual one.
+        if !look.font.as_ref().is_some_and(|f| fonts.has(f)) { look.font = self.styles.find(text::USUAL).and_then(|s| s.letters.font.clone()); }
+        if !look.fonts().any(|f| fonts.has(f)) { return None }
+        Some(fonts.lay(s.text.as_deref()?, &look, s.fit, [s.w, s.h]))
+    }
+
+    /// Takes over the styles and fonts of another one, where it has none.
+    pub fn letters_from(&mut self, other: &Library) {
+        if Arc::ptr_eq(&self.fonts, &other.fonts) { return }
+        if self.styles.list.is_empty() { self.styles = other.styles.clone(); }
+        let theirs: Vec<_> = other.fonts().files().map(|(p, b)| (p.to_owned(), b.clone())).collect();
+        let mut fonts = self.fonts();
+        for (path, bytes) in theirs { if !fonts.has(&path) { fonts.add(&path, bytes); } }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Art { pub size: [f32; 2], pub parts: Vec<Part> }

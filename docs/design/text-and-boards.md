@@ -58,6 +58,8 @@ styles:
 
 `strobe-player` lays text out itself, from the font files in the project, with `parley` (shaping, line breaks, right to left). The editor, videos and the web run the same code and get the same outlines. Nothing is snapped to pixels, so moving text does not wobble.
 
+Many fonts put a letter together from parts that lie over each other. A line around such a letter goes around all of it (`merge.rs`).
+
 Tried in December 2026: 1,000 short texts are laid out in about 0.3 s without optimisation, and results are kept. In WebAssembly this is about 600 KB compressed, four times the rest of the player (148 KB). That is the price of real text. So there are two web players, and publishing takes the one with text only when some text changes while the game runs; other text is laid out when publishing (`publish.md`).
 
 ## Fonts

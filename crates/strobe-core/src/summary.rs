@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strobe_player::format::every;
+use strobe_player::text::USUAL;
 use strobe_player::tween::shapes_at;
 use strobe_player::{Ease, Key, Layer, Scene, Shape};
 
@@ -82,9 +83,20 @@ pub fn short_scene(s: &Scene, all: bool) -> Short {
         data: json!({ "name": s.name, "size": s.size, "fps": s.fps, "length": s.length, "seconds": s.length as f32 / s.fps, "background": s.background, "layers": data, "audio": sounds, "captions": s.captions.len() }) }
 }
 
+/// Letters of a text that are told.
+const LETTERS: usize = 40;
+
+/// The words of a text in quotes, on one line. Of many only the first ones.
+fn quoted(words: &str) -> String {
+    let words = words.replace('\n', " / ");
+    let short: String = words.chars().take(LETTERS).collect();
+    format!("\"{}{}\"", short.trim_end(), if words.chars().count() > LETTERS { "…" } else { "" })
+}
+
 /// What a shape is, where, how large and in which colors.
 fn told(s: &Shape) -> String {
-    let mut out = format!("{} at {}, {}   {} by {}", format!("{:?}", s.kind).to_lowercase(), n(s.x), n(s.y), n(s.w), n(s.h));
+    let what = match &s.text { Some(t) => format!("words, style {}, {}", s.style.as_deref().unwrap_or(USUAL), quoted(t)), None => format!("{:?}", s.kind).to_lowercase() };
+    let mut out = format!("{what} at {}, {}   {} by {}", n(s.x), n(s.y), n(s.w), n(s.h));
     if s.rot != 0.0 { out += &format!("   turned {}", n(s.rot)); }
     if let Some(c) = &s.fill { out += &format!("   filled {c}"); }
     if let Some(c) = &s.stroke { out += &format!("   outlined {c}, {} wide", n(s.width)); }
@@ -240,7 +252,18 @@ fn shapes(a: &[Shape], b: &[Shape], say: &mut dyn FnMut(&str, String)) {
         for name in names(&x, &y) {
             let (old, new) = (x.get(name), y.get(name));
             if old == new || matches!(name, "x" | "y" | "inside") { continue }
-            let usual = match name { "width" => "4", "opacity" | "first" => "1", "rot" | "skew" | "mix" | "tinted" => "0", "closed" | "smooth" | "crisp" | "once" | "flip" | "off" => "false", "blend" => "normal", "play" => "own", _ => "none" };
+            if name == "text" && let (Some(old), Some(new)) = (&was.text, &s.text) { says.push(format!("saying {} (was {})", quoted(new), quoted(old))); continue }
+            if name == "letters" {
+                // Each by itself, since one change is what is mostly made.
+                let of = |v: Option<&Value>| v.and_then(Value::as_object).cloned().unwrap_or_default();
+                let (old, new) = (of(old), of(new));
+                for name in names(&old, &new) {
+                    let (a, b) = (old.get(name), new.get(name));
+                    if a != b { says.push(match (plain(a, "that of the style"), plain(b, "that of the style")) { (Some(a), Some(b)) => format!("letters {name} {b} (was {a})"), _ => format!("letters with other {name}") }); }
+                }
+                continue
+            }
+            let usual = match name { "width" => "4", "opacity" | "first" => "1", "rot" | "skew" | "mix" | "tinted" => "0", "closed" | "smooth" | "crisp" | "once" | "flip" | "off" => "false", "blend" => "normal", "play" => "own", "style" => USUAL, "fit" => "wrap", _ => "none" };
             let (Some(old), Some(new)) = (plain(old, usual), plain(new, usual)) else { says.push(format!("with other {name}")); continue };
             // Closer together than the numbers are told.
             if old == new { continue }
@@ -310,6 +333,20 @@ mod tests {
         b.layers[0].locked = true;
         assert_eq!(says(&a, &b), ["Layer Ball is locked now.", "Layer Hat (layer-2) is new, in front of Ball.", "Frame 1 on Hat: ball is new, ellipse at 10, 20, 30 by 5, filled #ff0000."]);
         assert_eq!(says(&b, &a), ["Layer Ball is not locked now.", "Layer Hat is gone, with 1 drawing."]);
+    }
+
+    #[test]
+    fn words_are_told() {
+        let words = |text: &str, style: Option<&str>, size: Option<f32>| {
+            let letters = size.map(|n| Box::new(strobe_player::Letters { size: Some(n), ..Default::default() }));
+            let mut s = Scene::new("Menu");
+            s.layers[0].keys[0].shapes = vec![Shape { text: Some(text.into()), style: style.map(Into::into), letters, ..Shape::new("play", Kind::Text, 1.0, 2.0, 30.0, 4.0) }];
+            s
+        };
+        let a = words("Press Play\nto begin the game, or anything else to leave it", Some("Title"), None);
+        assert!(frame(&a, 1).contains("play   words, style Title, \"Press Play / to begin the game, or anyth…\" at 1, 2   30 by 4"), "{}", frame(&a, 1));
+        assert!(frame(&words("Go", None, None), 1).contains("words, style Text, \"Go\" at"));
+        assert_eq!(says(&words("Go", Some("Title"), None), &words("Stop", None, Some(30.0))), ["Frame 1 on Layer 1: play is saying \"Stop\" (was \"Go\"), style Text (was Title), letters size 30 (was that of the style)."]);
     }
 
     #[test]

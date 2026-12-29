@@ -307,7 +307,7 @@ impl<'a> Spot<'a> {
 // ---- Mistakes ----
 
 const LISTS: [&str; 4] = ["layers", "keys", "shapes", "inside"];
-const TEXTS: [&str; 5] = ["id", "name", "text", "says", "goto"];
+const TEXTS: [&str; 6] = ["id", "name", "text", "style", "says", "goto"];
 
 /// The slips that get a sentence of their own.
 fn slip(m: &Met) -> Option<String> {

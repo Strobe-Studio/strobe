@@ -1,13 +1,13 @@
 //! Finds what is wrong in a project: broken scenes, missing files, links to nowhere, files in the wrong folder.
-use crate::{maps, script, settings};
-use crate::project::{Entry, Project, read_art, read_picture, within};
+use crate::{maps, script, settings, yaml};
+use crate::project::{Entry, FONT, NO_FONT, Project, STYLES, fonts_of, read_art, read_font, read_picture, usual_styles, within};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use strobe_player::{names::{both, stem}, Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
+use strobe_player::{Library, text::{self, Fit}, names::{both, stem}, Kind, Scene, Setting, Shape, Type, format::every, settings::{reachable, reserved}, tween::shapes_at};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Finding { pub path: String,
@@ -96,6 +96,39 @@ pub fn check(project: &Project) -> Vec<Finding> {
     }
     // Once for all of them.
     if let Some(f) = files.iter().find(|f| f.path.starts_with("tests/") && f.path.ends_with(script::OLD)) { say(&f.path, None, "play scripts are YAML now. strobe to-yaml changes them over.".into()); }
+    // The styles of texts. Without a file of them, those of a new project count, with their font.
+    let (styles, own) = match project.styles() {
+        Ok(Some((styles, wrong))) => { for w in wrong { say(STYLES, Some(w.line as u32), w.says); } (styles, true) }
+        Ok(None) => (usual_styles(), false),
+        Err(w) => { say(STYLES, Some(w.line as u32), w.says); (usual_styles(), false) }
+    };
+    let source = if own { project.read(STYLES).map(|t| t.0).unwrap_or_default() } else { String::new() };
+    let mut fonts = BTreeSet::new();
+    for (i, s) in styles.list.iter().enumerate().filter(|_| own) {
+        for (n, name) in s.letters.fonts().enumerate() {
+            let field = if s.letters.font.is_some() && n == 0 { "font" } else { "also" };
+            match missing(name) { Some(e) => say(STYLES, yaml::line(&source, &["styles", &i.to_string(), field]).map(|n| n as u32), format!("The style {} {e}", s.name)), None => { fonts.insert(name.to_owned()); } }
+        }
+    }
+    let library = Library { styles, ..Default::default() };
+    for (path, (_, scene)) in &scenes {
+        for s in scene.texts().collect::<Vec<_>>() { if let Some(l) = &s.letters { for e in l.fonts().filter_map(&missing).collect::<BTreeSet<_>>() { say(path, None, format!("{} {e}", s.id)); } } }
+        fonts.extend(fonts_of(&library.styles, scene.texts()));
+    }
+    for name in &fonts {
+        let read = match read_font(project, name) { Err(_) if !own && name == FONT.0 && !there.contains(name.as_str()) => Ok(FONT.1.into()), r => r };
+        match read { Ok(b) => if !library.fonts().add(name, b) { say(name, None, NO_FONT.into()); }, Err(e) => if missing(name).is_none() { say(name, None, e); } }
+    }
+    for (path, (_, scene)) in &scenes {
+        let (mut unknown, mut lacks) = (BTreeSet::new(), BTreeMap::<&str, BTreeSet<char>>::new());
+        for s in scene.texts() {
+            let style = s.style.as_deref().unwrap_or(text::USUAL);
+            if s.style.is_some() && library.styles.find(style).is_none() { unknown.insert(format!("{} uses the style {style}, which {STYLES} does not have", s.id)); }
+            if let Some(l) = library.lay(&Shape { fit: Fit::Line, ..s.clone() }) && !l.missing.is_empty() { lacks.entry(style).or_default().extend(&l.missing); }
+        }
+        for e in unknown { say(path, None, e); }
+        for (style, chars) in lacks { say(path, None, format!("the fonts of the style {style} do not have {}. Add a font that does to its \"also\"", chars.iter().map(char::to_string).collect::<Vec<_>>().join(" "))); }
+    }
     // Settings beside a sound or a song. In references/ anything may lie.
     for f in files.iter().filter(|f| !f.path.starts_with("references/")) {
         let Some(of) = f.path.strip_suffix(".yaml").filter(|of| Project::beside(of).is_some()) else { continue };

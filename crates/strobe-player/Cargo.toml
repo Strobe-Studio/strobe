@@ -5,6 +5,11 @@ version.workspace = true
 edition.workspace = true
 license = "Apache-2.0"
 
+[features]
+default = ["text"]
+# Text laid out from the font files of a project. Without it a text shape draws nothing.
+text = ["dep:parley", "dep:skrifa"]
+
 [dependencies]
 lyon = "1"
 lyon_extra = "1"
@@ -14,3 +19,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 strobe-map = { path = "../strobe-map" }
 bytemuck = { version = "1", features = ["derive"] }
+parley = { version = "0.14", default-features = false, features = ["std"], optional = true }
+skrifa = { version = "0.50", optional = true }

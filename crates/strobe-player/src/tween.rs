@@ -25,8 +25,8 @@ fn pair(a: &[Shape], b: &[Shape], t: f32) -> Vec<Shape> {
     // Most often it is in the same place in both, so that is looked at first.
     let same = |s: &Shape, at: usize, list: &[Shape]| if list.get(at).is_some_and(|o| o.id == s.id) { Some(at) } else { list.iter().position(|o| o.id == s.id) };
     // The same id is the same thing. What is left pairs up in order, so a new
-    // drawing on the end frame grows out of the one on the start frame. A group or a clip does not: it fades.
-    let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip | Kind::Map);
+    // drawing on the end frame grows out of the one on the start frame. A group, a clip or a text does not: it fades.
+    let fades = |s: &Shape| matches!(s.kind, Kind::Group | Kind::Clip | Kind::Map | Kind::Text);
     let mut free = (0..b.len()).filter(|i| !fades(&b[*i]) && same(&b[*i], *i, a).is_none());
     let mut met = vec![false; b.len()];
     let mut out: Vec<Shape> = a.iter().enumerate().map(|(i, s)| match same(s, i, b).or_else(|| if fades(s) { None } else { free.next() }) {
@@ -53,9 +53,9 @@ fn mix_color(a: &Option<String>, b: &Option<String>, t: f32) -> Option<String> {
 /// The shape part of the way from a to b.
 pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     let holds = !a.inside.is_empty() || !b.inside.is_empty();
-    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map);
-    // One picture, clip or map stays until the next key, but moves on the way there.
-    let steady = a.kind == b.kind && matches!(a.kind, Kind::Pixels | Kind::Clip | Kind::Map);
+    let whole = |s: &Shape| matches!(s.kind, Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map | Kind::Text);
+    // One picture, clip, map or text stays until the next key, but moves on the way there.
+    let steady = a.kind == b.kind && matches!(a.kind, Kind::Pixels | Kind::Clip | Kind::Map | Kind::Text);
     // Different drawings, a group and something else, or a thing that turns round, change on the last frame.
     if (whole(a) || whole(b)) && !steady && (a.kind != b.kind || a.src != b.src || a.to != b.to) { return a.clone() }
     if a.flip != b.flip && (a.kind == b.kind || holds) { return a.clone() }
@@ -65,6 +65,7 @@ pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
         steer(&mut s, a, b, t);
         (s.mix, s.tinted) = (mix(a.mix, b.mix, t), mix(a.tinted, b.tinted, t));
         for (p, q) in s.points.iter_mut().zip(&b.points) { *p = [mix(p[0], q[0], t), mix(p[1], q[1], t)]; }
+        if s.kind == Kind::Text { letters(&mut s, a, b, t); }
         s
     } else if holds {
         // The outline is made unturned, and what is inside keeps the place it has in the mixed box.
@@ -87,6 +88,16 @@ pub fn between(a: &Shape, b: &Shape, t: f32) -> Shape {
     s.width = mix(a.width, b.width, t);
     s.opacity = mix(a.opacity, b.opacity, t);
     s
+}
+
+/// Gives a text its size and spacing, part of the way from a to b. Where only one of them has its own, the other has its
+/// style's, which only the drawing knows.
+fn letters(s: &mut Shape, a: &Shape, b: &Shape, t: f32) {
+    let own = |s: &Shape| s.letters.as_ref().map_or([None; 2], |l| [l.size, l.spacing]);
+    let (p, q) = (own(a), own(b));
+    let mixed: [(Option<f32>, f32); 2] = std::array::from_fn(|i| match (p[i], q[i]) { (Some(p), Some(q)) => (Some(mix(p, q, t)), 0.0), (Some(p), None) => (Some(p), t), (None, Some(q)) => (Some(q), 1.0 - t), (None, None) => (None, 0.0) });
+    s.styleward = mixed.map(|m| m.1);
+    if p != q { let l = s.letters.get_or_insert_default(); (l.size, l.spacing) = (mixed[0].0, mixed[1].0); }
 }
 
 /// Gives s the box, the turn and what is inside, part of the way from a to b.

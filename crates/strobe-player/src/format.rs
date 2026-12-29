@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 use crate::names;
 use crate::settings::{self, Setting, Type};
+use crate::text::{Fit, Letters};
 
 pub const VERSION: u32 = 1;
 
@@ -199,7 +200,9 @@ pub enum Kind { Rect, Ellipse, Path,
     /// An instance of a clip: a drawing with its own timeline, stretched to the box.
     Clip,
     /// A window onto a map made of tiles.
-    Map }
+    Map,
+    /// Words, in one of the project's text styles.
+    Text }
 
 /// How an instance of a clip plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -228,6 +231,21 @@ pub struct Shape {
     pub y: f32,
     pub w: f32,
     pub h: f32,
+    /// The words of a text. \n starts a new line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The name of its text style. None: the one called Text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// What is different from the style in this text only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<Box<Letters>>,
+    #[serde(default, skip_serializing_if = "is_wrap")]
+    pub fit: Fit,
+    /// On the way between a key with a size or a spacing of its own and one without: how much of the way it is to the
+    /// style's, for each of the two.
+    #[serde(skip)]
+    pub styleward: [f32; 2],
     /// The size that what is inside was drawn for. None: the shape's own w and h.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<[f32; 2]>,
@@ -345,6 +363,7 @@ fn is_zero(n: &f32) -> bool { *n == 0.0 }
 fn is_one(n: &f32) -> bool { *n == 1.0 }
 fn is_normal(b: &Blend) -> bool { *b == Blend::Normal }
 fn one() -> f32 { 1.0 }
+fn is_wrap(f: &Fit) -> bool { *f == Fit::Wrap }
 fn is_stretch(r: &Resize) -> bool { *r == Resize::Stretch }
 fn is_own(p: &Play) -> bool { *p == Play::Own }
 fn first() -> u32 { 1 }
@@ -373,7 +392,7 @@ pub fn hex(c: [f32; 4]) -> String {
 
 impl Shape {
     pub fn new(id: impl Into<String>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Self {
-        Shape { id: id.into(), kind, name: None, x, y, w, h, view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, look: None, zoom: 1.0, homeward: 0.0, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), press: None, says: None, off: false, pin: vec![], inside: vec![] }
+        Shape { id: id.into(), kind, name: None, x, y, w, h, text: None, style: None, letters: None, fit: Fit::Wrap, styleward: [0.0; 2], view: None, rot: 0.0, pivot: None, fill: None, stroke: None, width: 4.0, opacity: 1.0, blend: Blend::Normal, points: vec![], closed: false, smooth: false, src: None, crisp: false, look: None, zoom: 1.0, homeward: 0.0, play: Play::Own, first: 1, once: false, to: None, mix: 0.0, flip: false, skew: 0.0, tint: None, tinted: 0.0, tone: None, set: BTreeMap::new(), tie: BTreeMap::new(), press: None, says: None, off: false, pin: vec![], inside: vec![] }
     }
 
     /// A path through points given in scene coordinates.
@@ -450,10 +469,15 @@ impl Shape {
     }
 
     /// From coordinates of its own, size wide and high, to where this shows them in its holder or the scene.
-    pub fn placing(&self, size: [f32; 2]) -> Transform {
+    pub fn placing(&self, size: [f32; 2]) -> Transform { self.placed([self.w / size[0].max(1e-6), self.h / size[1].max(1e-6)]) }
+
+    /// The same from the coordinates of its box, in units of its holder. A box without a width still has a place.
+    pub(crate) fn upright(&self) -> Transform { self.placed([1.0; 2]) }
+
+    /// From coordinates of its own that are drawn k times as large.
+    fn placed(&self, k: [f32; 2]) -> Transform {
         let [px, py] = self.pivot.unwrap_or([0.5; 2]);
         let (px, py) = (px * self.w, py * self.h);
-        let k = [self.w / size[0].max(1e-6), self.h / size[1].max(1e-6)];
         let fit = if self.flip { Transform::scale(-k[0], k[1]).then_translate(vector(self.w, 0.0)) } else { Transform::scale(k[0], k[1]) };
         fit.then_translate(vector(-px, -py)).then(&self.lean()).then_translate(vector(self.x + px, self.y + py))
     }
@@ -482,14 +506,14 @@ impl Shape {
     /// From the coordinates of what is inside to those of its holder or the scene.
     pub fn content(&self) -> Transform { self.placing(self.view.unwrap_or([self.w, self.h])) }
 
-    /// Its outline in its holder or the scene, turned. For art, pictures, groups and clips, their box.
+    /// Its outline in its holder or the scene, turned. For art, pictures, groups, clips and text, their box.
     pub fn path(&self) -> Path {
         let still = self.rot == 0.0 && self.skew == 0.0 && !self.flip;
         // Turned, it is made in the coordinates of its box first.
         let [x, y] = if still { [self.x, self.y] } else { [0.0; 2] };
         let mut b = Path::builder();
         match self.kind {
-            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
+            Kind::Rect | Kind::Art | Kind::Pixels | Kind::Group | Kind::Clip | Kind::Map | Kind::Text => b.add_rounded_rectangle(&lyon::math::Box2D::new(point(x, y), point(x + self.w, y + self.h)), &BorderRadii::new(0.0), Winding::Positive),
             Kind::Ellipse => b.add_ellipse(point(x + self.w / 2.0, y + self.h / 2.0), vector((self.w / 2.0).max(0.01), (self.h / 2.0).max(0.01)), Angle::zero(), Winding::Positive),
             Kind::Path if self.points.len() > 1 => {
                 let p: Vec<Point> = self.points.iter().map(|p| point(p[0] + x, p[1] + y)).collect();
@@ -542,6 +566,11 @@ impl Shape {
             if self.fill.is_some() || self.stroke.is_some() || !self.points.is_empty() || !self.inside.is_empty() { return bad("a map has no fill, stroke, points or shapes inside: put a shape behind it, or colour it with \"tint\"") }
             if !(0.01..=100.0).contains(&self.zoom) { return bad("zoom goes from 0.01 to 100") }
         } else if self.look.is_some() || self.zoom != 1.0 { return bad("only a map has \"look\" and \"zoom\"") }
+        if self.kind == Kind::Text {
+            if self.text.is_none() { return bad("a text needs its words: \"text\"") }
+            if !self.points.is_empty() || self.src.is_some() { return bad("a text has no points or src: its font is in its style, or in \"letters\"") }
+            if let Some(Err((_, e))) = self.letters.as_ref().map(|l| l.check()) { return bad(&format!("letters: {e}")) }
+        } else if self.text.is_some() || self.style.is_some() || self.letters.is_some() || self.fit != Fit::Wrap { return bad("only a shape of the kind text has \"text\", \"style\", \"letters\" and \"fit\"") }
         if self.kind != Kind::Clip && (self.press.is_some() || self.says.is_some() || self.off) { return bad("only an instance of a clip has \"press\", \"says\" and \"off\": make a clip of it") }
         if let Some(Err(e)) = self.press.as_ref().map(|a| a.check(labels)) { return bad(&e) }
         if self.first < 1 { return bad("first counts frames from 1") }
@@ -561,7 +590,7 @@ impl Shape {
 
     /// A copy without what is inside.
     pub(crate) fn bare(&self) -> Shape {
-        Shape { id: self.id.clone(), name: self.name.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), set: self.set.clone(), tie: self.tie.clone(), press: self.press.clone(), says: self.says.clone(), pin: self.pin.clone(), inside: vec![], ..*self }
+        Shape { id: self.id.clone(), name: self.name.clone(), text: self.text.clone(), style: self.style.clone(), letters: self.letters.clone(), fill: self.fill.clone(), stroke: self.stroke.clone(), points: self.points.clone(), src: self.src.clone(), to: self.to.clone(), tint: self.tint.clone(), set: self.set.clone(), tie: self.tie.clone(), press: self.press.clone(), says: self.says.clone(), pin: self.pin.clone(), inside: vec![], ..*self }
     }
 
     /// Its text with rounded numbers. Each shape inside gets a line of its own, two spaces further in.
@@ -572,6 +601,7 @@ impl Shape {
         for n in [&mut s.x, &mut s.y, &mut s.w, &mut s.h, &mut s.rot, &mut s.width, &mut s.opacity, &mut s.skew] { *n = r(*n); }
         for n in [&mut s.mix, &mut s.tinted, &mut s.zoom] { *n = fine(*n); }
         s.look = s.look.map(|l| l.map(fine));
+        s.letters = s.letters.map(|l| Box::new(l.rounded()));
         s.tone = s.tone.map(|t| t.map(fine));
         s.view = s.view.map(|v| v.map(|n| r(n).max(0.01)));
         s.pivot = s.pivot.map(|p| p.map(fine));
@@ -671,6 +701,9 @@ impl Scene {
 
     /// Every map it shows, not what is on them.
     pub fn maps(&self) -> impl Iterator<Item = &str> { self.all(Kind::Map).filter_map(|s| s.src.as_deref()) }
+
+    /// Every text in it, in all keys and at every depth.
+    pub fn texts(&self) -> impl Iterator<Item = &Shape> { self.all(Kind::Text) }
 
     /// Every sound file it uses, also through settings.
     pub fn sounds(&self) -> impl Iterator<Item = &str> { self.audio.iter().map(|s| s.src.as_str()).chain(self.named(Type::Sound)) }

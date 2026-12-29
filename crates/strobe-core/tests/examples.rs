@@ -1,7 +1,7 @@
 //! The example project and the template are right, and say the same.
 use std::fs;
 use std::path::{Path, PathBuf};
-use strobe_core::project::{GUIDES, STARTERS};
+use strobe_core::project::{FONT, GUIDES, STARTERS, read_styles};
 use strobe_core::maps::{map_text, read_map};
 use strobe_core::{Project, check, scene_text};
 use strobe_player::Art;
@@ -51,7 +51,7 @@ fn the_example_has_the_template_s_guides() {
 #[test]
 fn the_template_is_whole_and_its_examples_work() {
     let mut files: Vec<_> = all(Path::new(TEMPLATE)).iter().map(|p| p.strip_prefix(TEMPLATE).unwrap().to_string_lossy().replace('\\', "/")).collect();
-    let mut known: Vec<_> = GUIDES.iter().chain(STARTERS).map(|(path, _)| path.to_string()).collect();
+    let mut known: Vec<_> = GUIDES.iter().chain(STARTERS).map(|(path, _)| *path).chain([FONT.0]).map(str::to_owned).collect();
     files.sort();
     known.sort();
     assert_eq!(files, known, "every file in template/ is listed in project.rs");
@@ -62,6 +62,7 @@ fn the_template_is_whole_and_its_examples_work() {
             // The settings of a sound, in the guide to where files go.
             if path.contains("/project-layout/") { assert!(!strobe_sound::Tuning::from_value(&strobe_core::yaml::read(b).unwrap()).unwrap().is_plain()); continue }
             if b.starts_with("strobe: 1\nkinds:\n") { assert!(strobe_core::yaml::read(b).unwrap()["kinds"].is_object()); continue }
+            if b.starts_with("strobe: 1\nstyles:\n") { let (s, wrong) = read_styles(b).unwrap(); assert!(s.list.len() == 2 && wrong.is_empty()); continue }
             if path.contains("/maps/") { assert_eq!(map_text(&read_map(b).unwrap(), None).unwrap().trim_end(), b); continue }
             scenes += 1;
             let text = whole(b);

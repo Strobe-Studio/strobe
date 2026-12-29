@@ -167,6 +167,28 @@ test("the game runs in a tab: clips move by their own clocks", async () => {
   expect((await state(app)).on).toBe(false);
 }, 90000);
 
+test("words are seen in a scene and in a clip", async () => {
+  const app = await start(small, "words");
+  await app.wait(300);
+  await app.screenshot(".nsh/shots/words-stage.png");
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("role:tab[Play]");
+  await app.waitUntil(() => step(app) > 5);
+  const { at, moving, held } = await look(app, await app.screenshot(".nsh/shots/words-play.png"));
+  // The title stands in the middle, and is letters: red and not red take turns.
+  expect(moving[0]).toBeGreaterThan(150);
+  expect(moving[1]).toBeGreaterThan(900);
+  expect(Math.abs((moving[0] + moving[1]) / 2 - 640)).toBeLessThan(25);
+  const row = Array.from({ length: 320 }, (_, i) => isRed(at(i * 4, 200)));
+  expect(row.filter((red, i) => red && !row[i - 1]).length).toBeGreaterThan(6);
+  // The clip's letter is in the middle of its board.
+  expect(held[0]).toBeGreaterThan(500);
+  expect(held[1]).toBeLessThan(780);
+  expect(isRed(at(640, 500))).toBe(true);
+  expect(isRed(at(480, 500))).toBe(false);
+  expect(app.count("role:button[Dismiss]")).toBe(0);
+}, 60000);
+
 test("it starts beside the scene, from the menu, with what is not saved yet", async () => {
   const app = await start();
   await app.keyboard.press("mod+\\");

@@ -116,7 +116,58 @@ All have `id`, `kind`, `x`, `y`, `w`, `h`. Left out when not needed: `rot` (degr
 - `clip`: shows a clip from `library/`, a drawing with a timeline of its own: `src: library/Ball.clip.yaml`. Use one for anything that is there twice, moves inside itself or can be pressed. How: `.agents/skills/clips/SKILL.md`.
 - `map`: a window onto a map made of tiles: `src: levels/hill.map.yaml, look: [4, 2], zoom: 1.5`. How: `.agents/skills/maps/SKILL.md`.
 
-There are no text shapes or cameras yet. Do not invent fields for them. Lettering is drawn as paths.
+- `text`: words, in one of the project's text styles. See "Text" below.
+
+There are no cameras yet. Do not invent fields for them.
+
+## Text
+
+```yaml
+- {id: shape-4, kind: text, x: 440, y: 80, w: 400, h: 60, text: "Press Play\nto begin", style: Title, fill: "#ef4444"}
+- {id: small, kind: text, x: 440, y: 150, w: 400, h: 30, text: v1, style: Text, letters: {size: 14, align: right}, fit: shrink, fill: "#1f2430"}
+```
+
+| Field | Meaning |
+|---|---|
+| `text` | The words. Always there, may be `""`. `\n` in double quotes is a new line. |
+| `style` | A name from `fonts/styles.yaml`. Left out: `Text`. |
+| `letters` | Any of `font`, `size`, `line`, `spacing`, `weight`, `align`, `valign`, `also`, for this shape only. |
+| `fit` | Left out: words wrap at `w`. `line`: never wraps, and `w` only says from where it goes on. `shrink`: never wraps, and is made smaller until it fits `w` and `h`. |
+
+- Without `fill` or `stroke` the words cannot be seen. `stroke` is an outline around the letters.
+- `rot`, `skew`, `opacity`, `blend`, `tie` and `pin` work as on every shape. With `inside`, what it holds shows only within the letters.
+- The box cuts nothing off: words that need more room stick out below. Look at a picture.
+- In a tween, place, size, turn, colors and the `size` and `spacing` of the letters change together. The words change on the next key. Text turns into no other kind of shape: it fades.
+
+The styles are in `fonts/styles.yaml`, one file for the whole project:
+
+```yaml
+strobe: 1
+styles:
+  - {name: Text, font: fonts/Inter.ttf, size: 24}
+  - name: Title
+    font: fonts/Inter.ttf
+    size: 46
+    weight: 800
+    align: center
+    sets: [basic]
+    chars: ♥★
+```
+
+| Field | Left out |
+|---|---|
+| `font`: a `.ttf` or `.otf` file in the project | that of the style `Text` |
+| `size`: in units of the scene | 24 |
+| `line`: the height of a line, as a part of the size | 1.2 |
+| `spacing`: units between letters | 0 |
+| `weight`: 1 to 1000, for fonts that have a range | the font's own |
+| `align`: `left`, `center`, `right`; `valign`: `top`, `middle`, `bottom` | `left`, `top` |
+| `also`: a list of more fonts, tried in order for characters the first one lacks | none |
+| `sets`: `numbers`, `basic`, `latin`, `greek`, `cyrillic`; `chars`: more characters. What a finished game keeps for words that change | none |
+
+- **Change the style, not each shape.** A new look that is used twice is a new style.
+- Only fonts in the project are used, never those of the computer. Put a font in `fonts/` with its licence.
+- `strobe check` tells of a style or font that is not there, and of characters that no font has. Those show as an empty box.
 
 ## Shapes inside a shape
 

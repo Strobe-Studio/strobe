@@ -5,6 +5,7 @@ use crate::map::{Kept, Mark, Placed, Sign};
 use crate::picture::Picture;
 use crate::play::{self, Now, Open, Place};
 use crate::settings::{self, Values, tied};
+use crate::text::Laid;
 use lyon::math::{Point, Transform, Vector, point, vector};
 use lyon::path::{LineCap, LineJoin, Path};
 use lyon::tessellation::*;
@@ -44,6 +45,9 @@ pub(crate) struct Mesh { of: Arc<Art>, pub points: Vec<Dot>, pub indices: Vec<u3
 pub(crate) struct Dot { pub at: Point, pub push: Vector, pub paint: u32 }
 const KEEP: usize = 2000;
 
+/// A text as triangles, for one size on screen: the letters it was laid out as, the step of zoom, and the width of its outline.
+type Cut = (usize, i8, Option<u32>);
+
 pub struct Painter {
     pub mesh: VertexBuffers<Vertex, u32>,
     pub ramps: Vec<Ramp>,
@@ -59,6 +63,8 @@ pub struct Painter {
     pub(crate) clips: Vec<Range<u32>>,
     known: HashMap<Vec<u8>, usize>,
     art: HashMap<(String, Option<String>, u16, i8), Arc<Mesh>>,
+    /// With the letters, so that their address is not given to others meanwhile.
+    letters: HashMap<Cut, (Arc<Laid>, Arc<VertexBuffers<Point, u32>>)>,
     fill: FillTessellator,
     stroke: StrokeTessellator,
     /// From the scene to the view's pixels.
@@ -127,7 +133,7 @@ fn over(outer: [f32; 6], inner: [f32; 6]) -> [f32; 6] {
 impl Default for Painter { fn default() -> Self { Self::new() } }
 
 impl Painter {
-    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], placed: vec![], marks: vec![], signs: vec![], maps: Kept::default(), drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
+    pub fn new() -> Self { Painter { mesh: VertexBuffers::new(), ramps: vec![], steps: vec![], pictures: vec![], placed: vec![], marks: vec![], signs: vec![], maps: Kept::default(), drawn: 0, clips: vec![], known: HashMap::new(), art: HashMap::new(), letters: HashMap::new(), fill: FillTessellator::new(), stroke: StrokeTessellator::new(), view: Transform::identity(), scale: 1.0, hair: 0.5, tone: PLAIN } }
 
     /// Starts a picture where a scene point p lands on the pixel origin + p * scale.
     pub fn begin(&mut self, origin: [f32; 2], scale: f32) {
@@ -251,7 +257,7 @@ impl Painter {
     fn contents(&mut self, s: &Shape, size: [f32; 2], mut shapes: Vec<(Shape, Place)>, at: At) {
         let mut layer = s.blend != Blend::Normal || s.opacity < 1.0;
         // One plain shape has no overlaps, so it can be seen through without a layer. That is much cheaper.
-        if s.blend == Blend::Normal && let [(one, _)] = shapes.as_mut_slice() && matches!(one.kind, Kind::Rect | Kind::Ellipse | Kind::Path) && one.stroke.is_none() && one.inside.is_empty() && one.blend == Blend::Normal {
+        if s.blend == Blend::Normal && let [(one, _)] = shapes.as_mut_slice() && matches!(one.kind, Kind::Rect | Kind::Ellipse | Kind::Path | Kind::Text) && one.stroke.is_none() && one.inside.is_empty() && one.blend == Blend::Normal {
             one.opacity *= s.opacity;
             layer = false;
         }
@@ -289,23 +295,28 @@ impl Painter {
         let before = (self.view, self.scale, self.tone);
         self.tint(s);
         let path = s.path();
+        let text = s.kind == Kind::Text;
+        let laid = if text { at.library.lay(s) } else { None };
         let tone = self.tone;
         let ink = |c: &Option<String>| c.as_deref().filter(|_| !hidden).and_then(color).map(|c| toned(c, tone, opacity));
         match s.kind {
             Kind::Art => if !hidden { self.art(s, opacity, at.library) },
             Kind::Pixels => if !hidden { self.picture(s, opacity, at.library) },
+            Kind::Text => if let (Some(l), Some(c)) = (&laid, ink(&s.fill)) { self.letters(l, s, None, c); }
             _ => if let Some(c) = ink(&s.fill) { self.fill(&path, c); }
         }
         if !s.inside.is_empty() {
             let clips = s.kind != Kind::Group;
-            if clips { self.clip(|p| p.fill(&path, [1.0; 4])); }
+            if clips { self.clip(|p| if !text { p.fill(&path, [1.0; 4]) } else if let Some(l) = &laid { p.letters(l, s, None, [1.0; 4]) }); }
             self.enter(s.content());
             let shapes: Vec<Cow<Shape>> = s.inside.iter().filter_map(|s| tied(s, at.values)).collect();
             for i in at.order(shapes.iter().map(|s| (&**s, at.place))) { self.placed(&shapes[i], at); }
             (self.view, self.scale) = (before.0, before.1);
             if clips { self.unclip(); }
         }
-        if s.kind != Kind::Art && let Some(c) = ink(&s.stroke).filter(|_| s.width > 0.0) { self.stroke(&path, s.width, c); }
+        if s.kind != Kind::Art && let Some(c) = ink(&s.stroke).filter(|_| s.width > 0.0) {
+            if !text { self.stroke(&path, s.width, c); } else if let Some(l) = &laid { self.letters(l, s, Some(s.width), c); }
+        }
         self.tone = before.2;
     }
 
@@ -329,6 +340,34 @@ impl Painter {
         let at = At { place: Place::LOOSE, library, values, living: Some((living, 0)) };
         let whole = Shape::new("", Kind::Clip, 0.0, 0.0, scene.size[0], scene.size[1]);
         self.layers(&at.lay(scene, &whole, now, 0).1, at);
+    }
+
+    /// Draws the letters of a text, or their outline when it has a width.
+    fn letters(&mut self, laid: &Arc<Laid>, s: &Shape, width: Option<f32>, color: [f32; 4]) {
+        let place = s.upright();
+        // Slanted, the line around the letters is not: it is made after that.
+        if let Some(w) = width && s.skew != 0.0 { return self.stroke(&laid.around().clone().transformed(&place), w, color) }
+        if self.scale <= 0.0 { return }
+        let step = self.scale.log2().ceil().clamp(-20.0, 20.0) as i8;
+        let key = (Arc::as_ptr(laid) as usize, step, width.map(f32::to_bits));
+        let mesh = match self.letters.get(&key) {
+            Some((_, m)) => m.clone(),
+            None => {
+                let (tolerance, mut out) = (0.15 / (step as f32).exp2(), VertexBuffers::new());
+                // The outlines of a font may lie over each other, so what is inside any of them is filled.
+                let _ = match width {
+                    None => self.fill.tessellate_path(&laid.path, &FillOptions::tolerance(tolerance).with_fill_rule(FillRule::NonZero), &mut BuffersBuilder::new(&mut out, |v: FillVertex| v.position())),
+                    Some(w) => self.stroke.tessellate_path(laid.around(), &round(tolerance).with_line_width(w), &mut BuffersBuilder::new(&mut out, |v: StrokeVertex| v.position())),
+                };
+                let mesh = Arc::new(out);
+                if self.letters.len() >= KEEP { self.letters.clear(); }
+                self.letters.insert(key, (laid.clone(), mesh.clone()));
+                mesh
+            }
+        };
+        let (first, place) = (self.mesh.vertices.len() as u32, place.then(&self.view));
+        self.mesh.vertices.extend(mesh.vertices.iter().map(|p| Vertex { pos: place.transform_point(*p).to_array(), color, grad: [0.0; 3] }));
+        self.mesh.indices.extend(mesh.indices.iter().map(|i| i + first));
     }
 
     /// Its place among the pictures that the steps use.

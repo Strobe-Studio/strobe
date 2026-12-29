@@ -119,7 +119,7 @@ pub(crate) fn check_ties(s: &Shape, settings: &[Setting]) -> Result<(), String> 
     if s.kind != Kind::Clip && !s.set.is_empty() { return Err("only an instance of a clip has \"set\"".into()) }
     for (part, name) in &s.tie {
         let (name, option) = match name.split_once('=').filter(|_| part == "show") { Some((n, o)) => (n, Some(o)), None => (name.as_str(), None) };
-        let plain = matches!(s.kind, Kind::Rect | Kind::Ellipse | Kind::Path);
+        let plain = matches!(s.kind, Kind::Rect | Kind::Ellipse | Kind::Path | Kind::Text);
         let wants: &[Type] = match part.as_str() {
             "fill" | "stroke" if plain => &[Type::Color],
             "fill" | "stroke" => return Err(format!("it has no {part} to tie")),

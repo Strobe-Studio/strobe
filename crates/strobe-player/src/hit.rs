@@ -70,6 +70,8 @@ fn own(s: &Shape, p: P, slack: f32, whole: bool, library: &Library) -> bool {
             back(p, s.placing(a.size)).is_some_and(|q| a.hit(q, slack * a.size[0] / s.w.max(1e-3)))
         }
         Kind::Pixels => s.src.as_ref().and_then(|n| library.pictures.get(n)).is_some_and(|a| back(p, s.placing([1.0, 1.0])).is_some_and(|q| a.hit(q))),
+        // Anywhere in its box, so that thin letters are easy to press.
+        Kind::Text => (s.fill.is_some() || s.stroke.is_some() || whole) && within(p, &s.outline().0),
         Kind::Map => within(p, &s.outline().0),
         _ => {
             let (o, closed) = s.outline();

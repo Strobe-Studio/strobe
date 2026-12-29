@@ -1,7 +1,7 @@
 // Strobe's window with files and keys of its own, for Play.test.tsx and bin/try-play only: a test can neither
 // write files nor call strobe-native. Opened on a copy of the example, it adds a scene that shows one clip twice, and a small
 // game with code: a title with a button, a level with a ball and two clips that make mistakes, a scene for the keys, one
-// with a sound, one with a map whose hero goes where one presses, one where a unit shows where it can go, and one that is YAML.
+// with a sound, one with a map whose hero goes where one presses, one where a unit shows where it can go, one with words, and one that is YAML.
 import { effect, keymap, untracked } from "nsh";
 import { Studio } from "strobe-native";
 import "../App";
@@ -57,6 +57,15 @@ const files: Record<string, string> = {
   "library/Hum.clip.json": JSON.stringify(square("Hum", "#f59e0b")),
   "scenes/noisy.scene.json": JSON.stringify(scene("Noisy", [put("Hum", 590, 310)])),
   "library/Hum.ts": clipCode("Hum", '  onPress() {\n    if (this.hum?.playing) this.hum.stop();\n    else this.hum = this.sound("bounce", { loop: true, pan: "place" });\n  }'),
+  // Large letters in the scene, and others in a clip.
+  "library/Sign.clip.json": JSON.stringify(square("Sign", "#22c55e", { layers: [{ id: "layer-1", name: "Sign", keys: [{ at: 1, shapes: [
+    { ...box("board", 0, 0, 100, 100, { fill: "#22c55e" }) },
+    { ...box("word", 0, 0, 100, 100, { fill: "#ef4444" }), kind: "text", text: "I", letters: { size: 90, weight: 900, align: "center", valign: "middle" } },
+  ] }] }] })),
+  "scenes/words.scene.json": JSON.stringify(scene("Words", [
+    { ...box("title", 100, 100, 1080, 200, { fill: "#ef4444" }), kind: "text", text: "Press Play", letters: { size: 160, weight: 900, align: "center" } },
+    { ...put("Sign", 440, 300), w: 400, h: 400 },
+  ])),
   "scenes/walk.scene.json": JSON.stringify(scene("Walk", [{ ...box("map", 0, 0, 1280, 720, { zoom: 2.5 }), kind: "map", src: "levels/hill.map.yaml", name: "ground" }])),
   "scenes/walk.ts": `import { Scene, pointer } from "strobe";
 

@@ -1,7 +1,7 @@
-//! Small letters made of lines, for numbers and names in pictures. The player draws no text yet.
+//! Small letters made of lines, for numbers and names in pictures, which need no font.
 use strobe_player::Shape;
 
-/// Capital letters and digits as lines: two digits are a point, across (0 to 4) and down (0 to 6). The player draws no text yet.
+/// Capital letters and digits as lines: two digits are a point, across (0 to 4) and down (0 to 6).
 const LETTERS: &[(char, &str)] = &[
     ('0', "103041453616050110"), ('1', "112026 1636"), ('2', "01103041420646"), ('3', "0110304142334445361605 1333"), ('4', "36300444"), ('5', "400002324345361605"), ('6', "413010010516364544331304"),
     ('7', "004016"), ('8', "103041423313020110 1304051636454433"), ('9', "423313020110304145361605"), ('A', "0602204246 0444"), ('B', "06003041423303 3344453606"), ('C', "4130100105163645"), ('D', "00304145360600"),

@@ -17,7 +17,7 @@ Before you make anything, read `docs/game-design.md` for what it is and `docs/ar
 | `audio/` | Sound effects, voices and recorded music: `.wav`, `.mp3`, `.ogg`, `.flac`. |
 | `music/` | MIDI files (`.mid`), and recordings made from them. |
 | `data/` | Tables and lists: `.csv`, `.tsv`, `.json`. |
-| `fonts/` | Font files, with their licences. |
+| `fonts/` | Font files (`.ttf`, `.otf`), with their licences, and the text styles: `styles.yaml`. |
 | `references/` | Anything to look at but not use: pictures, video, sounds, 3D files. |
 | `levels/` | Maps, as `name.map.yaml`, and their tile sets, as `name.tiles.csv`. Other levels, as text or tables. |
 | `logic/` | Game code that belongs to no clip or scene: TypeScript. |

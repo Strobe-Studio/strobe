@@ -14,12 +14,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use strobe_map::{Map, TileSet};
 use strobe_sound::Tuning;
-use strobe_player::{names, Art, Kind, Library, Picture, Scene, Shape, Type};
+use strobe_player::{names, text, Art, Kind, Library, Picture, Scene, Shape, Styles, Type};
 
 /// Said when a file is not as it was read: someone else, often an agent, wrote it.
 pub const CHANGED: &str = "changed-on-disk";
 const MAX_TEXT: u64 = 8 * 1024 * 1024;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_FONT: u64 = 40 * 1024 * 1024;
 /// The most files the window is told about. It asks every second.
 const MAX_FILES: usize = 20_000;
 
@@ -124,7 +125,9 @@ fn behind(full: &Path) -> PathBuf {
 
 /// Writes a whole file in one step, so a crash never leaves half of it. A link stays a link, and the file keeps its
 /// rights. With a stamp, only when the file is still as it was then: CHANGED if not. `own`: nobody else may read it.
-pub fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bool) -> Result<(), String> {
+pub fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bool) -> Result<(), String> { put_bytes(full, name, new.as_bytes(), stamp, own) }
+
+fn put_bytes(full: &Path, name: &str, new: &[u8], stamp: Option<&str>, own: bool) -> Result<(), String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let why = |e: std::io::Error| format!("{name} could not be saved: {e}");
     let same = || stamp.is_none_or(|s| stamp_of(full) == s);
@@ -139,7 +142,7 @@ pub fn put_file(full: &Path, name: &str, new: &str, stamp: Option<&str>, own: bo
         #[cfg(unix)]
         if own { std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600); }
         let mut file = how.open(&temp)?;
-        file.write_all(new.as_bytes())?;
+        file.write_all(new)?;
         if !own && let Ok(m) = fs::metadata(&real) { fs::set_permissions(&temp, m.permissions())?; }
         file.sync_all()?;
         drop(file);
@@ -210,10 +213,11 @@ impl Project {
         starter.extend(GUIDES.iter().map(|(path, text)| (*path, text.to_string())));
         starter.extend(STARTERS.iter().filter(|(path, _)| *path != OPENS || !has_scene).map(|(path, text)| (*path, text.replace("{name}", &name))));
         if !has_scene { starter.push((FIRST, scene_text::write(FIRST, &Scene::new("Scene 1"), &Notes::default()))); }
-        for (path, text) in starter {
-            // A link counts as there, wherever it leads.
-            if p.root.join(path).symlink_metadata().is_err() && p.resolve(path).is_ok() { p.write(path, &text, None)?; }
-        }
+        // A link counts as there, wherever it leads.
+        let new = |path: &str| p.root.join(path).symlink_metadata().is_err() && p.resolve(path).is_ok();
+        // With styles of its own it has its fonts too.
+        if new(STYLES) && new(FONT.0) { put_bytes(&p.resolve(FONT.0)?, FONT.0, FONT.1, None, false)?; }
+        for (path, text) in starter { if new(path) { p.write(path, &text, None)?; } }
         Ok(p)
     }
 
@@ -352,6 +356,14 @@ impl Project {
     pub fn tiles(&self, path: &str) -> Result<(TileSet, String), String> {
         let (text, stamp) = self.read(path)?;
         Ok((TileSet::parse(&text)?, stamp))
+    }
+
+    /// The project's text styles, and what is wrong with them although they can be read. None: it has no file of them, and
+    /// the one a new project gets counts.
+    pub fn styles(&self) -> Result<Option<(Styles, Vec<yaml::Wrong>)>, yaml::Wrong> {
+        let why = |says| yaml::Wrong { line: 1, says };
+        if self.stamp(STYLES).map_err(why)?.is_empty() { return Ok(None) }
+        read_styles(&self.read(STYLES).map_err(why)?.0).map(Some)
     }
 
     /// The bytes of a file that is not text, such as a picture, and its stamp.
@@ -568,11 +580,47 @@ macro_rules! template { ($($path:literal),* $(,)?) => { &[$(($path, include_str!
 pub const GUIDES: &[(&str, &str)] = template!["AGENTS.md", "CLAUDE.md", ".agents/skills/project-layout/SKILL.md", ".agents/skills/scenes/SKILL.md", ".agents/skills/clips/SKILL.md", ".agents/skills/game-code/SKILL.md", ".agents/skills/game-testing/SKILL.md", ".agents/skills/maps/SKILL.md", ".agents/skills/drawing/SKILL.md", ".agents/skills/documents/SKILL.md", ".agents/skills/settings/SKILL.md", ".agents/skills/check-your-work/SKILL.md", ".mcp.json", "opencode.json"];
 /// A play script that opens the first scene. It passes from the first moment, and shows the form.
 const OPENS: &str = "tests/opens.play.yaml";
-/// Documents to start from and fill in, and the script for a project that gets the first scene.
-pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md", "tests/opens.play.yaml"];
+/// The text styles of a project.
+pub const STYLES: &str = "fonts/styles.yaml";
+/// The font of a new project, which one without styles of its own is shown with too.
+pub const FONT: (&str, &[u8]) = ("fonts/Inter.ttf", include_bytes!("../template/fonts/Inter.ttf"));
+/// Documents to start from and fill in, the text styles with the licence of their font, and the script for a project that gets the first scene.
+pub const STARTERS: &[(&str, &str)] = template!["docs/game-design.md", "docs/art-style.md", "tests/opens.play.yaml", "fonts/styles.yaml", "fonts/Inter-OFL.txt"];
 
 pub(crate) fn read_art(project: &Project, name: &str) -> Result<Art, String> { Art::parse(&project.read(name)?.0) }
 pub(crate) fn read_picture(project: &Project, name: &str) -> Result<Picture, String> { Picture::parse(&project.bytes(name)?.0) }
+
+pub(crate) fn read_font(project: &Project, name: &str) -> Result<Arc<[u8]>, String> { Ok(project.load(name, MAX_FONT)?.0.into()) }
+/// Said when a font file holds something else.
+pub(crate) const NO_FONT: &str = "is no font that can be read. Use a .ttf or .otf file.";
+
+/// The styles in a file, and what is wrong with them although they can be read.
+pub fn read_styles(text: &str) -> Result<(Styles, Vec<yaml::Wrong>), yaml::Wrong> {
+    let text = yaml::ended(text);
+    let tree = yaml::tree(&text)?;
+    let placed = |b: strobe_map::Bad| {
+        let way: Vec<&str> = b.at.iter().map(String::as_str).collect();
+        yaml::Wrong { line: (1..=way.len()).rev().find_map(|n| yaml::line_in(&text, &tree, &way[..n])).unwrap_or(1), says: b.says }
+    };
+    // A style may be called 1, and the characters may be digits.
+    let styles = Styles::parse(&yaml::value_where(&tree, &|way| matches!(way, ["styles", "name" | "chars"]))).map_err(placed)?;
+    let wrong = styles.check().into_iter().map(placed).collect();
+    Ok((styles, wrong))
+}
+
+/// The styles of a new project.
+pub fn usual_styles() -> Styles { STARTERS.iter().find(|s| s.0 == STYLES).and_then(|s| read_styles(s.1).ok()).map(|s| s.0).unwrap_or_default() }
+
+/// The font files that texts need: those of their styles, those they name themselves, and that of the usual style.
+pub(crate) fn fonts_of<'a>(styles: &Styles, texts: impl Iterator<Item = &'a Shape>) -> BTreeSet<String> {
+    let (mut fonts, mut names) = (BTreeSet::new(), BTreeSet::new());
+    for s in texts {
+        names.extend([Some(text::USUAL), s.style.as_deref()].into_iter().flatten());
+        if let Some(l) = &s.letters { fonts.extend(l.fonts().map(str::to_owned)); }
+    }
+    for s in names.into_iter().filter_map(|n| styles.find(n)) { fonts.extend(s.letters.fonts().map(str::to_owned)); }
+    fonts
+}
 
 type File = (Kind, String);
 
@@ -582,7 +630,9 @@ pub(crate) struct Shelf { stamps: HashMap<File, String>,
     /// Every clip that could be read, also those the library goes without because they are inside themselves.
     clips: HashMap<String, Arc<Scene>>,
     /// The same for maps.
-    pub(crate) maps: HashMap<String, Arc<Map>> }
+    pub(crate) maps: HashMap<String, Arc<Map>>,
+    /// The project has no styles that can be read, so those of a new one are used, with their font.
+    usual: bool }
 
 /// What a round of reading comes to.
 #[derive(Default)]
@@ -591,8 +641,9 @@ pub(crate) struct News { pub changed: bool, pub problems: Vec<String> }
 /// Brings a library up to date with a scene and all the clips and maps in it: their art, their pictures, their clips and tiles.
 /// Files that are not used any more are forgotten.
 pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, library: &mut Library) -> News {
-    let mut round = Round { project, shelf, library, seen: HashSet::new(), news: News::default() };
+    let mut round = Round { project, shelf, library, seen: HashSet::new(), news: News::default(), texts: vec![] };
     round.scene(scene);
+    round.letters();
     let Round { seen, mut news, .. } = round;
     let used = |kind, name: &str| seen.contains(&(kind, name.to_owned()));
     let before = shelf.stamps.len();
@@ -607,6 +658,7 @@ pub(crate) fn gather(project: &Project, scene: &Scene, shelf: &mut Shelf, librar
     let (within, mut loops) = (within(&all), BTreeSet::new());
     let mut done = HashSet::new();
     for n in within.keys() { if !done.contains(n.as_str()) { around(n, &within, &mut vec![], &mut done, &mut loops); } }
+    library.fonts().retain(|n| used(Kind::Text, n));
     library.art.retain(|n, _| used(Kind::Art, n));
     library.pictures.retain(|n, _| used(Kind::Pixels, n));
     library.clips = shelf.clips.iter().filter(|(n, _)| !loops.contains(*n)).map(|(n, c)| (n.clone(), c.clone())).collect();
@@ -657,10 +709,13 @@ fn around<'a>(name: &'a str, within: &'a BTreeMap<String, BTreeSet<String>>, pat
     done.insert(name);
 }
 
-struct Round<'a> { project: &'a Project, shelf: &'a mut Shelf, library: &'a mut Library, seen: HashSet<File>, news: News }
+struct Round<'a> { project: &'a Project, shelf: &'a mut Shelf, library: &'a mut Library, seen: HashSet<File>, news: News,
+    /// Every text that was met, without what is inside it.
+    texts: Vec<Shape> }
 
 impl Round<'_> {
     fn scene(&mut self, scene: &Scene) {
+        self.texts.extend(scene.texts().map(|s| Shape { style: s.style.clone(), letters: s.letters.clone(), ..Shape::new("", Kind::Text, 0.0, 0.0, 0.0, 0.0) }));
         for n in scene.art().collect::<BTreeSet<_>>() { self.file(Kind::Art, n); }
         for n in scene.pictures().collect::<BTreeSet<_>>() { self.file(Kind::Pixels, n); }
         for n in scene.clips().collect::<BTreeSet<_>>() {
@@ -677,11 +732,35 @@ impl Round<'_> {
         }
     }
 
+    /// Reads the styles and the fonts of the texts that were met.
+    fn letters(&mut self) {
+        if self.texts.is_empty() { self.library.styles = Styles::default(); return }
+        self.file(Kind::Text, STYLES);
+        for n in fonts_of(&self.library.styles, self.texts.iter()) { self.file(Kind::Text, &n); }
+    }
+
+    fn styles(&mut self) -> Option<String> {
+        let (styles, wrong) = match self.project.styles() { Ok(s) => (s.map(|s| s.0), None), Err(w) => (None, Some(format!("{STYLES}: Line {}: {}", w.line, w.says))) };
+        self.shelf.usual = styles.is_none();
+        self.library.styles = styles.unwrap_or_else(usual_styles);
+        wrong
+    }
+
+    fn font(&mut self, n: &str, usual: bool) -> Option<String> {
+        let read = if usual { Ok(FONT.1.into()) } else { read_font(self.project, n) };
+        let wrong = match read { Ok(b) => if self.library.fonts().add(n, b) { return None } else { NO_FONT.to_owned() }, Err(e) => e };
+        self.library.fonts().remove(n);
+        Some(format!("{n}: {wrong}"))
+    }
+
     /// Reads a file when it is new or has changed. False when it had its turn in this round.
     fn file(&mut self, kind: Kind, n: &str) -> bool {
         let file = (kind, n.to_owned());
         if !self.seen.insert(file.clone()) { return false }
-        let stamp = self.project.stamp(n).unwrap_or_default();
+        let mut stamp = self.project.stamp(n).unwrap_or_default();
+        // The font that comes with Strobe, for a project from before there were texts.
+        let usual = kind == Kind::Text && self.shelf.usual && n == FONT.0 && stamp.is_empty();
+        if usual { stamp = "usual".into(); }
         if self.shelf.stamps.get(&file) == Some(&stamp) { return true }
         self.shelf.stamps.insert(file, stamp);
         self.news.changed = true;
@@ -691,6 +770,9 @@ impl Round<'_> {
             // A map and its tile set are told apart by their endings.
             Kind::Map if names::is_map(n) => put(&mut self.shelf.maps, n, self.project.map(n).map(|m| m.0)),
             Kind::Map => put(&mut self.library.tiles, n, self.project.tiles(n).map(|t| t.0)),
+            // The styles and the fonts are told apart by their names.
+            Kind::Text if n == STYLES => self.styles(),
+            Kind::Text => self.font(n, usual),
             _ => put(&mut self.shelf.clips, n, self.project.scene(n).map(|s| s.0)),
         };
         self.news.problems.extend(wrong);

@@ -8,8 +8,11 @@ DONE=done
 # :model (claude:sonnet, codex:gpt-5, pi:ollama/qwen3), or a command of your own that takes
 # the prompt last.
 # Unset, each person's own default applies (~/.config/dangle/config, else claude). Found here:
-# AGENT=claude
-# FIX_AGENT=claude:sonnet  (fix-ups; default: AGENT)
+AGENT=qwen
+ALIAS_qwen=pi:ollama-local/qwen3.8:latest --no-extensions --no-prompt-templates --no-mcp
+ALIAS_go=pi:opencode-go/deepseek-v4.1-flash --no-extensions --no-prompt-templates --no-mcp
+ALIAS_sonnet=claude:sonnet
+ALIAS_haiku=claude:haiku
 # Fix-up runs after a failed gate or merge conflict (0 = none).
 FIXES=1
 AGENT_TIMEOUT=4h
@@ -22,4 +25,4 @@ GATE_TIMEOUT=60m
 REMOTE=none
 # WORKTREES=.worktrees
 # BRANCH_PREFIX=plan-
-# MAX_LINES=300
+MAX_LINES=800

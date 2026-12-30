@@ -4,9 +4,11 @@ use super::agree::{self, Boxes, Pairs};
 use super::clips::{Book, Fit, Line, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort, sounds_on};
 use super::media;
 use super::scripts::{FOLDER, Link, Old, sheets};
+use super::words;
 use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
-use strobe_core::{scene_text, project::{FILE, Together, file_name}};
+use strobe_core::{scene_text, project::{FILE, FONT, STYLES, Together, file_name, usual_styles}};
 use strobe_player::names::stem;
+use strobe_player::{Letters, text::Style};
 
 pub const LIST: &str = "references/flash/library.csv";
 const MAIN: &str = "scenes/main.scene.yaml";
@@ -305,6 +307,23 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
     for (path, bytes) in &writes { std::fs::create_dir_all(root.join(path.rsplit_once('/').map_or("", |(d, _)| d))).and_then(|()| std::fs::write(root.join(path), bytes)).map_err(|e| format!("{path}: {e}"))?; }
     for a in book.movie.art.values() { for (file, text) in a.files.iter().zip(&a.text).filter(|(f, _)| used.contains_key(*f)) { project.add(file, text)?; } }
     for (path, s) in &made { project.add(path, &scene_text::write(path, s, &Default::default()))?; }
+    // A style for each font the changing texts used, named after the font. The .swf's font files are
+    // left out, so until the maker puts one there each style is the Inter every new project begins
+    // with; that Inter is laid down here too, because a style that names a font that is not there
+    // would not check. With no changing text naming a font, no styles file is made and the texts keep
+    // the usual style of any project.
+    let fonts: BTreeSet<String> = book.texts.values().filter_map(words::style).collect();
+    if !fonts.is_empty() {
+        let mut styles = match project.styles() { Ok(Some((s, _))) => s, _ => usual_styles() };
+        for name in &fonts {
+            if styles.find(name).is_none() {
+                styles.list.push(Style { name: name.clone(), letters: Letters { font: Some(FONT.0.to_owned()), ..Default::default() }, sets: vec![], chars: String::new() });
+            }
+        }
+        let font = root.join(FONT.0);
+        if !font.exists() { std::fs::create_dir_all(font.parent().unwrap_or(root)).map_err(|e| e.to_string())?; std::fs::write(&font, FONT.1).map_err(|e| format!("{}: {e}", FONT.0))?; }
+        project.write(STYLES, &styles.to_text(), None)?;
+    }
     project.add(LIST, &list)?;
     let mut table = Table::new("symbol,file,name,from,maybe,why");
     for (id, n) in &names {

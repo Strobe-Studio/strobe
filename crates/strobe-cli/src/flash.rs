@@ -13,6 +13,7 @@ mod media;
 mod names;
 mod older;
 mod scripts;
+mod words;
 pub use library::{again, game};
 pub use strobe_core::letters::write as letters;
 pub use scripts::import_fla;
@@ -45,9 +46,9 @@ const PLAIN: Tone = ([1.0; 4], [0.0; 4]);
 #[derive(Clone, Debug)]
 struct Thing { what: u16, place: M, tone: Tone, ratio: u16, since: u32, serial: u32,
     /// These count only for a game. A film goes without them.
-    name: Option<String>, blend: swf::BlendMode, filters: bool, hidden: bool, mask: bool, scripted: bool }
+    name: Option<String>, blend: swf::BlendMode, filters: Vec<swf::Filter>, hidden: bool, mask: bool, scripted: bool }
 impl Thing {
-    fn new(what: u16, serial: u32, since: u32) -> Self { Thing { what, place: STILL, tone: PLAIN, ratio: 0, since, serial, name: None, blend: swf::BlendMode::Normal, filters: false, hidden: false, mask: false, scripted: false } }
+    fn new(what: u16, serial: u32, since: u32) -> Self { Thing { what, place: STILL, tone: PLAIN, ratio: 0, since, serial, name: None, blend: swf::BlendMode::Normal, filters: vec![], hidden: false, mask: false, scripted: false } }
 }
 type Stage = BTreeMap<u16, Thing>;
 
@@ -75,7 +76,7 @@ fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
                 if let Some(r) = p.ratio { thing.ratio = r; }
                 if let Some(n) = p.name { thing.name = Some(words(n)); }
                 if let Some(b) = p.blend_mode { thing.blend = b; }
-                if let Some(f) = &p.filters { thing.filters = !f.is_empty(); }
+                if let Some(f) = &p.filters { thing.filters = f.clone(); }
                 if let Some(v) = p.is_visible { thing.hidden = !v; }
                 thing.mask |= p.clip_depth.is_some();
                 thing.scripted |= p.clip_actions.is_some();
@@ -90,7 +91,7 @@ fn play(tags: &[Tag], notes: &mut BTreeSet<String>) -> Vec<Stage> {
 
 /// What one line of a button's list puts on it.
 fn pressed(r: &swf::ButtonRecord, serial: u32) -> Thing {
-    Thing { place: matrix(&r.matrix), tone: (r.color_transform.mult_rgba_normalized(), r.color_transform.add_rgba_normalized()), blend: r.blend_mode, filters: !r.filters.is_empty(), ..Thing::new(r.id, serial, 0) }
+    Thing { place: matrix(&r.matrix), tone: (r.color_transform.mult_rgba_normalized(), r.color_transform.add_rgba_normalized()), blend: r.blend_mode, filters: r.filters.clone(), ..Thing::new(r.id, serial, 0) }
 }
 
 /// A drawing found on a frame, sprites opened up.
@@ -242,12 +243,13 @@ fn path(runs: &[Vec<Edge>], side: usize, fill: bool, at: At) -> String {
 }
 
 /// Styles come in sets that can be replaced on the way, each drawn over the last.
-fn trace(records: &[ShapeRecord], end: Option<&[ShapeRecord]>, fills: Vec<[FillStyle; 2]>, lines: Vec<[LineStyle; 2]>, place: At) -> ([String; 2], [String; 2]) {
+fn trace(records: &[ShapeRecord], end: Option<&[ShapeRecord]>, fills: Vec<[FillStyle; 2]>, lines: Vec<[LineStyle; 2]>, place: At, default_line: u32) -> ([String; 2], [String; 2]) {
     let mut sets = vec![(fills, lines)];
     for r in records { if let ShapeRecord::StyleChange(c) = r && let Some(n) = &c.new_styles { sets.push((n.fill_styles.iter().map(|f| [f.clone(), f.clone()]).collect(), n.line_styles.iter().map(|l| [l.clone(), l.clone()]).collect())); } }
     let mut set = 0;
     let mut t = Tracer { fills: &sets[0].0, lines: &sets[0].1, by_fill: BTreeMap::new(), by_line: BTreeMap::new(), at: place, out: Default::default(), defs: Default::default(), n: 0 };
-    let (mut at, mut left, mut right, mut line) = ([(0, 0); 2], 0, 0, 0);
+    // Letters carry no line of their own, so an outline asks for one here; a shape's own records name theirs.
+    let (mut at, mut left, mut right, mut line) = ([(0, 0); 2], 0, 0, default_line);
     let mut others = end.map(|e| e.iter());
     for r in records {
         if let ShapeRecord::StyleChange(c) = r {
@@ -300,9 +302,28 @@ fn svg(b: [f64; 4], defs: &str, body: &str) -> String {
     format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.2} {:.2} {:.2} {:.2}\">\n{defs}{body}</svg>\n", b[0], b[1], b[2], b[3])
 }
 
+/// The outline a placement's filters ask for, if any acts as one. A DefineText keeps its words as a
+/// drawing, so its outline is drawn into the drawing itself; the width is the blur alone, because the
+/// drawing's own placement scales it. Only the first filter that acts as an outline is used.
+fn outlines(tags: &[Tag], into: &mut HashMap<u16, (Color, f32)>) {
+    for t in tags {
+        match t {
+            Tag::PlaceObject(p) => {
+                if let (PlaceObjectAction::Place(what), Some(filters)) = (p.action, p.filters.as_ref()) {
+                    if let Some(o) = filters.iter().find_map(|f| words::outline_colour(f, 1.0)) { into.insert(what, o); }
+                }
+            }
+            Tag::DefineSprite(s) => outlines(&s.tags, into),
+            _ => {}
+        }
+    }
+}
+
 /// Films go without the texts that Flash kept in its second form, which may be see-through.
 fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>, film: bool) {
     let mut fonts: HashMap<u16, (f64, Vec<&[ShapeRecord]>)> = HashMap::new();
+    let mut glow: HashMap<u16, (Color, f32)> = HashMap::new();
+    outlines(tags, &mut glow);
     for t in tags {
         match t {
             // Letters are drawn on a square of 1024, or 20 times that in newer fonts.
@@ -310,7 +331,8 @@ fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>, film: bool) {
             Tag::DefineFont2(f) => { fonts.insert(f.id, (if f.version >= 3 { 20480.0 } else { 1024.0 }, f.glyphs.iter().map(|g| g.shape_records.as_slice()).collect())); }
             Tag::DefineText2(_) if film => {}
             Tag::DefineText(t) | Tag::DefineText2(t) => {
-                let (mut font, mut color, mut x, mut y, mut tall, mut body) = (0, Color::BLACK, 0.0, 0.0, 240.0, String::new());
+                let (mut font, mut color, mut x, mut y, mut tall, mut body, mut edge) = (0, Color::BLACK, 0.0, 0.0, 240.0, String::new(), String::new());
+                let glow = glow.get(&t.id).copied();
                 for r in &t.records {
                     font = r.font_id.unwrap_or(font);
                     color = r.color.unwrap_or(color);
@@ -319,22 +341,31 @@ fn drawings(tags: &[Tag], art: &mut HashMap<u16, ArtFiles>, film: bool) {
                     if let Some(v) = r.height { tall = v.get() as f64; }
                     let Some((square, letters)) = fonts.get(&font) else { continue };
                     for g in &r.glyphs {
-                        if let Some(l) = letters.get(g.index as usize) { body += &trace(l, None, vec![[FillStyle::Color(color), FillStyle::Color(color)]], vec![], At(tall / square, x, y)).1[0]; }
+                        if let Some(l) = letters.get(g.index as usize) {
+                            let at = At(tall / square, x, y);
+                            body += &trace(l, None, vec![[FillStyle::Color(color), FillStyle::Color(color)]], vec![], at, 0).1[0];
+                            // A glow or shadow that acts as an outline is drawn behind the words, in its own colour.
+                            if let Some((oc, w)) = glow {
+                                let line = LineStyle::new().with_color(oc).with_width(Twips::from_pixels(w as f64));
+                                edge += &trace(l, None, vec![[FillStyle::Color(oc), FillStyle::Color(oc)]], vec![[line.clone(), line]], at, 1).1[0];
+                            }
+                        }
                         x += g.advance as f64;
                     }
                 }
+                let body = if edge.is_empty() { body } else { format!("{edge}{body}") };
                 let b = room(&t.bounds);
                 art.insert(t.id, ArtFiles { files: vec![format!("art/{}.svg", t.id)], boxes: vec![b], text: vec![svg(b, "", &body)], turned: matrix(&t.matrix) });
             }
             Tag::DefineShape(s) => {
                 let twice = |f: &FillStyle| [f.clone(), f.clone()];
-                let (defs, out) = trace(&s.shape, None, s.styles.fill_styles.iter().map(twice).collect(), s.styles.line_styles.iter().map(|l| [l.clone(), l.clone()]).collect(), At(1.0, 0.0, 0.0));
+                let (defs, out) = trace(&s.shape, None, s.styles.fill_styles.iter().map(twice).collect(), s.styles.line_styles.iter().map(|l| [l.clone(), l.clone()]).collect(), At(1.0, 0.0, 0.0), 0);
                 let b = room(&s.shape_bounds);
                 art.insert(s.id, ArtFiles { files: vec![format!("art/{}.svg", s.id)], boxes: vec![b], text: vec![svg(b, &defs[0], &out[0])], turned: STILL });
             }
             Tag::DefineMorphShape(m) => {
                 let (a, b) = (&m.start, &m.end);
-                let (defs, out) = trace(&a.shape, Some(&b.shape), a.fill_styles.iter().cloned().zip(b.fill_styles.iter().cloned()).map(|(a, b)| [a, b]).collect(), a.line_styles.iter().cloned().zip(b.line_styles.iter().cloned()).map(|(a, b)| [a, b]).collect(), At(1.0, 0.0, 0.0));
+                let (defs, out) = trace(&a.shape, Some(&b.shape), a.fill_styles.iter().cloned().zip(b.fill_styles.iter().cloned()).map(|(a, b)| [a, b]).collect(), a.line_styles.iter().cloned().zip(b.line_styles.iter().cloned()).map(|(a, b)| [a, b]).collect(), At(1.0, 0.0, 0.0), 0);
                 let boxes = vec![room(&a.shape_bounds), room(&b.shape_bounds)];
                 art.insert(m.id, ArtFiles { files: vec![format!("art/{}-start.svg", m.id), format!("art/{}-end.svg", m.id)], text: (0..2).map(|i| svg(boxes[i], &defs[i], &out[i])).collect(), boxes, turned: STILL });
             }

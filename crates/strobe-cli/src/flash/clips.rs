@@ -3,8 +3,10 @@
 use super::*;
 use super::media;
 use super::names::{Said, newer, said};
+use super::words;
 use std::collections::HashSet;
-use strobe_player::{Blend, Kind, Play, format::Label, settings::reserved};
+use strobe_player::{Blend, Kind, Letters, Play, format::Label, settings::{Type, reserved, reachable, Setting}};
+use serde_json::Value as Json;
 use swf::avm1::{read::Reader, types::{Action, Value}};
 
 /// How far a corner may be from where Flash had it, in pixels, when frames are left to a tween.
@@ -122,13 +124,26 @@ pub struct Book { pub lines: BTreeMap<u16, Line>, pub sorts: BTreeMap<u16, Sort>
     /// The sounds of the file, by their number in it.
     pub sounds: BTreeMap<u16, media::Sound>,
     /// The words of scripts that stand on no timeline: classes.
-    pub classes: Vec<Said> }
+    pub classes: Vec<Said>,
+    /// The edit texts, by their number in the file.
+    pub texts: BTreeMap<u16, words::Text>,
+    /// The words of each DefineText, which stays a drawing, by its number in the file.
+    pub text_words: BTreeMap<u16, String>,
+    /// The outline each DefineText's placement bakes into its drawing, by the character's number.
+    /// Only DefineText characters are here, for a shape's glow is drawn nowhere.
+    pub outlines: HashMap<u16, (Color, f32)> }
 
 impl Book {
     pub fn read(tags: &[Tag]) -> Book {
         let mut art = HashMap::new();
         drawings(tags, &mut art, false);
-        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: BTreeMap::new(), classes: vec![] };
+        // The name of each font, by its number in the file, so an edit text can be given a style after it.
+        let mut fonts = BTreeMap::new();
+        for t in tags { match t { Tag::DefineFont2(f) => { fonts.insert(f.id, words(f.name)); }, Tag::DefineFontInfo(f) => { fonts.insert(f.id, words(f.name)); }, _ => {} } }
+        // The codes of each font's glyphs, by its number in the file, so a DefineText's words can be read.
+        let mut codes: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+        for t in tags { if let Tag::DefineFont2(f) = t { codes.insert(f.id, f.glyphs.iter().map(|g| g.code).collect()); } }
+        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: BTreeMap::new(), classes: vec![], texts: BTreeMap::new(), text_words: BTreeMap::new(), outlines: HashMap::new() };
         for t in tags {
             let (id, sort) = match t {
                 Tag::DefineSprite(s) => { b.lines.insert(s.id, timeline(&s.tags)); (s.id, Sort::Sprite) }
@@ -143,8 +158,8 @@ impl Book {
                     (s.id, Sort::Shape)
                 }
                 Tag::DefineMorphShape(m) => (m.id, Sort::Morph),
-                Tag::DefineText(t) | Tag::DefineText2(t) => (t.id, Sort::Text),
-                Tag::DefineEditText(e) => { b.others.insert(e.id(), "A text that can change is left out for now."); continue }
+                Tag::DefineText(t) | Tag::DefineText2(t) => { let w = words::define_text(t, &codes); if !w.trim().is_empty() { b.text_words.insert(t.id, w); } (t.id, Sort::Text) },
+                Tag::DefineEditText(e) => { b.texts.insert(e.id(), words::read(e, &fonts)); continue }
                 Tag::DefineBits { id, .. } | Tag::DefineBitsJpeg2 { id, .. } => { b.others.insert(*id, "A picture is left out for now."); continue }
                 Tag::DefineBitsJpeg3(j) => { b.others.insert(j.id, "A picture is left out for now."); continue }
                 Tag::DefineBitsLossless(l) => { b.others.insert(l.id, "A picture is left out for now."); continue }
@@ -157,6 +172,9 @@ impl Book {
         }
         b.sorts.remove(&0);
         b.lines.insert(0, timeline(tags));
+        // The outlines baked into the drawings, as drawings() found them, for the DefineText characters only.
+        outlines(tags, &mut b.outlines);
+        b.outlines.retain(|id, _| b.sorts.get(id) == Some(&Sort::Text));
         // Scripts of ActionScript 3 are in classes, and frames are methods of the class of their sprite.
         let mut code: HashMap<String, Vec<(u32, Said)>> = HashMap::new();
         for data in tags.iter().filter_map(|t| match t { Tag::DoAbc(d) => Some(*d), Tag::DoAbc2(d) => Some(d.data), _ => None }) { code.extend(newer(data, &mut b.classes)); }
@@ -212,6 +230,7 @@ pub const SCRIPTS: &str = "Scripts";
 pub const LEFT: &str = "Left out";
 pub const NAMES: &str = "Names";
 pub const KEYS: &str = "Movements";
+pub const TEXTS: &str = "Texts";
 
 /// Adds the sounds that begin on a timeline to its scene as calls, and notes what is not brought along.
 /// `files` are the files of the sounds that were imported, by their number in the file. `classes` say which
@@ -268,6 +287,14 @@ pub fn boxed(m: M, [l, t, r, b]: [f64; 4]) -> [f64; 4] {
 }
 
 /// Makes the clips, once it is settled which symbols become one and what they are called.
+/// The name a setting of an edit text takes: the variable it was tied to, such as "_root.score", or else the
+/// instance's own name. None when neither can be a name code uses.
+fn setting_name(t: &Thing, text: &words::Text) -> Option<String> {
+    let from_variable = text.variable.as_ref().and_then(|v| v.rsplit(['.', '/']).next()).map(str::to_owned).filter(|n| reachable(n));
+    let from_instance = t.name.as_ref().map(|n| n.trim()).filter(|n| reachable(n)).map(str::to_owned);
+    from_variable.or(from_instance)
+}
+
 pub struct Maker<'a> { pub book: &'a Book,
     /// The file of each clip, and what notes call it.
     pub files: &'a BTreeMap<u16, String>, pub called: &'a dyn Fn(u16) -> String,
@@ -276,7 +303,28 @@ pub struct Maker<'a> { pub book: &'a Book,
 impl Maker<'_> {
     /// Whether a thing can be drawn on this timeline.
     pub(super) fn shows(&self, line: u16, t: &Thing) -> bool {
-        !t.mask && !self.out.contains(&t.what) && !self.loops.contains(&(line, t.what)) && (self.files.contains_key(&t.what) || self.book.movie.art.contains_key(&t.what))
+        !t.mask && !self.out.contains(&t.what) && !self.loops.contains(&(line, t.what)) && (self.files.contains_key(&t.what) || self.book.movie.art.contains_key(&t.what) || self.book.texts.contains_key(&t.what))
+    }
+
+    /// The setting of each edit text on a timeline that has a name to go by. Its text will show `{name}`, and the
+    /// setting begins with the words the text had. A name every clip already has gets "Text" behind it.
+    pub fn settings(&self, id: u16, notes: &mut Notes) -> BTreeMap<u32, Setting> {
+        let mut out: BTreeMap<u32, Setting> = BTreeMap::new();
+        let mut taken: BTreeSet<String> = BTreeSet::new();
+        let me = (self.called)(id);
+        for t in self.book.on(id).filter(|t| self.shows(id, t)) {
+            let Some(text) = self.book.texts.get(&t.what) else { continue };
+            let Some(base) = setting_name(t, text) else { continue };
+            // A name every clip has already, or one another setting took, gets "Text" behind it; and if that
+            // name is taken too, "Text" behind it again, until the name is free.
+            let mut name = base.clone();
+            let mut renamed = false;
+            while reserved(&name) || taken.contains(&name) { name.push_str("Text"); renamed = true; }
+            if renamed { notes.add(NAMES, "Every clip has something of this name already, so the setting got \"Text\" behind it.", format!("{base} in {me}")); }
+            taken.insert(name.clone());
+            out.insert(t.serial, Setting { name: name.clone(), kind: Type::Text, value: Json::String(text.initial.clone()), min: None, max: None, options: vec![] });
+        }
+        out
     }
 
     /// Settles the box of a clip. What is inside it has to have one already.
@@ -308,10 +356,12 @@ impl Maker<'_> {
         Some([m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]])
     }
 
-    /// A thing on a frame: an instance of its clip, or the drawing itself when it has none. It turns around `turn`, a part
-    /// of its box. None: a clip's zero point, and the middle of a drawing.
-    pub(super) fn shape(&self, t: &Thing, zero: [f64; 2], name: Option<&String>, turn: Option<[f64; 2]>) -> Option<Shape> {
+    /// A thing on a frame: an instance of its clip, the drawing itself when it has none, or the text of an edit text.
+    /// It turns around `turn`, a part of its box. None: a clip's zero point, and the middle of a drawing.
+    /// An edit text with a glow or shadow that acts as an outline becomes two texts, the outline behind.
+    pub(super) fn shape(&self, t: &Thing, zero: [f64; 2], name: Option<&String>, turn: Option<[f64; 2]>, settings: &BTreeMap<u32, Setting>) -> Option<Vec<Shape>> {
         let place = within([1.0, 0.0, 0.0, 1.0, zero[0], zero[1]], t.place);
+        if let Some(text) = self.book.texts.get(&t.what) { return self.text(t, text, place, name, settings) }
         let mut s = match (self.files.get(&t.what), self.fits.get(&t.what)) {
             (Some(file), Some(fit)) => {
                 let mut s = Shape { src: Some(file.clone()), name: name.cloned(), ..Shape::new(format!("{}-{}", t.what, t.serial), Kind::Clip, 0.0, 0.0, 0.0, 0.0) };
@@ -342,7 +392,39 @@ impl Maker<'_> {
         s.blend = blend(t.blend).unwrap_or_default();
         if t.hidden { s.opacity = 0.0; }
         // Things parked far away are not worth a file that cannot be read.
-        [s.x, s.y, s.w, s.h].iter().chain(s.pivot.iter().flatten()).all(|n| n.is_finite() && n.abs() < 1e6).then_some(s)
+        [s.x, s.y, s.w, s.h].iter().chain(s.pivot.iter().flatten()).all(|n| n.is_finite() && n.abs() < 1e6).then_some(vec![s])
+    }
+
+    /// An edit text as a text shape, with an outline behind it when a glow or shadow acts as one. Both show the same words.
+    fn text(&self, t: &Thing, text: &words::Text, place: M, name: Option<&String>, settings: &BTreeMap<u32, Setting>) -> Option<Vec<Shape>> {
+        let [l, top, r, b] = boxed(place, text.bounds);
+        let (w, h) = ((r - l) as f32, (b - top) as f32);
+        if !(w.is_finite() && h.is_finite() && w.abs() < 1e6 && h.abs() < 1e6) || w <= 0.0 || h <= 0.0 { return None }
+        let id = format!("{}-{}", t.what, t.serial);
+        let outline_id = format!("{id}Outline");
+        // The scale of the place, for the width of an outline.
+        let scale = (place[0].hypot(place[1]) + place[2].hypot(place[3])) / 2.0;
+        let outline = t.filters.iter().find_map(|f| words::outline(f, scale));
+        let mut front = Shape::new(id, Kind::Text, cents(l as f64), cents(top as f64), cents(w as f64), cents(h as f64));
+        // A text with a setting shows `{name}`; the setting begins with the words it had.
+        front.text = Some(match settings.get(&t.serial) { Some(s) => format!("{{{}}}", s.name), None => text.initial.clone() });
+        front.fill = text.color.clone();
+        front.letters = Some(Box::new(Letters { size: text.size, align: text.align, valign: text.valign, ..Default::default() }));
+        // A style named after the font, so the maker can put the real font file under it later.
+        front.style = words::style(text);
+        front.name = name.cloned();
+        let mut out = vec![];
+        if let Some((colour, width)) = outline {
+            let mut behind = front.clone();
+            behind.id = outline_id;
+            behind.fill = Some(colour.clone());
+            behind.stroke = Some(colour);
+            behind.width = cents(width as f64).max(0.1);
+            out.push(behind);
+        }
+        out.push(front);
+        for s in &mut out { s.blend = blend(t.blend).unwrap_or_default(); if t.hidden { s.opacity = 0.0; } }
+        out.iter().all(|s| [s.x, s.y, s.w, s.h].iter().all(|n| n.is_finite() && n.abs() < 1e6)).then_some(out)
     }
 
     /// The names of the instances on a timeline, by their serial number. No two on one frame have the same.
@@ -376,7 +458,7 @@ impl Maker<'_> {
         let fit = self.fits[&id];
         let mut scene = Scene { size: fit.size.map(|n| n as f32), fps: self.fps, length: 1, background: String::new(), layers: vec![], ..Scene::new(name) };
         match self.book.lines.get(&id) {
-            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); self.tell(id, line, notes); scene.layers = own.unwrap_or_else(|| self.layers(id, line, fit.zero, notes)); }
+            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); self.tell(id, line, notes); let settings = self.settings(id, notes); scene.settings = settings.values().cloned().collect(); scene.layers = own.unwrap_or_else(|| self.layers(id, line, fit.zero, notes, &settings)); }
             None => {
                 // A drawing on its own.
                 let mut l = Layer::new("layer-1", "Layer 1");
@@ -390,12 +472,12 @@ impl Maker<'_> {
     }
 
     /// A layer for each depth, back to front, each with keys of its own.
-    fn layers(&self, id: u16, line: &Line, zero: [f64; 2], notes: &mut Notes) -> Vec<Layer> {
+    fn layers(&self, id: u16, line: &Line, zero: [f64; 2], notes: &mut Notes, settings: &BTreeMap<u32, Setting>) -> Vec<Layer> {
         let names = self.names(id, notes);
         let grain = Grain { finer: 1, far: self.far, near: Some(NEAR) };
         let mut out: Vec<Layer> = vec![];
         for depth in line.frames.iter().flat_map(|s| s.keys().copied()).collect::<BTreeSet<_>>() {
-            let frames: Vec<Vec<Shape>> = line.frames.iter().map(|s| s.get(&depth).filter(|t| self.shows(id, t)).and_then(|t| self.shape(t, zero, names.get(&t.serial), None)).into_iter().collect()).collect();
+            let frames: Vec<Vec<Shape>> = line.frames.iter().map(|s| s.get(&depth).filter(|t| self.shows(id, t)).and_then(|t| self.shape(t, zero, names.get(&t.serial), None, settings)).unwrap_or_default()).collect();
             if frames.iter().all(Vec::is_empty) { continue }
             let n = out.len() + 1;
             out.push(Layer { keys: keys(frames, &grain), ..Layer::new(format!("layer-{n}"), format!("Layer {n}")) });
@@ -429,7 +511,15 @@ impl Maker<'_> {
             else if self.out.contains(&t.what) { say(LEFT, "One of Flash's own components stood here."); }
             else if let Some(why) = self.book.others.get(&t.what) { say(LEFT, why); }
             else if !self.shows(id, t) { say(LEFT, "Something that is not in this file was left out."); }
-            if t.filters { say(LEFT, "Filters, such as a glow, a shadow or a blur, are left out."); }
+            // A glow or shadow that acts as an outline on text is drawn; every other filter is noted with its numbers.
+            let is_text = self.book.texts.contains_key(&t.what) || self.book.outlines.contains_key(&t.what);
+            let scale = (t.place[0].hypot(t.place[1]) + t.place[2].hypot(t.place[3])) / 2.0;
+            for f in &t.filters {
+                if is_text && words::outline(f, scale).is_some() { continue }
+                say(LEFT, &format!("A filter is left out: {}.", words::says(f)));
+            }
+            if let Some(text) = self.book.texts.get(&t.what) && text.input { say(LEFT, "Typing is not possible here."); }
+            if let Some(words) = self.book.text_words.get(&t.what) { say(TEXTS, &format!("A text that does not change is a drawing. Its words: {words}")); }
             if blend(t.blend).is_none() { say(LEFT, "Its way of mixing colours (invert, alpha or erase) does not exist here. It is drawn as it is."); }
         }
     }

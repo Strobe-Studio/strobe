@@ -5,7 +5,7 @@ use super::*;
 use super::clips::{Book, Line, Maker, NEAR, Sort, boxed};
 use super::keys::{Move, Row, eased, goes, inside, stands};
 use super::older::Fla;
-use strobe_player::tween::shapes_at;
+use strobe_player::{settings::Setting, tween::shapes_at};
 
 /// How far a corner may be from where the .swf has it, in pixels; for what is smaller than SMALL; and colours.
 const FAR: f64 = 0.5;
@@ -179,7 +179,7 @@ pub struct Made { pub layers: Vec<Layer>,
     pub more: Vec<String> }
 
 /// One timeline on both sides.
-struct Work<'a> { m: &'a Maker<'a>, boxes: &'a Boxes<'a>, id: u16, line: &'a Line, t: &'a Timeline, pairs: &'a Pairs, names: BTreeMap<u32, String>,
+struct Work<'a> { m: &'a Maker<'a>, boxes: &'a Boxes<'a>, id: u16, line: &'a Line, t: &'a Timeline, pairs: &'a Pairs, names: BTreeMap<u32, String>, settings: BTreeMap<u32, Setting>,
     /// What can be seen on each frame, by depth, as it is without the .fla.
     seen: Vec<BTreeMap<u16, Shape>> }
 
@@ -193,9 +193,10 @@ pub fn layers(m: &Maker, boxes: &Boxes, id: u16, t: &Timeline, pairs: &Pairs) ->
     if t.long as usize != long { return Err(format!("{} in the .fla, {long} in the .swf", scripts::many(t.long as usize, "frame"))) }
     // What there is to say about names is said once, by who writes the file.
     let names = m.names(id, &mut clips::Notes::default());
+    let settings = m.settings(id, &mut clips::Notes::default());
     let zero = m.fits[&id].zero;
-    let seen = line.frames.iter().map(|s| s.iter().filter(|(_, t)| m.shows(id, t)).filter_map(|(d, t)| Some((*d, m.shape(t, zero, names.get(&t.serial), None)?))).collect()).collect();
-    Work { m, boxes, id, line, t, pairs, names, seen }.layers()
+    let seen = line.frames.iter().map(|s| s.iter().filter(|(_, t)| m.shows(id, t)).filter_map(|(d, t)| m.shape(t, zero, names.get(&t.serial), None, &settings).and_then(|mut shapes| shapes.pop().map(|s| (*d, s)))).collect()).collect();
+    Work { m, boxes, id, line, t, pairs, names, settings, seen }.layers()
 }
 
 impl Work<'_> {
@@ -332,9 +333,11 @@ impl Work<'_> {
                 for d in owned[f].iter().filter(|o| *o.1 == r && self.seen[f].contains_key(o.0)).map(|o| o.0) {
                     let t = &self.line.frames[f][d];
                     let part = depths[i].iter().position(|n| n == d);
-                    let Some(mut s) = self.m.shape(t, zero, self.names.get(&t.serial), part.and_then(|p| turns[p])) else { continue };
-                    if part.is_some() && let Some(id) = &id { s.id.clone_from(id); }
-                    frames[f].push(s);
+                    let Some(shapes) = self.m.shape(t, zero, self.names.get(&t.serial), part.and_then(|p| turns[p]), &self.settings) else { continue };
+                    for mut s in shapes {
+                        if part.is_some() && let Some(id) = &id { s.id.clone_from(id); }
+                        frames[f].push(s);
+                    }
                 }
             }
             last = one.zip(id).and_then(|(t, id)| Some((t.what, turns[0]?, id)));

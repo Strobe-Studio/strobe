@@ -45,6 +45,110 @@ fn act(data: &[u8]) -> Option<Act> {
     })
 }
 
+/// What a frame's script does by itself, when it is simple enough to become calls. Plan 594.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Script {
+    /// Each simple action in the order it is written. Several in a row are several calls.
+    Simple(Vec<Simple>),
+    /// Anything else: it is noted for the maker, and nothing is guessed.
+    Complex,
+}
+
+/// One simple action a frame can do by itself.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Simple {
+    Stop,
+    Play,
+    /// `gotoAndStop` or `gotoAndPlay`, to a fixed label or frame number. `play` says it was a `gotoAndPlay`.
+    Goto { label: Option<String>, frame: Option<u32>, play: bool },
+    /// One call without arguments, by its name.
+    Call(String),
+}
+
+/// Reads the actions of a frame into the script they become. None when there are none.
+///
+/// Only the few things a timeline can do by itself are read: stop, play, goto to a fixed label or number, and one
+/// call without arguments. Anything else is `Script::Complex`, noted instead of guessed.
+fn script(data: &[u8]) -> Option<Script> {
+    let (mut r, mut pool) = (Reader::new(data), vec![]);
+    let mut actions: Vec<Action> = vec![];
+    while !r.get_ref().is_empty() {
+        match r.read_action() {
+            Err(_) => return Some(Script::Complex),
+            Ok(Action::End) => break,
+            Ok(Action::ConstantPool(p)) => { pool = p.map(|s| s.map(words).unwrap_or_default()).collect(); }
+            Ok(Action::Unknown { .. }) => return Some(Script::Complex),
+            Ok(a) => actions.push(a),
+        }
+    }
+    if actions.is_empty() { return None }
+    let mut out: Vec<Simple> = vec![];
+    let mut i = 0;
+    while i < actions.len() {
+        match &actions[i] {
+            Action::Stop => { out.push(Simple::Stop); i += 1; }
+            Action::Play => { out.push(Simple::Play); i += 1; }
+            Action::GotoFrame(g) => {
+                let play = matches!(actions.get(i + 1), Some(Action::Play));
+                out.push(Simple::Goto { label: None, frame: Some(g.frame as u32), play });
+                i += if play { 2 } else { 1 };
+            }
+            Action::GotoLabel(l) => {
+                let play = matches!(actions.get(i + 1), Some(Action::Play));
+                out.push(Simple::Goto { label: Some(words(l.label)), frame: None, play });
+                i += if play { 2 } else { 1 };
+            }
+            Action::Push(_) => match no_arg_call(&actions, i, &pool) {
+                Some(name) => { out.push(Simple::Call(name)); i += 5; }
+                None => return Some(Script::Complex),
+            },
+            _ => return Some(Script::Complex),
+        }
+    }
+    Some(Script::Simple(out))
+}
+
+/// The name of the call without arguments that begins at `actions[at]`, when the actions from there are exactly one
+/// such call: the object is pushed and got, the method's name is pushed, it is called, and the result is popped.
+/// None for anything else, so a call with arguments or a deeper expression is not guessed.
+fn no_arg_call(actions: &[Action], at: usize, pool: &[String]) -> Option<String> {
+    let Action::Push(obj) = &actions[at] else { return None };
+    let obj: Vec<Value> = obj.clone().collect::<Result<Vec<_>, _>>().ok()?;
+    // The object may carry a zero before its name; every value must be a plain number or name.
+    if obj.is_empty() || !obj.iter().all(|v| plain(v, pool)) { return None }
+    if !matches!(actions.get(at + 1), Some(Action::GetVariable)) { return None }
+    let Action::Push(name) = actions.get(at + 2)? else { return None };
+    let name: Vec<Value> = name.clone().collect::<Result<Vec<_>, _>>().ok()?;
+    if name.len() != 1 { return None }
+    let s = match &name[0] { Value::Str(s) => *s, _ => return None };
+    if !matches!(actions.get(at + 3), Some(Action::CallMethod)) { return None }
+    if !matches!(actions.get(at + 4), Some(Action::Pop)) { return None }
+    Some(words(s))
+}
+
+/// Whether a pushed value is a plain number or a name, and not something a script works out.
+fn plain(v: &Value, pool: &[String]) -> bool {
+    match v {
+        Value::Int(_) | Value::Double(_) | Value::Float(_) | Value::Str(_) => true,
+        Value::ConstantPool(i) => (*i as usize) < pool.len(),
+        _ => false,
+    }
+}
+
+/// The call one simple action becomes, or None when it has none. A bare `play()` goes on by itself, and a call whose
+/// name is not a name is left out rather than guessed.
+fn call_of(s: &Simple) -> Option<strobe_player::format::Action> {
+    use strobe_player::format::Action as A;
+    match s {
+        Simple::Stop => Some(A::Stop(true)),
+        Simple::Play => None,
+        Simple::Goto { label: Some(l), play, .. } => Some(if *play { A::Play(l.clone()) } else { A::Goto(l.clone()) }),
+        Simple::Goto { frame: Some(n), play, .. } => Some(if *play { A::Play(n.to_string()) } else { A::Goto(n.to_string()) }),
+        Simple::Goto { .. } => None,
+        Simple::Call(name) => reachable(name).then(|| A::Call(name.clone())),
+    }
+}
+
 /// A sound that begins on a frame: which sound, and how it is told to play.
 #[derive(Clone, Debug)]
 pub struct SoundStart { pub at: u32, pub which: Which, pub info: swf::SoundInfo }
@@ -63,6 +167,8 @@ pub struct Line { pub(super) frames: Vec<Stage>, pub labels: Vec<Label>, pub act
     pub tells: Vec<(u32, Said)>, pub handlers: Vec<Said>,
     /// The sounds that begin on its frames.
     pub sounds: Vec<SoundStart>,
+    /// What each frame's script does by itself, by the frame it is on. Plan 594.
+    pub scripts: BTreeMap<u32, Script>,
     /// What it has that is not brought in, with the frame.
     pub odd: Vec<(u32, &'static str)> }
 
@@ -80,7 +186,7 @@ fn timeline(tags: &[Tag]) -> Line {
                 if name.trim().is_empty() { continue }
                 if l.labels.iter().any(|o| o.name == name) { l.odd.push((at, "A second frame with the same label: only the first has it.")); } else { l.labels.push(Label { at, name }); }
             }
-            Tag::DoAction(data) => if let Some(a) = act(data) { l.tells.push((at, said(data))); l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); },
+            Tag::DoAction(data) => { if let Some(a) = act(data) { l.tells.push((at, said(data))); l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); } if let Some(s) = script(data) { l.scripts.insert(at, s); } },
             Tag::PlaceObject(p) if p.clip_actions.is_some() => l.handlers.extend(p.clip_actions.iter().flat_map(|c| &c.records).map(|r| said(r.action_data))),
             Tag::StartSound(s) => if s.sound_info.event == swf::SoundEvent::Stop { l.odd.push((at, "A frame stops a sound. Here nothing stops it.")) } else { l.sounds.push(SoundStart { at, which: Which::Id(s.id), info: s.sound_info.as_ref().clone() }) },
             Tag::StartSound2 { class_name, sound_info } => if sound_info.event == swf::SoundEvent::Stop { l.odd.push((at, "A frame stops a sound. Here nothing stops it.")) } else { l.sounds.push(SoundStart { at, which: Which::Class(words(class_name)), info: sound_info.as_ref().clone() }) },
@@ -458,7 +564,7 @@ impl Maker<'_> {
         let fit = self.fits[&id];
         let mut scene = Scene { size: fit.size.map(|n| n as f32), fps: self.fps, length: 1, background: String::new(), layers: vec![], ..Scene::new(name) };
         match self.book.lines.get(&id) {
-            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); self.tell(id, line, notes); let settings = self.settings(id, notes); scene.settings = settings.values().cloned().collect(); scene.layers = own.unwrap_or_else(|| self.layers(id, line, fit.zero, notes, &settings)); }
+            Some(line) => { (scene.length, scene.labels) = (line.frames.len() as u32, line.labels.clone()); self.tell(id, line, notes); scene.calls = self.calls(id, line); let settings = self.settings(id, notes); scene.settings = settings.values().cloned().collect(); scene.layers = own.unwrap_or_else(|| self.layers(id, line, fit.zero, notes, &settings)); }
             None => {
                 // A drawing on its own.
                 let mut l = Layer::new("layer-1", "Layer 1");
@@ -469,6 +575,23 @@ impl Maker<'_> {
         }
         if scene.layers.is_empty() { scene.layers.push(Layer::new("layer-1", "Layer 1")); }
         scene
+    }
+
+    /// The calls a frame's script becomes. Plan 594. A frame too complicated gets no calls; `tell` notes it. A stop
+    /// that 584 already made `hold` or `once` of stays, and gets no call.
+    fn calls(&self, id: u16, line: &Line) -> Vec<strobe_player::format::FrameCall> {
+        use strobe_player::format::FrameCall;
+        let (play, once) = self.book.plays(id);
+        let long = line.frames.len() as u32;
+        let mut out = vec![];
+        for (at, script) in &line.scripts {
+            let Script::Simple(simple) = script else { continue };
+            for s in simple {
+                if matches!(s, Simple::Stop) && id != 0 && (long == 1 || play == Play::Hold && *at == 1 || once && *at == long) { continue }
+                if let Some(action) = call_of(s) { out.push(FrameCall { at: *at, action }); }
+            }
+        }
+        out
     }
 
     /// A layer for each depth, back to front, each with keys of its own.
@@ -492,13 +615,17 @@ impl Maker<'_> {
         for (at, says) in &line.odd { notes.add(if says.ends_with("script.") { SCRIPTS } else { LEFT }, *says, format!("{me}, frame {at}")); }
         let (play, once) = self.book.plays(id);
         for (at, act) in &line.acts {
+            // Plan 594: a frame simple enough becomes calls and is not noted; only a frame with anything more is
+            // noted. What 584 already made hold or once of stays, and is not noted again.
             let done = id != 0 && match act { Act::Stop => long == 1 || play == Play::Hold && *at == 1 || once && *at == long, Act::Remove => once && *at == long, Act::Other => false };
-            match (act, done) {
-                (Act::Remove, true) => notes.add(SCRIPTS, "Removes itself at its end. Here it plays once and stays on its last frame.", me.clone()),
-                (_, true) => {}
-                (Act::Stop, _) => notes.add(SCRIPTS, "Stops here. Here it plays on.", format!("{me}, frame {at}")),
-                (Act::Remove, _) => notes.add(SCRIPTS, "Removes itself here. Here it plays on.", format!("{me}, frame {at}")),
-                (Act::Other, _) => notes.add(SCRIPTS, "A frame has a script.", format!("{me}, frame {at}")),
+            let complex = !matches!(line.scripts.get(at), Some(Script::Simple(_)));
+            match (act, done, complex) {
+                (Act::Remove, true, _) => notes.add(SCRIPTS, "Removes itself at its end. Here it plays once and stays on its last frame.", me.clone()),
+                (_, true, _) => {}
+                (_, _, false) => {}
+                (Act::Stop, _, true) => notes.add(SCRIPTS, "Stops here. Here it plays on.", format!("{me}, frame {at}")),
+                (Act::Remove, _, true) => notes.add(SCRIPTS, "Removes itself here. Here it plays on.", format!("{me}, frame {at}")),
+                (Act::Other, _, true) => notes.add(SCRIPTS, "A frame has a script.", format!("{me}, frame {at}")),
             }
         }
         let mut told = HashSet::new();

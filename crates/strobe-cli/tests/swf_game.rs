@@ -343,8 +343,13 @@ fn a_clip_that_stops_is_held_or_plays_once() {
     assert_eq!(how, [(Play::Hold, false), once, once, once, own, own, own, own]);
     let n = g.notes();
     assert!(n.contains("Removes itself at its end. Here it plays once and stays on its last frame. 2 times: `Sprite 4`; `Sprite 5`"), "{n}");
-    assert!(n.contains("Stops here. Here it plays on. Once: `Sprite 6, frame 2`"), "{n}");
-    assert!(n.contains("A frame has a script. Once: `Sprite 7, frame 3`"), "{n}");
+    // Plan 594: a frame whose script only stops or plays gets a call instead of a note. Sprite 6 stops on frame 2, a
+    // frame 584 does not cover, so it is a call; sprite 7's stop and play on the last frame is a call too.
+    assert!(!n.contains("Stops here"), "{n}");
+    assert!(!n.contains("A frame has a script"), "{n}");
+    let stop = || vec![strobe_player::Action::Stop(true)];
+    assert_eq!(g.clip("Sprite 6").calls.iter().map(|c| c.action.clone()).collect::<Vec<_>>(), stop());
+    assert_eq!(g.clip("Sprite 7").calls.iter().map(|c| c.action.clone()).collect::<Vec<_>>(), stop());
 }
 
 #[test]

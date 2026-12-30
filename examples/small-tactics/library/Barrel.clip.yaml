@@ -1,0 +1,15 @@
+strobe: 1
+name: Barrel
+size: [32, 40]
+fps: 12
+length: 1
+layers:
+  - id: barrel
+    name: Barrel
+    keys:
+      - at: 1
+        shapes:
+          - {id: body, kind: rect, x: 6, y: 8, w: 20, h: 28, fill: "#8a5a2f"}
+          - {id: band1, kind: rect, x: 6, y: 14, w: 20, h: 3, fill: "#4a4a4a"}
+          - {id: band2, kind: rect, x: 6, y: 26, w: 20, h: 3, fill: "#4a4a4a"}
+          - {id: lid, kind: ellipse, x: 6, y: 6, w: 20, h: 6, fill: "#a06a3f"}

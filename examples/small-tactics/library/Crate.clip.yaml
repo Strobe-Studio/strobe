@@ -1,0 +1,15 @@
+strobe: 1
+name: Crate
+size: [36, 36]
+fps: 12
+length: 1
+layers:
+  - id: crate
+    name: Crate
+    keys:
+      - at: 1
+        shapes:
+          - {id: box, kind: rect, x: 4, y: 8, w: 28, h: 24, fill: "#b8834a"}
+          - {id: lid, kind: rect, x: 4, y: 4, w: 28, h: 6, fill: "#c9955a"}
+          - {id: vband, kind: rect, x: 16, y: 8, w: 4, h: 24, fill: "#9a6a3a"}
+          - {id: hband, kind: rect, x: 4, y: 18, w: 28, h: 4, fill: "#9a6a3a"}

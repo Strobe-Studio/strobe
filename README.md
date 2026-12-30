@@ -37,6 +37,8 @@ git clone https://github.com/Strobe-Studio/slimebreak ../slimebreak
 bin/dev ../slimebreak      # open scenes/title.scene.yaml, then press Ctrl+Enter
 ```
 
+The repository also holds `examples/small-tactics`, a small turn-based tactics example: one isometric battle map, soldier clips and a table of guns.
+
 ## Run it
 
 Strobe needs [Rust](https://rustup.rs) and [nsh](https://nsh.dev) 0.11. It has only been tried on Linux so far. The first build takes about 15 minutes; later ones take seconds.

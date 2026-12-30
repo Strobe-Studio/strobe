@@ -1,0 +1,5 @@
+name,range,damage,chance,shots,sound
+none,0,0,0,0,
+pistol,3,2,85,1,
+rifle,5,4,70,1,
+shotgun,1,6,55,2,

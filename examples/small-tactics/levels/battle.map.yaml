@@ -1,0 +1,56 @@
+strobe: 1
+name: Battle
+size: [11, 11]
+view: {kind: iso, size: [64, 32], up: 16}
+tiles: levels/battle.tiles.csv
+heights: |
+  00000000000
+  01110000000
+  01221000000
+  01221000000
+  01110000000
+  00000000000
+  00000000000
+  00000000000
+  00000000000
+  00000000000
+  00000000000
+layers:
+  ground:
+    name: Ground
+    legend: {g: grass, d: dirt, r: road, s: sand, m: mud, w: water, b: bridge, v: gravel}
+    rows: |
+      ggggggggggg
+      ggggggwwggg
+      ggggggwwggg
+      ggggggwwggg
+      ggggbbwwggg
+      ggggggwwggg
+      ggggggwwggg
+      rrrrrrrrrrr
+      ggggggggggg
+      gggssmmgggg
+      ggggggggggg
+  things:
+    name: Things
+    legend: {u: bush, k: rock, l: wall}
+    rows: |
+      ...........
+      .u.....k...
+      ...........
+      ...........
+      .......l...
+      ...........
+      ...........
+      ...........
+      .....k.....
+      ...........
+      ...........
+objects:
+  ally-1: {clip: library/Soldier.clip.yaml, at: [2, 9], set: {look: green, gun: rifle}, data: {side: ally, order: 1}}
+  ally-2: {clip: library/Soldier.clip.yaml, at: [4, 9], set: {look: green, gun: pistol}, data: {side: ally, order: 2}}
+  enemy-1: {clip: library/Soldier.clip.yaml, at: [6, 1], set: {look: red, gun: shotgun}, data: {side: enemy, order: 1}}
+  enemy-2: {clip: library/Soldier.clip.yaml, at: [8, 1], set: {look: red, gun: rifle}, data: {side: enemy, order: 2}}
+  flag: {clip: library/Flag.clip.yaml, at: [5, 5], high: 2}
+  barrel: {clip: library/Barrel.clip.yaml, at: [3, 7]}
+  crate: {clip: library/Crate.clip.yaml, at: [7, 7]}

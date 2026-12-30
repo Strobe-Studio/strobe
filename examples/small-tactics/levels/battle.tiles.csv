@@ -1,0 +1,12 @@
+tile,letter,show,covers,high,slope,set,walk,cost,sight
+grass,g,library/tiles/Ground.clip.yaml,,,,look=grass,yes,1,
+dirt,d,library/tiles/Ground.clip.yaml,,,,look=dirt,yes,1,
+road,r,library/tiles/Ground.clip.yaml,,,,look=road,yes,0.5,
+sand,s,library/tiles/Ground.clip.yaml,,,,look=sand,yes,2,
+mud,m,library/tiles/Ground.clip.yaml,,,,look=mud,yes,3,
+water,w,library/tiles/Ground.clip.yaml,,,,look=water,no,,
+bridge,b,library/tiles/Ground.clip.yaml,,,,look=bridge,yes,1,
+bush,u,library/tiles/Ground.clip.yaml,,,,look=bush,yes,2,no
+rock,k,library/tiles/Ground.clip.yaml,,,,look=rock,no,,no
+wall,l,library/tiles/Ground.clip.yaml,,,,look=wall,no,,no
+gravel,v,library/tiles/Ground.clip.yaml,,,,look=gravel,yes,2,

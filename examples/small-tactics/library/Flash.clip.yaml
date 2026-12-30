@@ -1,0 +1,26 @@
+strobe: 1
+name: Flash
+size: [48, 48]
+fps: 24
+length: 8
+layers:
+  - id: glow
+    name: Glow
+    keys:
+      - at: 1
+        tween: out
+        shapes:
+          - {id: glow, kind: ellipse, x: 8, y: 8, w: 32, h: 32, fill: "#ffd75e", opacity: 0.7}
+      - at: 8
+        shapes:
+          - {id: glow, kind: ellipse, x: -8, y: -8, w: 64, h: 64, fill: "#ffd75e", opacity: 0}
+  - id: core
+    name: Core
+    keys:
+      - at: 1
+        tween: out
+        shapes:
+          - {id: core, kind: ellipse, x: 17, y: 17, w: 14, h: 14, fill: "#fffbe8", opacity: 1}
+      - at: 8
+        shapes:
+          - {id: core, kind: ellipse, x: 9, y: 9, w: 30, h: 30, fill: "#fffbe8", opacity: 0}

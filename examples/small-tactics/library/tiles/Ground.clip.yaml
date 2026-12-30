@@ -1,0 +1,24 @@
+strobe: 1
+name: Ground
+size: [64, 32]
+fps: 12
+length: 1
+settings:
+  - {name: look, type: choice, value: grass, options: [grass, dirt, road, sand, mud, water, bridge, bush, rock, wall, gravel]}
+layers:
+  - id: ground
+    name: Ground
+    keys:
+      - at: 1
+        shapes:
+          - {id: grass, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#84b84c", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=grass}}
+          - {id: dirt, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#a07850", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=dirt}}
+          - {id: road, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#d9b382", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=road}}
+          - {id: sand, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#e8d5a0", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=sand}}
+          - {id: mud, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#6b5440", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=mud}}
+          - {id: water, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#4aa8d8", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=water}}
+          - {id: bridge, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#b08850", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=bridge}}
+          - {id: bush, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#4a8830", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=bush}}
+          - {id: rock, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#9098a0", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=rock}}
+          - {id: wall, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#707880", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=wall}}
+          - {id: gravel, kind: path, x: 0, y: 0, w: 64, h: 32, fill: "#c0a878", points: [[32, 0], [64, 16], [32, 32], [0, 16]], closed: true, tie: {show: look=gravel}}

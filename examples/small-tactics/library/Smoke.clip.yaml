@@ -1,0 +1,26 @@
+strobe: 1
+name: Smoke
+size: [48, 48]
+fps: 24
+length: 20
+layers:
+  - id: puff
+    name: Puff
+    keys:
+      - at: 1
+        tween: smooth
+        shapes:
+          - {id: puff, kind: ellipse, x: 12, y: 24, w: 24, h: 24, fill: "#9a9a9a", opacity: 0.85}
+      - at: 20
+        shapes:
+          - {id: puff, kind: ellipse, x: 4, y: 4, w: 40, h: 40, fill: "#9a9a9a", opacity: 0}
+  - id: trail
+    name: Trail
+    keys:
+      - at: 1
+        tween: smooth
+        shapes:
+          - {id: trail, kind: ellipse, x: 18, y: 28, w: 12, h: 12, fill: "#b4b4b4", opacity: 0.6}
+      - at: 20
+        shapes:
+          - {id: trail, kind: ellipse, x: 14, y: 12, w: 20, h: 20, fill: "#b4b4b4", opacity: 0}

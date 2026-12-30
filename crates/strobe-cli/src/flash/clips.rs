@@ -1,6 +1,7 @@
 //! Every symbol of a .swf as a clip of its own, for a game that is made again. Nothing is opened up: a clip names
 //! the clips in it, so a part that is drawn anew is new in every movement.
 use super::*;
+use super::media;
 use super::names::{Said, newer, said};
 use std::collections::HashSet;
 use strobe_player::{Blend, Kind, Play, format::Label, settings::reserved};
@@ -42,11 +43,24 @@ fn act(data: &[u8]) -> Option<Act> {
     })
 }
 
+/// A sound that begins on a frame: which sound, and how it is told to play.
+#[derive(Clone, Debug)]
+pub struct SoundStart { pub at: u32, pub which: Which, pub info: swf::SoundInfo }
+
+/// Which sound a frame names: by its number in the file, or by the name of its class.
+#[derive(Clone, Debug)]
+pub enum Which {
+    Id(u16),
+    Class(String),
+}
+
 /// A timeline: what stands on each frame, the names of frames, and what frames do.
 #[derive(Default)]
 pub struct Line { pub(super) frames: Vec<Stage>, pub labels: Vec<Label>, pub acts: BTreeMap<u32, Act>,
     /// The words of its frame scripts, and of those on what stands on it.
     pub tells: Vec<(u32, Said)>, pub handlers: Vec<Said>,
+    /// The sounds that begin on its frames.
+    pub sounds: Vec<SoundStart>,
     /// What it has that is not brought in, with the frame.
     pub odd: Vec<(u32, &'static str)> }
 
@@ -66,7 +80,9 @@ fn timeline(tags: &[Tag]) -> Line {
             }
             Tag::DoAction(data) => if let Some(a) = act(data) { l.tells.push((at, said(data))); l.acts.entry(at).and_modify(|o| if *o != a { *o = Act::Other }).or_insert(a); },
             Tag::PlaceObject(p) if p.clip_actions.is_some() => l.handlers.extend(p.clip_actions.iter().flat_map(|c| &c.records).map(|r| said(r.action_data))),
-            Tag::StartSound(_) | Tag::StartSound2 { .. } | Tag::SoundStreamHead(_) | Tag::SoundStreamHead2(_) => l.odd.push((at, "A sound begins here. Sounds are left out for now.")),
+            Tag::StartSound(s) => if s.sound_info.event == swf::SoundEvent::Stop { l.odd.push((at, "A frame stops a sound. Here nothing stops it.")) } else { l.sounds.push(SoundStart { at, which: Which::Id(s.id), info: s.sound_info.as_ref().clone() }) },
+            Tag::StartSound2 { class_name, sound_info } => if sound_info.event == swf::SoundEvent::Stop { l.odd.push((at, "A frame stops a sound. Here nothing stops it.")) } else { l.sounds.push(SoundStart { at, which: Which::Class(words(class_name)), info: sound_info.as_ref().clone() }) },
+            Tag::SoundStreamHead(_) | Tag::SoundStreamHead2(_) => l.odd.push((at, "A streamed sound begins here. Streamed sounds are left out for now.")),
             Tag::PlaceObject(p) if p.class_name.is_some() && matches!(p.action, PlaceObjectAction::None | PlaceObjectAction::Modify) => l.odd.push((at, "Something that is placed by the name of its class was left out.")),
             _ => {}
         }
@@ -102,7 +118,9 @@ pub struct Book { pub lines: BTreeMap<u16, Line>, pub sorts: BTreeMap<u16, Sort>
     /// Drawings filled with a picture.
     pub pictured: BTreeSet<u16>,
     /// What stands only in the area of a button that can be pressed.
-    pub hit: BTreeSet<u16>, pub sounds: usize,
+    pub hit: BTreeSet<u16>,
+    /// The sounds of the file, by their number in it.
+    pub sounds: BTreeMap<u16, media::Sound>,
     /// The words of scripts that stand on no timeline: classes.
     pub classes: Vec<Said> }
 
@@ -110,7 +128,7 @@ impl Book {
     pub fn read(tags: &[Tag]) -> Book {
         let mut art = HashMap::new();
         drawings(tags, &mut art, false);
-        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: 0, classes: vec![] };
+        let mut b = Book { lines: BTreeMap::new(), sorts: BTreeMap::new(), movie: Movie { sprites: HashMap::new(), art }, others: BTreeMap::new(), pictured: BTreeSet::new(), hit: BTreeSet::new(), sounds: BTreeMap::new(), classes: vec![] };
         for t in tags {
             let (id, sort) = match t {
                 Tag::DefineSprite(s) => { b.lines.insert(s.id, timeline(&s.tags)); (s.id, Sort::Sprite) }
@@ -131,7 +149,7 @@ impl Book {
                 Tag::DefineBitsJpeg3(j) => { b.others.insert(j.id, "A picture is left out for now."); continue }
                 Tag::DefineBitsLossless(l) => { b.others.insert(l.id, "A picture is left out for now."); continue }
                 Tag::DefineVideoStream(v) => { b.others.insert(v.id, "A video is left out."); continue }
-                Tag::DefineSound(_) => { b.sounds += 1; continue }
+                Tag::DefineSound(s) => { b.sounds.insert(s.id, media::Sound { format: s.format.clone(), num_samples: s.num_samples, data: s.data.to_vec() }); continue }
                 Tag::DoInitAction { action_data, .. } => { b.classes.push(said(action_data)); continue }
                 _ => continue,
             };
@@ -194,6 +212,26 @@ pub const SCRIPTS: &str = "Scripts";
 pub const LEFT: &str = "Left out";
 pub const NAMES: &str = "Names";
 pub const KEYS: &str = "Movements";
+
+/// Adds the sounds that begin on a timeline to its scene as calls, and notes what is not brought along.
+/// `files` are the files of the sounds that were imported, by their number in the file. `classes` say which
+/// ActionScript 3 class is which sound. `called` is what the notes call this timeline.
+pub fn sounds_on(scene: &mut Scene, line: &Line, files: &BTreeMap<u16, String>, classes: &BTreeMap<String, u16>, called: &str, notes: &mut Notes) {
+    for s in &line.sounds {
+        let id = match &s.which { Which::Id(id) => Some(*id), Which::Class(name) => classes.get(name).copied() };
+        let Some(id) = id.filter(|id| files.contains_key(id)) else {
+            let says = match &s.which {
+                Which::Id(id) => format!("A sound begins here, but the sound it names ({id}) was not brought in."),
+                Which::Class(name) => format!("A sound begins here, but the class {name} is not a sound that was brought in."),
+            };
+            notes.add(LEFT, says, format!("{called}, frame {}", s.at));
+            continue
+        };
+        scene.calls.push(strobe_player::format::FrameCall { at: s.at, action: strobe_player::format::Action::Sound(files[&id].clone()) });
+        if s.info.num_loops > 1 { notes.add(LEFT, format!("It is told to loop {} times. Here it plays once.", s.info.num_loops), format!("{called}, frame {}", s.at)); }
+        if let Some(e) = &s.info.envelope && e.iter().any(|p| p.left_volume != 1.0 || p.right_volume != 1.0) { notes.add(LEFT, "Its volume is not the same all the way. Here it plays as loud as it is.", format!("{called}, frame {}", s.at)); }
+    }
+}
 
 /// A clip's box: its size, and where Flash's zero point is in it, in pixels and as a part of it.
 #[derive(Clone, Copy, Debug)]

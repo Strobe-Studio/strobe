@@ -1,7 +1,8 @@
 //! What each symbol of a game is called and where it goes, the list of them all, and the notes.
 use super::*;
 use super::agree::{self, Boxes, Pairs};
-use super::clips::{Book, Fit, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort};
+use super::clips::{Book, Fit, Line, KEYS, LEFT, Maker, NAMES, Notes, SCRIPTS, Sort, sounds_on};
+use super::media;
 use super::scripts::{FOLDER, Link, Old, sheets};
 use super::{choices::{self, Scripts, Want, Work}, names::{self, Table, Waits}};
 use strobe_core::{scene_text, project::{FILE, Together, file_name}};
@@ -64,6 +65,17 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
             _ => { exported.insert(*id, name.clone()); }
         }
     }
+    // Sounds have names too, and they are not symbols. An ActionScript 3 class names the sound by its name.
+    let mut sound_names: BTreeMap<u16, String> = BTreeMap::new();
+    let mut sound_classes: BTreeMap<String, u16> = BTreeMap::new();
+    for t in &movie.tags {
+        match t {
+            Tag::ExportAssets(all) => for e in all { sound_names.entry(e.id).or_insert_with(|| words(e.name)); },
+            Tag::SymbolClass(all) => for l in all { sound_classes.entry(words(l.class_name)).or_insert(l.id); },
+            _ => {}
+        }
+    }
+    sound_names.retain(|id, _| book.sounds.contains_key(id));
 
     // --- What stays out
     let flash = |n: &str| COMPONENTS.iter().any(|c| n.starts_with(c));
@@ -185,10 +197,34 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
         for m in more { notes.add(KEYS, "An ease or a slant that Strobe has no tween for became even tweens.", m); }
     }
 
+    // --- Sounds. Each DefineSound as a file of its own, and each StartSound a call on its clip.
+    let mut calls: BTreeMap<u16, String> = BTreeMap::new();
+    let mut rows: Vec<(u16, String, String, &'static str)> = vec![];
+    let mut writes: Vec<(String, Vec<u8>)> = vec![];
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for (id, sound) in &book.sounds {
+        let file = match media::file(sound) {
+            Ok(f) => f,
+            Err(why) => { notes.add(LEFT, format!("A sound could not be brought in: {why}."), format!("sound-{id}")); continue }
+        };
+        // A sound with no name is called after its number in the file.
+        let base = sound_names.get(id).and_then(|n| file_name(n).ok()).unwrap_or_else(|| format!("sound-{id}"));
+        // The game knows sounds by one name, over audio/ and music/ alike, so names do not clash.
+        let mut name = base.clone();
+        if !taken.insert(name.to_lowercase()) { for n in 2.. { name = format!("{base} {n}"); if taken.insert(name.to_lowercase()) { break } } }
+        // A sound over 20 seconds is a song, and songs belong in music/.
+        let folder = if file.seconds > 20.0 { "music" } else { "audio" };
+        let path = format!("{folder}/{name}.{}", file.end);
+        writes.push((path.clone(), file.bytes));
+        calls.insert(*id, name.clone());
+        rows.push((*id, name, path, if sound_names.contains_key(id) { "export" } else { "number" }));
+    }
+
     let mut scene = maker.scene(0, &title, own.remove(&0), &mut notes);
     scene.background = movie.header.background_color().map_or("#ffffff".into(), css);
+    sounds_on(&mut scene, &book.lines[&0], &calls, &sound_classes, "main", &mut notes);
     let mut made = vec![(MAIN.to_owned(), scene)];
-    for (id, path) in &files { made.push((path.clone(), maker.scene(*id, names[id].place.rsplit('/').next().unwrap_or(""), own.remove(id), &mut notes))); }
+    for (id, path) in &files { let mut scene = maker.scene(*id, names[id].place.rsplit('/').next().unwrap_or(""), own.remove(id), &mut notes); sounds_on(&mut scene, book.lines.get(id).unwrap_or(&Line::default()), &calls, &sound_classes, &called(*id), &mut notes); made.push((path.clone(), scene)); }
 
     let sheets = older.map(|o| {
         let link = |id: &u16| names.get(id).map(|n| Link { id: *id, clip: n.place.clone() });
@@ -240,9 +276,10 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
         let _ = writeln!(list, "{id},{},{from},{},{},{},{},{}{script}", quote(&name), sort.word().to_lowercase(), quote(&path), quote(&looks.get(&path).cloned().unwrap_or_else(|| line.map_or(1, |l| l.frames.len()).to_string())), quote(&labels), used.get(&path).unwrap_or(&0));
     }
 
+    for (id, name, path, from) in &rows { let _ = writeln!(list, "{id},{},{from},sound,{},,,0", quote(name), quote(path)); }
+
     let as3 = movie.header.is_action_script_3();
     if as3 { notes.add(SCRIPTS, "Scripts of ActionScript 3 are not read, so which clips stop, and where, is not known: they all play on.", "the whole game"); }
-    if book.sounds > 0 { notes.add(LEFT, format!("Sounds: {}. They are left out for now.", book.sounds), "the whole game"); }
     let version = if as3 { 3 } else if head.version >= 7 || movie.tags.iter().any(|t| matches!(t, Tag::DoInitAction { .. })) { 2 } else { 1 };
     let first = format!("ActionScript {version}, Flash {}, {} frames a second, {} by {}, {} symbols", head.version, (rate * 100.0).round() / 100.0, stage[0], stage[1], book.sorts.len() + book.others.len());
     let count = |s: Sort| clips.iter().filter(|c| c.1 == s).count();
@@ -257,12 +294,15 @@ pub fn game(file: &str, folder: &str, components: bool, older: Option<&Old>, mor
     if parts > 0 { kinds.push(format!("Flash's own components: {parts} symbols left out")); }
     if !book.others.is_empty() { kinds.push(format!("Changing texts, pictures and videos: {} left out", book.others.len())); }
 
-    let mut about = String::from("This is material for making the game anew, not a copy that runs. `library.csv` lists every symbol with its number in the `.swf`, its file, and how many clips and scenes use it. One that nothing uses is placed by the old game's code.");
+    let mut about = String::from("This is material for making the game anew, not a copy that runs. `library.csv` lists every symbol and sound with its number in the `.swf`, its file, and how many clips and scenes use it. One that nothing uses is placed by the old game's code.");
     about += "\n\n`names.csv` lists what each clip is called and how that is known. Write a name into the column `name`, with `/` for folders, and `strobe import-swf --again <this project>` gives the clip that name everywhere. `pictures/names.png` shows the clips that have only a number.";
     if !found.is_empty() { about += "\n\n`choices.csv` lists clips whose frames are looks to choose from. The ones with `yes` have one frame and a setting. Change `choice` to `yes` or `no`, give the `options` other names, or write one word under `setting` for clips that are chosen together, such as clothes for body and arms. `--again` follows this list too."; }
     if let Some(s) = &sheets { let _ = write!(about, "\n\n{}", s.about()); }
     let project = fresh(folder)?;
     let name = begin(&project, &title)?;
+    // The sounds, as files of their own.
+    let root = Path::new(folder);
+    for (path, bytes) in &writes { std::fs::create_dir_all(root.join(path.rsplit_once('/').map_or("", |(d, _)| d))).and_then(|()| std::fs::write(root.join(path), bytes)).map_err(|e| format!("{path}: {e}"))?; }
     for a in book.movie.art.values() { for (file, text) in a.files.iter().zip(&a.text).filter(|(f, _)| used.contains_key(*f)) { project.add(file, text)?; } }
     for (path, s) in &made { project.add(path, &scene_text::write(path, s, &Default::default()))?; }
     project.add(LIST, &list)?;

@@ -51,6 +51,8 @@ bin/hidden <command>                     # runs a command whose windows nobody s
 
 `bin/dev` starts the app on the person's screen and `bin/ship` publishes a version: both are for the person. A new script goes into `bin/`, without an ending in its name, and says at its top what it does.
 
+A full `bin/test` (and so `.dangle/hooks/gate`) takes about 35 minutes, mostly the window tests. When a command tool has a timeout, give it at least 3600 seconds, or run it in the background and poll; 30 minutes cuts it off.
+
 **Do not open windows on the user's screen.** Put `bin/hidden` before anything that opens one, such as `bin/hidden nsh test --target linux App.test.tsx`. It runs on a screen nobody sees (it needs `sway`, and `wtype` for a real key), and screenshots work as usual. `bin/test` does this by itself. `STROBE_SHOW=1` shows the windows.
 
 The first window build compiles the native part and takes about ten minutes. Later ones are quick. Set `STROBE_MUTE=1` whenever you start the app or its tests yourself, and `STROBE_PROJECT=<copy of a project>` so you never write to the example.

@@ -217,3 +217,5 @@ keymap.bind("mod+shift+7", () => void Studio.write("hold-a-key.txt", ""), { when
 keymap.bind("mod+shift+5", () => void rounds(100).then(() => tell("A hundred games")), { when: "always", overFocused: true });
 // The older project that bin/test puts beside this one. It is opened as from the menu, without the system's dialog.
 keymap.bind("mod+shift+8", () => void openProject(`${project()?.root}-old`), { when: "always", overFocused: true });
+// The small tactics game that bin/test puts beside this one, for the battle test in Play.test.tsx.
+keymap.bind("mod+shift+9", () => void openProject(`${project()?.root}/../small-tactics`), { when: "always", overFocused: true });

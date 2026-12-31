@@ -7,11 +7,12 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export PATH="$HOME/.local/bin:$PATH"
-engine=1 window=1 files=()
+engine=1 window=1 files=() filter=() filtered=0
 for a in "$@"; do
   case "$a" in
     engine) window="" ;;
     window) engine="" ;;
+    --filter=?*) filtered=1; filter+=("--filter=${a#--filter=}") ;;
     *) a=${a%.test.tsx}
        [ -f "$a.test.tsx" ] || { echo "There is no $a.test.tsx. There are: engine, window, $(ls ./*.test.tsx | sed 's|^\./||; s|\.test\.tsx$||' | paste -sd, | sed 's/,/, /g')" >&2; exit 1; }
        engine="" files+=("$a.test.tsx") ;;
@@ -38,6 +39,8 @@ base64 -d >"$work/project/library/pictures/ball.png" <<<'iVBORw0KGgoAAAANSUhEUgA
 base64 -d >"$work/project/library/pictures/area.png" <<<'iVBORw0KGgoAAAANSUhEUgAABLAAAAOEAQMAAACLo1q5AAAABlBMVEX///87gvYgl3TvAAACK0lEQVR42u3OMQEAAAgDoGn/zlrB0wMSUJOPOlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpHC7TkCAeYMFbMAAAAAElFTkSuQmCC'
 # An older project beside it, for Play.test.tsx.
 cp -r examples/first-bounce "$work/project-old"
+# The small tactics game beside it, for Play.test.tsx to open and press in.
+cp -r examples/small-tactics "$work/small-tactics"
 rm "$work/project-old/strobe.yaml"
 printf '{"strobe": 1, "name": "An older film", "kept": [1.0]}\n' >"$work/project-old/strobe.json"
 # Each start of the window remembers things in a folder of its own, all of them in here.
@@ -50,7 +53,7 @@ if [ ${#files[@]} -gt 0 ]; then
 else
   run=( *.test.tsx )
 fi
-TMPDIR="$work/tmp" STROBE_STATE=fresh STROBE_MUTE=1 STROBE_COMMANDS_OUT="$work/window.json" STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${run[@]+"${run[@]}"}
+TMPDIR="$work/tmp" STROBE_STATE=fresh STROBE_MUTE=1 STROBE_COMMANDS_OUT="$work/window.json" STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${filter[@]+"${filter[@]}"} ${run[@]+"${run[@]}"}
 # The engine knows the window's commands from a copy of what the window says about itself.
 copy=crates/strobe-core/src/window.json
 if ! diff -u "$copy" "$work/window.json"; then
@@ -59,8 +62,9 @@ if ! diff -u "$copy" "$work/window.json"; then
   echo "  cp .nsh/window.json $copy" >&2
   exit 1
 fi
-# The window changed a scene that has comments, and kept them.
-if [ -z "${files[*]-}" ] || [[ " ${files[*]} " == *" Play.test.tsx "* ]]; then
+# The window changed a scene that has comments, and kept them. Only when the whole file ran, since a filtered run
+# leaves the scenes it would have changed untouched.
+if [ "$filtered" = 0 ] && { [ -z "${files[*]-}" ] || [[ " ${files[*]} " == *" Play.test.tsx "* ]]; }; then
   grep -q '# Written by hand' "$work/project/scenes/hill.scene.yaml"
   grep -q 'name: sun, x: 100, .*src: library/Sun.clip.yaml} # in the morning' "$work/project/scenes/hill.scene.yaml"
   grep -q '{id: shape-1, kind: rect' "$work/project/scenes/hill.scene.yaml"

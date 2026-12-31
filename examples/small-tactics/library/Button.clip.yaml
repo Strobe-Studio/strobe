@@ -1,0 +1,28 @@
+strobe: 1
+name: Button
+size: [200, 56]
+fps: 24
+length: 3
+resize: pins
+labels:
+  - {at: 1, name: up}
+  - {at: 2, name: over}
+  - {at: 3, name: down}
+settings:
+  - {name: label, type: text, value: Button}
+layers:
+  - id: layer-1
+    name: Button
+    keys:
+      - at: 1
+        shapes:
+          - {id: back, kind: rect, x: 0, y: 0, w: 200, h: 56, fill: "#ffcf3f", pin: [left, right, top, bottom]}
+          - {id: word, kind: text, x: 0, y: 0, w: 200, h: 56, text: "{label}", fill: "#1f2430", pin: [left, right, top, bottom]}
+      - at: 2
+        shapes:
+          - {id: back, kind: rect, x: 0, y: 0, w: 200, h: 56, fill: "#ffe08a", pin: [left, right, top, bottom]}
+          - {id: word, kind: text, x: 0, y: 0, w: 200, h: 56, text: "{label}", fill: "#1f2430", pin: [left, right, top, bottom]}
+      - at: 3
+        shapes:
+          - {id: back, kind: rect, x: 0, y: 3, w: 200, h: 53, fill: "#e0a800", pin: [left, right, top, bottom]}
+          - {id: word, kind: text, x: 0, y: 3, w: 200, h: 53, text: "{label}", fill: "#1f2430", pin: [left, right, top, bottom]}

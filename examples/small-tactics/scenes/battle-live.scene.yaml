@@ -1,0 +1,29 @@
+strobe: 1
+name: Battle-live
+size: [1280, 720]
+fps: 24
+length: 6000
+background: "#1f2430"
+settings:
+  - {name: message, type: text, value: "Your turn"}
+  - {name: endText, type: text, value: ""}
+layers:
+  - id: layer-ground
+    name: Ground
+    keys:
+      - at: 1
+        shapes:
+          - {id: map, kind: map, name: ground, x: 0, y: 0, w: 1280, h: 720, src: levels/battle.map.yaml}
+  - id: layer-hud
+    name: Hud
+    keys:
+      - at: 1
+        shapes:
+          - {id: turnText, kind: text, x: 440, y: 14, w: 400, h: 36, text: "{message}", fill: "#fde7c3", letters: {size: 24, align: center}, fit: shrink}
+          - {id: bar-ally-1, name: barAlly1, kind: rect, x: 0, y: 0, w: 40, h: 6, fill: "#22c55e", opacity: 0}
+          - {id: bar-ally-2, name: barAlly2, kind: rect, x: 0, y: 0, w: 40, h: 6, fill: "#22c55e", opacity: 0}
+          - {id: bar-enemy-1, name: barEnemy1, kind: rect, x: 0, y: 0, w: 40, h: 6, fill: "#ef4444", opacity: 0}
+          - {id: bar-enemy-2, name: barEnemy2, kind: rect, x: 0, y: 0, w: 40, h: 6, fill: "#ef4444", opacity: 0}
+          - {id: endTurn, kind: clip, name: endTurnButton, x: 1044, y: 640, w: 200, h: 56, src: library/Button.clip.yaml, set: {label: "End turn"}, press: {call: endTurn}}
+          - {id: banner, kind: text, x: 340, y: 280, w: 600, h: 90, text: "{endText}", fill: "#fde7c3", letters: {size: 54, align: center}, fit: shrink}
+          - {id: again, kind: clip, name: againButton, x: 540, y: 420, w: 200, h: 56, src: library/Button.clip.yaml, set: {label: "Again"}, press: {call: again}, opacity: 0}

@@ -76,6 +76,13 @@ async function read(app: App, png: Uint8Array, to: { x: number; y: number }, win
   return { width, height, at: (x, y) => [...out.subarray((y * width + x) * channels, (y * width + x) * channels + 3)] };
 }
 const isRed = ([r, g, b]: number[]) => Math.abs(r - 0xef) < 12 && Math.abs(g - 0x44) < 12 && Math.abs(b - 0x44) < 12;
+// The left arm of the Soldier clip, recoloured for the plan: purple, and nowhere else in the scene.
+const isArm = ([r, g, b]: number[]) => Math.abs(r - 0x8a) < 26 && Math.abs(g - 0x4a) < 26 && Math.abs(b - 0x9c) < 26;
+/** Whether the recoloured arm shows up anywhere near a place of the scene, over a little grid so a frame's offset does not matter. */
+function nearArm(look: { at: (x: number, y: number) => number[] }, x: number, y: number) {
+  for (let dx = -14; dx <= 14; dx += 4) for (let dy = -16; dy <= 16; dy += 4) if (isArm(look.at(x + dx, y + dy))) return true;
+  return false;
+}
 
 /** Looks at the game: the colour at a place of the scene, and where the red of a row begins and ends. */
 async function look(app: App, png: Uint8Array) {
@@ -565,6 +572,45 @@ test("an empty scene says that it is empty", async () => {
   await app.waitFor("text:nothing is still empty.");
   await app.screenshot(".nsh/shots/play-empty.png");
 }, 60000);
+
+// The small tactics game, pressed with a real pointer: a soldier, a tile and an enemy. The pictures are saved
+// for a person to look at; this test does not judge them by eye, it asserts what the game's own words say.
+test("a small tactics battle is pressed and played", async () => {
+  const app = await open("./src/try-play.tsx", large);
+  await app.waitFor("role:tab[game-design.md]");
+  // The small tactics game that bin/test puts beside this one, opened as from the menu, without the system's dialog.
+  await app.keyboard.press("mod+shift+9");
+  await app.waitFor("role:tab[battle-live]", { timeout: 30_000 });
+  // Play the battle.
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => step(app) > 2);
+  const first = await state(app);
+  expect([first.scene, first.trouble]).toEqual(["scenes/battle-live.scene.yaml", null]);
+
+  // Press a soldier: it is chosen, and blue tiles show where it may go.
+  await pressAt(app, 408, 316); // the body of ally-1
+  await reads(app, "chose ally-1");
+  const soldierShot = await app.screenshot(".nsh/shots/tactics-soldier.png");
+  // The left arm of the clip is recoloured purple; the picture shows it where the arm stands, at its first tile.
+  expect(nearArm(await look(app, soldierShot), 400, 315)).toBe(true);
+
+  // Press a tile one step from it: the soldier walks there.
+  await pressAt(app, 448, 392); // the tile one step east of ally-1
+  await reads(app, "walked ally-1");
+  await app.wait(1200); // let the walk finish, so the soldier stands on its new tile
+  const tileShot = await app.screenshot(".nsh/shots/tactics-tile.png");
+  // The recoloured arm shows up again, one tile further on.
+  expect(nearArm(await look(app, tileShot), 432, 331)).toBe(true);
+
+  // Press an enemy: the chosen one turns to it. It is out of range at the start, so nothing is shot yet.
+  await pressAt(app, 800, 252); // the body of enemy-1
+  await app.wait(300);
+  await app.screenshot(".nsh/shots/tactics-enemy.png");
+
+  // The game went on without trouble.
+  const last = await state(app);
+  expect([last.scene, last.trouble, last.error]).toEqual(["scenes/battle-live.scene.yaml", null, null]);
+}, 120_000);
 
 // The last one: every start writes the files afresh, and bin/test looks at what this one saved.
 test("a YAML scene is shown, changed, saved and played", async () => {

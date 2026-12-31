@@ -130,60 +130,60 @@ layers:
     keys:
       - at: 1
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 13
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 18
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 24, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 24, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 24
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 25
         tween: out
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 29
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 37
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 48
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#46543f", opacity: 0.12}
+          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#8a4a9c", opacity: 0.12}
       - at: 49
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 61
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 66
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 24, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 24, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 72
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 73
         tween: out
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 77
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 85
         tween: smooth
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#46543f"}
+          - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 96
         shapes:
-          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#46543f", opacity: 0.12}
+          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#8a4a9c", opacity: 0.12}
   - id: body
     name: Body
     keys:

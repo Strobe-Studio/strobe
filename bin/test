@@ -42,7 +42,15 @@ rm "$work/project-old/strobe.yaml"
 printf '{"strobe": 1, "name": "An older film", "kept": [1.0]}\n' >"$work/project-old/strobe.json"
 # Each start of the window remembers things in a folder of its own, all of them in here.
 mkdir "$work/tmp"
-TMPDIR="$work/tmp" STROBE_STATE=fresh STROBE_MUTE=1 STROBE_COMMANDS_OUT="$work/window.json" STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${files[@]+"${files[@]}"}
+# Name the window tests here. Given no path nsh looks through the whole folder and tries to build
+# the examples' rule tests too; those are for strobe test and nsh has no node:assert/strict.
+run=()
+if [ ${#files[@]} -gt 0 ]; then
+  run=("${files[@]}")
+else
+  run=( *.test.tsx )
+fi
+TMPDIR="$work/tmp" STROBE_STATE=fresh STROBE_MUTE=1 STROBE_COMMANDS_OUT="$work/window.json" STROBE_PROJECT="$work/project" bin/hidden nsh test --target linux ${run[@]+"${run[@]}"}
 # The engine knows the window's commands from a copy of what the window says about itself.
 copy=crates/strobe-core/src/window.json
 if ! diff -u "$copy" "$work/window.json"; then

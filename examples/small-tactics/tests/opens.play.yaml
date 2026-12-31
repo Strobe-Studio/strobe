@@ -1,0 +1,5 @@
+# The scene opens: the battle starts with no winner, and the map and soldiers are made.
+scene: battle
+steps:
+  - wait: 30
+  - expect: battle.winner == null

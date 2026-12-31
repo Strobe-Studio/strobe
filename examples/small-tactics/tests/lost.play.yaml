@@ -1,0 +1,12 @@
+# A whole battle that is lost: the allies are disarmed, so they can never shoot, and the enemy side wins.
+# The battle is played to the end, and each run twice gives the same, for the seed is fixed.
+scene: battle
+seed: 7
+data:
+  soldiers:
+    - {id: ally-1, gun: none}
+    - {id: ally-2, gun: none}
+steps:
+  - until: battle.winner != null
+    most: 400
+  - expect: battle.winner == enemy

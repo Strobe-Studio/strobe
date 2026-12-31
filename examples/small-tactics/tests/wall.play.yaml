@@ -1,0 +1,15 @@
+# An enemy behind a wall cannot be hit: the ally with a rifle stands one side of the wall and the enemy the
+# other, so the ally takes its turn but the shot never comes. The control in shot.play.yaml shows the same
+# ally does hurt an enemy with no wall between.
+scene: battle
+seed: 7
+data:
+  soldiers:
+    - {id: ally-1, col: 7, row: 3, gun: rifle}
+    - {id: enemy-1, col: 7, row: 5, gun: none}
+    - {id: ally-2, col: 0, row: 9, gun: none}
+    - {id: enemy-2, col: 10, row: 0, gun: none}
+steps:
+  - wait: 6
+  - expect: battle.side == enemy
+  - expect: battle.soldiers.2.health == 10

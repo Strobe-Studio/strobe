@@ -1,0 +1,15 @@
+# A shot at a fixed seed takes the damage of the table: the ally with a rifle stands two cells from an enemy
+# with no wall between, so the rifle's four damage comes off its health. This is the control for wall.play.yaml:
+# the same ally with the same gun does hurt an enemy when the wall is not there.
+scene: battle
+seed: 7
+data:
+  soldiers:
+    - {id: ally-1, col: 5, row: 5, gun: rifle}
+    - {id: enemy-1, col: 5, row: 7, gun: none}
+    - {id: ally-2, col: 0, row: 9, gun: none}
+    - {id: enemy-2, col: 10, row: 0, gun: none}
+steps:
+  - wait: 6
+  - expect: battle.side == enemy
+  - expect: battle.soldiers.2.health == 6

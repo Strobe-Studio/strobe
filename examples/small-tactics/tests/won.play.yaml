@@ -1,0 +1,8 @@
+# A whole battle that is won: with the map as it is and the seed fixed, the ally side wins. The battle is
+# played to the end, and each run twice gives the same, for the seed is fixed.
+scene: battle
+seed: 7
+steps:
+  - until: battle.winner != null
+    most: 300
+  - expect: battle.winner == ally

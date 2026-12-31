@@ -1,0 +1,13 @@
+strobe: 1
+name: Battle
+size: [1280, 720]
+fps: 24
+length: 6000
+background: "#1f2430"
+layers:
+  - id: layer-1
+    name: Ground
+    keys:
+      - at: 1
+        shapes:
+          - {id: map, kind: map, name: ground, x: 0, y: 0, w: 1280, h: 720, src: levels/battle.map.yaml}

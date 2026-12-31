@@ -1,0 +1,9 @@
+# The enemy's turn: the side flips after each turn, so the ally acts first and then the enemy, and a whole
+# round counts one turn. Each run twice gives the same, for the seed is fixed.
+scene: battle
+steps:
+  - wait: 6
+  - expect: battle.side == enemy
+  - wait: 6
+  - expect: battle.side == ally
+  - expect: battle.turn == 1

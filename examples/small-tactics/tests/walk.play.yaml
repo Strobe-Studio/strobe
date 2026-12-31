@@ -1,0 +1,8 @@
+# A soldier walks to a tile: the ally at the bottom walks up the map towards the nearest foe, and a
+# soldier that begins in range of none does not stay where it began.
+scene: battle
+seed: 7
+steps:
+  - wait: 12
+  - expect: battle.soldiers.0.row < 9
+  - expect: battle.soldiers.0.col > 2

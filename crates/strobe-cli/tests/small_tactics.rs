@@ -46,6 +46,28 @@ fn the_map_is_an_iso_battlefield() {
     assert_eq!(soldiers, 4, "two of ours and two enemies stand on it");
 }
 
+/// The rules, the enemy and the battles pass the way `strobe test` runs them: the check says nothing, the rule tests
+/// in logic/ pass, and the play scripts in tests/ play.
+#[test]
+fn the_rules_and_battles_pass() {
+    let project = open();
+    let what = What::default();
+    let tested = run(&project, &what, &mut |_| {});
+    let mut says: Vec<String> = vec![];
+    if let Some(found) = &tested.check {
+        says.extend(found.iter().map(|f| format!("check: {f}")));
+    }
+    if let Some(rules) = &tested.rules {
+        says.extend(rules.failed.iter().map(|f| format!("{}:{} {}: {}", f.path, f.line, f.name, f.says)));
+    }
+    if let Some(play) = &tested.play {
+        for p in &play.failed {
+            says.extend(p.wrong.iter().map(|w| format!("{}:{} {}", w.path, w.line, w.says)));
+        }
+    }
+    assert!(tested.ok, "the tests did not pass:\n{}", says.join("\n"));
+}
+
 /// The guns table is there, with a row for each gun the soldier can hold.
 #[test]
 fn the_guns_table_is_there() {

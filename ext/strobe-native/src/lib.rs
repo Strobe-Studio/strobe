@@ -238,6 +238,22 @@ impl Studio {
     /// Forgets how a map was looked at.
     pub fn map_close(path: String) { map::close(&path); }
 
+    /// Opens the editor of a map, and answers with its state: { path, name, size, view, layers, layer, tool, tile,
+    /// canUndo, canRedo, dirty, conflict, revision, zoom, middle, room, grid, overlay, pointer, selection }. layers are
+    /// { id, name, hidden, locked, count }, the front one first. pointer is the cell under the pointer, with its height
+    /// and tiles, or null. selection is { from, to } or null. The state stays in the engine; no rows of cells are sent.
+    pub fn map_edit_open(path: String) -> Result<String, String> { map::edit_state(&project()?, &path).map(|s| s.to_string()) }
+
+    /// Reads the state of the editor of a map, opening it if it is not. The same answer as mapEditOpen.
+    pub fn map_edit_state(path: String) -> Result<String, String> { map::edit_state(&project()?, &path).map(|s| s.to_string()) }
+
+    /// Runs one command of the editor, as JSON: see MapCommand in maps.rs of strobe-core — a tool, a tile in hand, a
+    /// pointer, a view, a copy or a paste, an undo or a redo, a save, and so on. Answers as mapEditOpen does.
+    pub fn map_edit_do(path: String, what: String) -> Result<String, String> { map::edit_do(&project()?, &path, &what).map(|s| s.to_string()) }
+
+    /// Forgets the editor of a map. Refuses while it has changes that are not saved, as mapClose does.
+    pub fn map_edit_close(path: String) -> Result<(), String> { map::close_editor(&path) }
+
     /// Makes a document called this, and answers with its path.
     pub fn add_doc(name: String) -> Result<String, String> {
         let path = format!("docs/{}.md", strobe_core::project::slug(&name)?);

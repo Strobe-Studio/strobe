@@ -164,3 +164,56 @@ test("a broken map opens as text, with its line", async () => {
   await app.press(button("Map"));
   await app.waitFor("id:map");
 }, 60000);
+
+type EditorState = Record<string, any>;
+
+/** Opens the editor of the example map, puts the grid on and a tile in hand, and gives the state after them. */
+async function editHill(app: App) {
+  await tried(app, { mapeditopen: HILL });
+  await tried(app, { mapedit: HILL, command: { do: "show", grid: true, overlay: null } });
+  return await tried<EditorState>(app, { mapedit: HILL, command: { do: "hold", tile: "grass" } });
+}
+
+test("the map editor carries its state, and the view draws its overlays over the map", async () => {
+  const app = await start();
+  await openMap(app);
+  const first = await editHill(app);
+  // What 930's state sends, and nothing more: no rows of cells cross the door.
+  expect(first.name).toBe("Hill");
+  expect(first.size).toEqual([8, 5]);
+  expect(first.tool).toBe("pencil");
+  expect(first.tile).toBe("grass");
+  expect(first.grid).toBe(true);
+  expect(first.canUndo).toBe(false);
+  expect(first.canRedo).toBe(false);
+  expect(first.dirty).toBe(false);
+  expect(first.conflict).toBe(false);
+  expect(first.layers.map((l: EditorState) => l.id)).toEqual(["things", "ground"]);
+  expect(first.layers[0].count).toBeGreaterThan(0);
+  expect(JSON.stringify(first).length).toBeLessThan(4000);
+  // The pointer over a cell on the hill: the state says that cell and its height, not the cell behind.
+  await app.hover("id:map");
+  await app.wait(500);
+  const pointed = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(pointed.pointer).not.toBeNull();
+  expect(typeof pointed.pointer.column).toBe("number");
+  expect(typeof pointed.pointer.row).toBe("number");
+  expect(typeof pointed.pointer.height).toBe("number");
+  expect(pointed.pointer.tiles.length).toBeGreaterThan(0);
+  await shot(app, "map-editor");
+}, 60000);
+
+test("the map editor's pictures for a person, at two sizes", async () => {
+  const big = await start({ width: 1500, height: 920 });
+  await openMap(big);
+  await editHill(big);
+  await big.hover("id:map");
+  await big.wait(500);
+  await shot(big, "map-editor-large");
+  const little = await start({ width: 1000, height: 640 });
+  await openMap(little);
+  await editHill(little);
+  await little.hover("id:map");
+  await little.wait(500);
+  await shot(little, "map-editor-small");
+}, 60000);

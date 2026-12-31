@@ -16,10 +16,14 @@ strobe-core = { path = "../../crates/strobe-core" }
 strobe-export = { path = "../../crates/strobe-export" }
 strobe-game = { path = "../../crates/strobe-game", features = ["quick"] }
 strobe-gpu = { path = "../../crates/strobe-gpu" }
+# For the map editor's overlays: the tiles, the views and what stands over a map.
+strobe-map = { path = "../../crates/strobe-map" }
 strobe-player = { path = "../../crates/strobe-player" }
 strobe-sound = { path = "../../crates/strobe-sound" }
 strobe-table = { path = "../../crates/strobe-table" }
 getrandom = "0.4"
+# For drawing the map editor's lines over the map.
+lyon = "1"
 nsh-core = "0.11.1"
 nsh-gpu = "0.11.1"
 serde = { version = "1", features = ["derive"] }

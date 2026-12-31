@@ -35,6 +35,8 @@ export function pointAt(at: typeof pointer) {
   pointer = at;
   const cell = at && (attempt(() => JSON.parse(Studio.mapAt(at.path, at.x, at.y))) as Cell | null | undefined);
   under.set(at && cell ? { path: at.path, cell } : null);
+  // The editor of this map, if it is open, follows the pointer too, so its overlay is drawn where the pointer is.
+  if (at) syncEditorPointer(at.path, at.x, at.y);
 }
 
 function take(told: string | null | undefined) {
@@ -103,3 +105,55 @@ export function endFrom(): boolean {
   askMap(path, { do: "show", column: null });
   return true;
 }
+
+// ---- the map editor ----
+// What 930's state sends and the page draws with: the tool, the tile in hand, the layer drawn on, the selection, the
+// cell under the pointer and what may be done next. It stays in the engine; only this little crosses, never rows.
+
+/** One layer of the map being edited, the front one first. */
+export type EditorLayer = { id: string; name: string; hidden: boolean; locked: boolean; count: number };
+/** The cell under the pointer while editing: where it is, how high, the tiles standing in it, the objects over it. */
+export type EditorCell = { column: number; row: number; height: number; tiles: { layer: string; tile: string }[]; objects: string[] };
+export type EditorState = {
+  path: string; name: string; size: [number, number]; view: { kind: string; size: [number, number]; up: number };
+  /** The front one first. */ layers: EditorLayer[]; layer: string | null;
+  tool: string; tile: string | null;
+  selection: { from: [number, number]; to: [number, number] } | null;
+  pointer: EditorCell | null;
+  canUndo: boolean; canRedo: boolean; dirty: boolean; conflict: boolean; revision: number;
+  zoom: number; middle: [number, number]; room: [number, number]; grid: boolean; overlay: string | null;
+};
+const editorStates = signal<Record<string, EditorState>>({}, { equals: alike });
+export const editorOf = (path: string): EditorState | undefined => editorStates()[path];
+
+function takeEditor(told: string | null | undefined): EditorState | undefined {
+  if (!told) return undefined;
+  const s = JSON.parse(told) as EditorState;
+  batch(() => {
+    editorStates.update((all) => ({ ...all, [s.path]: s }));
+    mapRevision.update((n) => n + 1);
+  });
+  return s;
+}
+
+/** Opens the editor of a map and reads its state. */
+export const openEditor = (path: string) => attempt(() => takeEditor(Studio.mapEditOpen(path)));
+/** Reads the state of the editor of a map, opening it if it is not. */
+export const readEditor = (path: string) => attempt(() => takeEditor(Studio.mapEditState(path)));
+/** Runs one command of the editor. See MapCommand in maps.rs of strobe-core. */
+export const editMap = (path: string, command: Record<string, unknown>) => attempt(() => takeEditor(Studio.mapEditDo(path, JSON.stringify(command))));
+/** The state the editor of a map now has, for the tests that drive it through the door. */
+export const editorTake = takeEditor;
+/** Keeps the editor's pointer where the viewer's is, so the overlay is drawn under the pointer. Does nothing when the
+ * editor of this map is not open. The room is the one the view is shown in, so picking and drawing agree. */
+function syncEditorPointer(path: string, x: number, y: number) {
+  const e = editorOf(path);
+  if (!e) return;
+  const room = rooms[path];
+  editMap(path, { do: "pointer", phase: "hover", x, y, w: room?.w ?? e.room[0], h: room?.h ?? e.room[1] });
+}
+/** Forgets the editor of a map. */
+export const closeEditor = (path: string) => {
+  attempt(() => Studio.mapEditClose(path));
+  editorStates.update((all) => Object.fromEntries(Object.entries(all).filter(([p]) => p !== path)));
+};

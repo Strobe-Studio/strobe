@@ -499,6 +499,22 @@ impl MapFile {
         out
     }
 
+    /// The tiles this map is read with, for drawing what stands over it.
+    pub fn tiles(&self) -> &strobe_map::TileSet { &self.tiles }
+
+    /// Puts the view where the one that draws it is, so that picking and drawing agree.
+    pub fn set_view(&mut self, middle: [f32; 2], zoom: f32) {
+        self.middle = [middle[0], middle[1]];
+        self.zoom = zoom;
+        self.whole = false;
+    }
+
+    /// The room the view is shown in, in points.
+    pub fn room(&self) -> [f32; 2] { self.room }
+
+    /// The middle and the zoom the view shows now.
+    pub fn view_now(&self) -> ([f32; 2], f32) { self.view() }
+
     /// The layer a change draws on: the one named, or the top one.
     fn layer(&self) -> Result<String, String> {
         if let Some(id) = &self.layer {
@@ -727,7 +743,7 @@ impl MapFile {
             "name": map.name,
             "size": map.size,
             "view": { "kind": map.view.kind, "size": map.view.size, "up": map.view.up },
-            "layers": map.layers.iter().map(|l| json!({ "id": l.id, "name": l.called(), "hidden": l.hidden, "locked": l.locked, "count": l.count() })).collect::<Vec<_>>(),
+            "layers": map.layers.iter().rev().map(|l| json!({ "id": l.id, "name": l.called(), "hidden": l.hidden, "locked": l.locked, "count": l.count() })).collect::<Vec<_>>(),
             "layer": self.layer,
             "tool": self.tool,
             "tile": self.tile,

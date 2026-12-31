@@ -391,6 +391,10 @@ impl Look {
     /// The place in the middle of a view and the zoom.
     fn view(&self, room: P) -> (P, f32) { if self.whole { self.whole_in(self.ready.bounds, room, MARGIN, GROWN) } else { (self.middle, self.zoom) } }
 
+    /// The view that draws a room of `room` points: the middle in the map's own points, and the zoom. The same numbers
+    /// the picture uses for that room, so that a line drawn over the map lands on the right cell.
+    pub fn seen(&self, room: P) -> (P, f32) { self.view(room) }
+
     fn whole_in(&self, b: Rect, room: P, margin: f32, most: f32) -> (P, f32) {
         let zoom = [0, 1].map(|i| (room[i] - margin * 2.0).max(1.0) / (b[i + 2] - b[i]).max(1.0));
         let zoom = zoom[0].min(zoom[1]).min(most);

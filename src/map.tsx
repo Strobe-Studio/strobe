@@ -3,12 +3,18 @@ import { computed, effect, gpuView, pixelRatio, Scroll, signal, Text, untracked,
 import { Menu, MenuSeparator } from "nsh/base";
 import { keyOf } from "./commands";
 import { Icon } from "./icons";
-import { askMap, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, pointAt, roomFor, under } from "./map.ts";
+import { askMap, editorOf, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, pointAt, roomFor, under } from "./map.ts";
 import { setting } from "./settings";
 import { focusMode, nameOf } from "./tabs";
 import { Button, IconButton, Item, POPUP, RING } from "./ui";
 
-const Surface = gpuView<{ path: string; revision: number; ratio: number }>("strobe/map", { props: ["path", "revision", "ratio"] });
+const Surface = gpuView<{
+  path: string; revision: number; ratio: number;
+  /** The editor's overlays: the cell under the pointer, the grid, the overlay, the layer drawn on, the tool, the tile
+   * in hand and the selection. They ask the view for a new picture. */
+  pointer: [number, number] | null; grid: boolean; overlay: string | null; layer: string | null; tool: string; tile: string | null;
+  selection: [[number, number], [number, number]] | null;
+  }>("strobe/map", { props: ["path", "revision", "ratio", "pointer", "grid", "overlay", "layer", "tool", "tile", "selection"] });
 const ROW = 26;
 
 /** What is wrong, over the text or over the last map that could be read. */
@@ -83,6 +89,11 @@ function Legend(props: { path: string }) {
 
 function Canvas(props: { path: string }) {
   let area: ViewRef | undefined;
+  /** What the editor of this map says, for the overlays the view draws over it. */
+  const editor = computed(() => editorOf(props.path));
+  /** The cell under the pointer and the selection, as the view wants them. */
+  const pointerProp = computed(() => { const e = editorOf(props.path); return e?.pointer ? ([e.pointer.column, e.pointer.row] as [number, number]) : null; });
+  const selectionProp = computed(() => { const e = editorOf(props.path); return e?.selection ? ([e.selection.from, e.selection.to] as [[number, number], [number, number]]) : null; });
   /** Space is held, so the pointer moves the map. */
   const space = signal(false);
   let last: { x: number; y: number } | null = null;
@@ -137,7 +148,19 @@ function Canvas(props: { path: string }) {
       onTouchEnd={() => (dragging = false)}
       onTouchCancel={() => (dragging = false)}
     >
-      <Surface class="flex-1 min-h-0" path={props.path} revision={mapRevision()} ratio={ratio()} />
+      <Surface
+        class="flex-1 min-h-0"
+        path={props.path}
+        revision={mapRevision()}
+        ratio={ratio()}
+        pointer={pointerProp()}
+        grid={editor()?.grid ?? false}
+        overlay={editor()?.overlay ?? null}
+        layer={editor()?.layer ?? null}
+        tool={editor()?.tool ?? ""}
+        tile={editor()?.tile ?? null}
+        selection={selectionProp()}
+      />
     </View>
   );
 }

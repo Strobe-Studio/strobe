@@ -27,6 +27,7 @@ pub use editor::{Command, Drawing, Editor, fit};
 pub use history::History;
 pub use live::Live;
 pub use look::Look;
+pub use maps::{MapFile, Maps};
 pub use project::Project;
 pub use saves::Saves;
 pub use scenes::Scenes;

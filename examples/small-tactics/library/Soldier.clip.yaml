@@ -32,12 +32,8 @@ layers:
         shapes:
           - {id: legL, kind: rect, x: 22, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: legL, kind: rect, x: 22, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
-      - at: 48
-        shapes:
-          - {id: legL, kind: rect, x: 22, y: 82, w: 9, h: 32, fill: "#3a3f3a", opacity: 0.12}
       - at: 49
         shapes:
           - {id: legL, kind: rect, x: 22, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
@@ -60,12 +56,8 @@ layers:
         shapes:
           - {id: legL, kind: rect, x: 22, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: legL, kind: rect, x: 22, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
-      - at: 96
-        shapes:
-          - {id: legL, kind: rect, x: 22, y: 82, w: 9, h: 32, fill: "#3a3f3a", opacity: 0.12}
   - id: legR
     name: Leg right
     keys:
@@ -91,12 +83,8 @@ layers:
         shapes:
           - {id: legR, kind: rect, x: 33, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: legR, kind: rect, x: 33, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
-      - at: 48
-        shapes:
-          - {id: legR, kind: rect, x: 33, y: 82, w: 9, h: 32, fill: "#3a3f3a", opacity: 0.12}
       - at: 49
         shapes:
           - {id: legR, kind: rect, x: 33, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
@@ -119,12 +107,8 @@ layers:
         shapes:
           - {id: legR, kind: rect, x: 33, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: legR, kind: rect, x: 33, y: 52, w: 9, h: 32, fill: "#3a3f3a"}
-      - at: 96
-        shapes:
-          - {id: legR, kind: rect, x: 33, y: 82, w: 9, h: 32, fill: "#3a3f3a", opacity: 0.12}
   - id: armL
     name: Arm left
     keys:
@@ -150,12 +134,8 @@ layers:
         shapes:
           - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
-      - at: 48
-        shapes:
-          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#8a4a9c", opacity: 0.12}
       - at: 49
         shapes:
           - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
@@ -178,12 +158,8 @@ layers:
         shapes:
           - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: armL, kind: rect, x: 12, y: 22, w: 8, h: 26, fill: "#8a4a9c"}
-      - at: 96
-        shapes:
-          - {id: armL, kind: rect, x: 12, y: 52, w: 8, h: 26, fill: "#8a4a9c", opacity: 0.12}
   - id: body
     name: Body
     keys:
@@ -221,16 +197,10 @@ layers:
           - {id: body-red, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}}
           - {id: body-sand, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}}
       - at: 37
-        tween: smooth
         shapes:
           - {id: body-green, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#4a7c3f", tie: {show: look=green}}
           - {id: body-red, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}}
           - {id: body-sand, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}}
-      - at: 48
-        shapes:
-          - {id: body-green, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#4a7c3f", tie: {show: look=green}, opacity: 0.12}
-          - {id: body-red, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}, opacity: 0.12}
-          - {id: body-sand, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}, opacity: 0.12}
       - at: 49
         shapes:
           - {id: body-green, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#4a7c3f", tie: {show: look=green}}
@@ -265,16 +235,10 @@ layers:
           - {id: body-red, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}}
           - {id: body-sand, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}}
       - at: 85
-        tween: smooth
         shapes:
           - {id: body-green, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#4a7c3f", tie: {show: look=green}}
           - {id: body-red, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}}
           - {id: body-sand, kind: rect, x: 20, y: 20, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}}
-      - at: 96
-        shapes:
-          - {id: body-green, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#4a7c3f", tie: {show: look=green}, opacity: 0.12}
-          - {id: body-red, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#a33b3b", tie: {show: look=red}, opacity: 0.12}
-          - {id: body-sand, kind: rect, x: 20, y: 50, w: 24, h: 32, fill: "#c2a878", tie: {show: look=sand}, opacity: 0.12}
   - id: head
     name: Head
     keys:
@@ -300,12 +264,8 @@ layers:
         shapes:
           - {id: head, kind: ellipse, x: 24, y: 4, w: 16, h: 16, fill: "#e8b88a"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: head, kind: ellipse, x: 24, y: 4, w: 16, h: 16, fill: "#e8b88a"}
-      - at: 48
-        shapes:
-          - {id: head, kind: ellipse, x: 24, y: 34, w: 16, h: 16, fill: "#e8b88a", opacity: 0.12}
       - at: 49
         shapes:
           - {id: head, kind: ellipse, x: 24, y: 4, w: 16, h: 16, fill: "#e8b88a"}
@@ -328,12 +288,8 @@ layers:
         shapes:
           - {id: head, kind: ellipse, x: 24, y: 4, w: 16, h: 16, fill: "#e8b88a"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: head, kind: ellipse, x: 24, y: 4, w: 16, h: 16, fill: "#e8b88a"}
-      - at: 96
-        shapes:
-          - {id: head, kind: ellipse, x: 24, y: 34, w: 16, h: 16, fill: "#e8b88a", opacity: 0.12}
   - id: armR
     name: Arm right
     keys:
@@ -359,12 +315,8 @@ layers:
         shapes:
           - {id: armR, kind: rect, x: 44, y: 13, w: 8, h: 26, fill: "#46543f"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: armR, kind: rect, x: 44, y: 22, w: 8, h: 26, fill: "#46543f"}
-      - at: 48
-        shapes:
-          - {id: armR, kind: rect, x: 44, y: 52, w: 8, h: 26, fill: "#46543f", opacity: 0.12}
       - at: 49
         shapes:
           - {id: armR, kind: rect, x: 44, y: 22, w: 8, h: 26, fill: "#46543f"}
@@ -387,12 +339,8 @@ layers:
         shapes:
           - {id: armR, kind: rect, x: 44, y: 13, w: 8, h: 26, fill: "#46543f"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: armR, kind: rect, x: 44, y: 22, w: 8, h: 26, fill: "#46543f"}
-      - at: 96
-        shapes:
-          - {id: armR, kind: rect, x: 44, y: 52, w: 8, h: 26, fill: "#46543f", opacity: 0.12}
   - id: hand
     name: Hand
     keys:
@@ -418,12 +366,8 @@ layers:
         shapes:
           - {id: hand, kind: ellipse, x: 43, y: 37, w: 10, h: 10, fill: "#e8b88a"}
       - at: 37
-        tween: smooth
         shapes:
           - {id: hand, kind: ellipse, x: 43, y: 46, w: 10, h: 10, fill: "#e8b88a"}
-      - at: 48
-        shapes:
-          - {id: hand, kind: ellipse, x: 43, y: 76, w: 10, h: 10, fill: "#e8b88a", opacity: 0.12}
       - at: 49
         shapes:
           - {id: hand, kind: ellipse, x: 43, y: 46, w: 10, h: 10, fill: "#e8b88a"}
@@ -446,12 +390,8 @@ layers:
         shapes:
           - {id: hand, kind: ellipse, x: 43, y: 37, w: 10, h: 10, fill: "#e8b88a"}
       - at: 85
-        tween: smooth
         shapes:
           - {id: hand, kind: ellipse, x: 43, y: 46, w: 10, h: 10, fill: "#e8b88a"}
-      - at: 96
-        shapes:
-          - {id: hand, kind: ellipse, x: 43, y: 76, w: 10, h: 10, fill: "#e8b88a", opacity: 0.12}
   - id: gun
     name: Gun
     keys:
@@ -489,16 +429,10 @@ layers:
           - {id: gun-rifle, kind: rect, x: 43, y: 38, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}}
           - {id: gun-shotgun, kind: rect, x: 43, y: 37, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}}
       - at: 37
-        tween: smooth
         shapes:
           - {id: gun-pistol, kind: rect, x: 46, y: 47, w: 8, h: 4, fill: "#333333", tie: {show: gun=pistol}}
           - {id: gun-rifle, kind: rect, x: 43, y: 47, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}}
           - {id: gun-shotgun, kind: rect, x: 43, y: 46, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}}
-      - at: 48
-        shapes:
-          - {id: gun-pistol, kind: rect, x: 46, y: 77, w: 8, h: 4, fill: "#333333", tie: {show: gun=pistol}, opacity: 0.12}
-          - {id: gun-rifle, kind: rect, x: 43, y: 77, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}, opacity: 0.12}
-          - {id: gun-shotgun, kind: rect, x: 43, y: 76, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}, opacity: 0.12}
       - at: 49
         shapes:
           - {id: gun-pistol, kind: rect, x: 46, y: 47, w: 8, h: 4, fill: "#333333", tie: {show: gun=pistol}}
@@ -533,13 +467,7 @@ layers:
           - {id: gun-rifle, kind: rect, x: 43, y: 38, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}}
           - {id: gun-shotgun, kind: rect, x: 43, y: 37, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}}
       - at: 85
-        tween: smooth
         shapes:
           - {id: gun-pistol, kind: rect, x: 46, y: 47, w: 8, h: 4, fill: "#333333", tie: {show: gun=pistol}}
           - {id: gun-rifle, kind: rect, x: 43, y: 47, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}}
           - {id: gun-shotgun, kind: rect, x: 43, y: 46, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}}
-      - at: 96
-        shapes:
-          - {id: gun-pistol, kind: rect, x: 46, y: 77, w: 8, h: 4, fill: "#333333", tie: {show: gun=pistol}, opacity: 0.12}
-          - {id: gun-rifle, kind: rect, x: 43, y: 77, w: 16, h: 4, fill: "#333333", tie: {show: gun=rifle}, opacity: 0.12}
-          - {id: gun-shotgun, kind: rect, x: 43, y: 76, w: 12, h: 5, fill: "#333333", tie: {show: gun=shotgun}, opacity: 0.12}

@@ -281,6 +281,8 @@ impl Layer {
     pub fn legend(&self) -> &[(char, String)] { &self.legend }
     /// Which tile of the legend stands in a cell, counted row by row. None where it is empty.
     pub fn sign(&self, place: usize) -> Option<usize> { (*self.cells.get(place)? as usize).checked_sub(1) }
+    /// How many of its cells hold a tile.
+    pub fn count(&self) -> usize { self.cells.iter().filter(|n| **n > 0).count() }
     /// One for each cell, row by row, to read. 0 is empty, otherwise the place in the legend, from 1.
     #[cfg(feature = "edit")]
     pub(crate) fn cells(&self) -> &[u16] { &self.cells }

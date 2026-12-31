@@ -248,6 +248,9 @@ enum Step {
     Objects { before: Vec<Object>, after: Vec<Object> },
     /// The whole map before a resize, and the resize itself, since every cell of it moves.
     Whole { was: Box<Map>, size: [u32; 2], at: [i32; 2] },
+    /// The whole map before and after it was put in place of another, since a map read from a file that changed
+    /// outside takes its place all at once.
+    Replaced { before: Box<Map>, after: Box<Map> },
     /// The steps of a stroke, as one.
     Stroke(Vec<Step>),
 }
@@ -278,6 +281,7 @@ impl Step {
             Step::Tile { to, places } => to.len() + places.len() * 64 + places.iter().map(|(_, _, was)| was.len()).sum::<usize>(),
             Step::Objects { before, after } => (before.len() + after.len()) * 256 + 64,
             Step::Whole { was, .. } => was.size[0] as usize * was.size[1] as usize * 4 + was.layers.iter().map(|l| l.cells().len() * 2).sum::<usize>() + 1024,
+            Step::Replaced { before, after } => whole_bytes(before) + whole_bytes(after) + 1024,
             Step::Stroke(steps) => steps.iter().map(Step::bytes).sum::<usize>() + 64,
         }
     }
@@ -304,6 +308,7 @@ impl Step {
             Step::Tile { places, .. } => for (layer, at, was) in places { if let Some(entry) = map.layers[*layer].legend_mut().get_mut(*at) { entry.1 = was.clone(); } }
             Step::Objects { before, .. } => map.objects = before.clone(),
             Step::Whole { was, .. } => { *map = (**was).clone(); }
+            Step::Replaced { before, .. } => { *map = (**before).clone(); }
             Step::Stroke(steps) => for step in steps.iter().rev() { step.undo(map); }
         }
     }
@@ -330,9 +335,15 @@ impl Step {
             Step::Tile { to, places } => for (layer, at, _) in places { if let Some(entry) = map.layers[*layer].legend_mut().get_mut(*at) { entry.1 = to.clone(); } }
             Step::Objects { after, .. } => map.objects = after.clone(),
             Step::Whole { was, size, at, .. } => { *map = resize(was, *size, *at); }
+            Step::Replaced { after, .. } => { *map = (**after).clone(); }
             Step::Stroke(steps) => for step in steps { step.redo(map); }
         }
     }
+}
+
+/// How much room a whole map takes, as `Step::bytes` counts it.
+fn whole_bytes(map: &Map) -> usize {
+    map.size[0] as usize * map.size[1] as usize * 4 + map.layers.iter().map(|l| l.cells().len() * 2).sum::<usize>()
 }
 
 /// The map with the old one at a place in a new one of the new size. What falls outside is lost.
@@ -401,6 +412,14 @@ impl MapEditor {
         if let Some((steps, _)) = self.stroke.take() && !steps.is_empty() { self.keep(steps) }
     }
 
+    /// Throws the open stroke away, putting the map back as it was when `begin` was asked. False when there is no
+    /// stroke open.
+    pub fn cancel(&mut self) -> bool {
+        let Some((steps, _)) = self.stroke.take() else { return false };
+        for step in steps.iter().rev() { step.undo(&mut self.map); }
+        true
+    }
+
     /// Takes the last change back. False when there is none.
     pub fn undo(&mut self) -> bool {
         let Some(step) = self.undo.pop() else { return false };
@@ -417,8 +436,22 @@ impl MapEditor {
         true
     }
 
+    /// Whether there is a change to take back, or to make again.
+    pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
+    pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
+
     /// The box of cells changed since it was last asked, and takes that box away. None when nothing changed.
     pub fn take_changed(&mut self) -> Option<Cells> { self.changed.take() }
+
+    /// Puts another map in place of this one, as one undo step: undo brings the old map back and redo puts this one
+    /// again. Used when a map is read from a file that changed outside while it was open and clean.
+    pub fn replace(&mut self, map: Map) {
+        let before = std::mem::replace(&mut self.map, map);
+        let after = self.map.clone();
+        let [cols, rows] = self.map.size.map(|n| n as i32);
+        self.changed = Some(Cells::new([0, 0], [cols.saturating_sub(1), rows.saturating_sub(1)]));
+        self.keep(vec![Step::Replaced { before: Box::new(before), after: Box::new(after) }]);
+    }
 
     /// Keeps steps for undo as one, and clears what can be redone.
     fn keep(&mut self, steps: Vec<Step>) {

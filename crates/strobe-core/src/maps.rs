@@ -1,10 +1,13 @@
 //! Maps as YAML: read with the line of a mistake, and written so that comments stay. What a map is, and what may stand
 //! in one, is in `strobe-map`, which knows no YAML.
+use crate::project::{CHANGED, Project};
 use crate::scene_text::flow;
 use crate::yaml::{self, Change, Node, Wrong};
-use serde_json::{Map as Values, Value};
+use serde::Deserialize;
+use serde_json::{Map as Values, Value, json};
 use std::collections::{BTreeSet, HashSet};
-use strobe_map::{Bad, Data, MAX_TEXT, MAX_VALUES, Map, TileSet};
+use std::sync::Arc;
+use strobe_map::{Bad, Cells, Data, Map, MapEditor, Object, MAX_TEXT, MAX_VALUES, Stamp, TileSet, tile_at};
 use strobe_player::{Kind, Scene, Shape, names};
 
 /// How the name of a map ends, and that of a tile set.
@@ -215,4 +218,619 @@ fn crowded(map: &Map, tiles: &TileSet, layer: usize) -> Vec<String> {
         }
     }
     out
+}
+
+// ---- The open map file ----
+
+/// The tools of the map editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tool {
+    Pencil, Box, Line, Fill, Eraser, Pick, Select, Height, Stamp, Object, Pan,
+}
+
+/// The phases of the pointer. `hover` is a pointer with no button down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase { Down, Move, Up, Hover }
+
+/// What the window asks of a map file. Every change of strobe-map is also one here, so a single change and a stroke
+/// are asked the same way.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Command {
+    Editor(MapCommand),
+    Change(strobe_map::Change),
+}
+
+impl Command {
+    /// Reads a command from its JSON, as the window sends it.
+    pub fn parse(text: &str) -> Result<Command, String> { serde_json::from_str(text).map_err(|e| e.to_string()) }
+}
+
+/// The commands that belong to the map editor alone. The view commands — room, zoom, move, own and whole — are those
+/// 922 already uses for looking at a map, so that zoom and pan keep working as they do.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MapCommand {
+    /// The tool the next pointer does.
+    Tool { tool: Tool },
+    /// The tile in hand, for pencil, box, line, fill and eraser.
+    Hold { tile: Option<String> },
+    /// A pointer, in view points as for scenes. `hover` is a pointer with no button down.
+    Pointer { phase: Phase, x: f32, y: f32, w: f32, h: f32, #[serde(default)] shift: bool, #[serde(default)] alt: bool },
+    /// The view's room in points, and the pixels of one point.
+    Room { w: f32, h: f32, ratio: f32 },
+    /// Zooms by a factor, keeping the map point at `x`, `y` still.
+    Zoom { by: f32, x: f32, y: f32 },
+    /// Moves the view by points.
+    Move { x: f32, y: f32 },
+    /// Fits the room to the window.
+    Own {},
+    /// Fits the whole map in the room.
+    Whole {},
+    /// Copies the selection, or the stamp in hand.
+    Copy {},
+    /// Cuts the selection, or the stamp in hand.
+    Cut {},
+    /// Puts the stamp in hand down at the pointer.
+    Paste {},
+    /// Turns the stamp in hand a quarter turn clockwise.
+    Turn {},
+    /// Turns the stamp in hand over sideways.
+    Flip {},
+    /// Deletes the selection.
+    Delete {},
+    /// Shows or hides the grid, and sets the overlay of 922.
+    Show { #[serde(default)] grid: bool, overlay: Option<String> },
+    Undo {},
+    Redo {},
+    /// Saves the map, keeping comments.
+    Save {},
+    /// Reads the map again from its file, when it changed outside and there is nothing unsaved.
+    Reload {},
+    /// Saves over what is on disk, when there is a conflict.
+    Overwrite {},
+}
+
+/// What a pointer drag is doing.
+#[derive(Clone, Copy)]
+enum Drag {
+    /// A stroke of pencil, eraser or height: the last cell done.
+    Stroke { last: [i32; 2] },
+    /// A box or a line: its first cell and the height kept, that the box stays level over a hill.
+    Box { from: [i32; 2], high: f32 },
+    /// A selection box: its first corner.
+    Select { from: [i32; 2] },
+    /// Panning the view: the last point, in points.
+    Pan { last: [f32; 2] },
+}
+
+/// A map file that is open: its editor, its file, and how it is looked at and edited.
+pub struct MapFile {
+    project: Project,
+    path: String,
+    /// The text of the file as it was read or last saved, so that comments stay when it is saved again.
+    text: String,
+    /// The stamp of the file when it was read or last saved, to know when it changed outside.
+    stamp: String,
+    /// The map as it was when read or last saved, to know what is unsaved.
+    saved: Map,
+    editor: MapEditor,
+    tiles: Arc<TileSet>,
+    /// Whether the file changed outside with work unsaved.
+    conflict: bool,
+    /// The view, as 922 does it: the room in points, the pixels of one point, whether the whole map is shown, the
+    /// middle of the map in map units, and the zoom.
+    room: [f32; 2],
+    ratio: f32,
+    whole: bool,
+    middle: [f32; 2],
+    zoom: f32,
+    /// The tool, the tile in hand, the layer drawn on, the selection, the stamp in hand and the cell under the pointer.
+    tool: Tool,
+    tile: Option<String>,
+    layer: Option<String>,
+    selection: Option<Cells>,
+    hand: Option<Stamp>,
+    pointer: Option<[i32; 2]>,
+    drag: Option<Drag>,
+    /// The grid and the overlay of 922.
+    grid: bool,
+    overlay: Option<String>,
+    /// Counts every change, so that the window knows when to look again.
+    revision: u64,
+}
+
+/// The least a zoom may be, and the most.
+const LEAST: f32 = 0.05;
+const MOST_ZOOM: f32 = 16.0;
+
+impl MapFile {
+    /// Opens a map file. Its tile set is read from beside it, as its name says.
+    pub fn open(project: &Project, path: &str) -> Result<MapFile, String> {
+        project.resolve(path)?;
+        let (text, stamp) = project.read(path)?;
+        let map = read_map(&text).map_err(|w| format!("Line {}: {}", w.line, w.says))?;
+        let tiles = Arc::new(project.tiles(&map.tiles)?.0);
+        let mut file = MapFile {
+            project: project.clone(),
+            path: path.to_owned(),
+            text,
+            stamp,
+            saved: map.clone(),
+            editor: MapEditor::new(map, tiles.clone()),
+            tiles,
+            conflict: false,
+            room: [640.0, 480.0],
+            ratio: 1.0,
+            whole: true,
+            middle: [0.0, 0.0],
+            zoom: 1.0,
+            tool: Tool::Pencil,
+            tile: None,
+            layer: None,
+            selection: None,
+            hand: None,
+            pointer: None,
+            drag: None,
+            grid: false,
+            overlay: None,
+            revision: 0,
+        };
+        let [cols, rows] = file.saved.size.map(|n| n as f32);
+        file.middle = file.saved.view.to_screen(cols / 2.0, rows / 2.0, 0.0);
+        file.layer = file.editor.map().layers.first().map(|l| l.id.clone());
+        Ok(file)
+    }
+
+    /// The path of the map file.
+    pub fn path(&self) -> &str { &self.path }
+
+    /// The map as it is now, with the changes that are not saved.
+    pub fn map(&self) -> &Map { self.editor.map() }
+
+    /// Whether the map has changes that are not saved.
+    pub fn dirty(&self) -> bool { *self.editor.map() != self.saved }
+
+    /// Takes in a change the file changed outside, when there is nothing unsaved. With work unsaved, it sets the
+    /// conflict instead, so that nothing is lost. False when there is nothing to take in.
+    fn refresh(&mut self) -> Result<bool, String> {
+        let now = self.project.stamp(&self.path)?;
+        if now == self.stamp || now.is_empty() || self.conflict { return Ok(false) }
+        if self.dirty() || self.drag.is_some() {
+            self.conflict = true;
+            return Ok(true)
+        }
+        self.reload()?;
+        Ok(true)
+    }
+
+    /// Reads the map again from its file.
+    fn reload(&mut self) -> Result<(), String> {
+        let (text, stamp) = self.project.read(&self.path)?;
+        let map = read_map(&text).map_err(|w| format!("Line {}: {}", w.line, w.says))?;
+        self.tiles = Arc::new(self.project.tiles(&map.tiles)?.0);
+        self.editor.replace(map.clone());
+        self.text = text;
+        self.stamp = stamp;
+        self.saved = map;
+        self.conflict = false;
+        self.drag = None;
+        self.selection = None;
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// Saves the map, keeping the comments of the file it was read from. Without `over`, it refuses when the file
+    /// changed outside since it was read, and sets the conflict.
+    fn save(&mut self, over: bool) -> Result<(), String> {
+        let new = map_text(self.editor.map(), Some(&self.text)).map_err(|w| format!("This map could not be written. Line {}: {}", w.line, w.says))?;
+        let was = if over { None } else { Some(self.stamp.as_str()) };
+        match self.project.write(&self.path, &new, was) {
+            Ok(stamp) => {
+                self.text = new;
+                self.stamp = stamp;
+                self.saved = self.editor.map().clone();
+                self.conflict = false;
+                Ok(())
+            }
+            Err(e) if e == CHANGED && !over => {
+                self.conflict = true;
+                Err("This map changed outside with changes unsaved. Save over it, or reload it.".into())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The map point under a view point, in the map's own units.
+    fn map_point(&self, at: [f32; 2]) -> [f32; 2] {
+        let (middle, zoom) = self.view();
+        [0, 1].map(|i| middle[i] + (at[i] - self.room[i] / 2.0) / zoom)
+    }
+
+    /// The cell under a view point, with heights and slopes: the one in front wins. None outside the map.
+    fn cell(&self, at: [f32; 2]) -> Option<[i32; 2]> { tile_at(self.editor.map(), &self.tiles, self.map_point(at)).map(|(col, row)| [col, row]) }
+
+    /// The cell under a view point at a kept height, for a box or a line that stays level over a hill.
+    fn cell_at(&self, at: [f32; 2], high: f32) -> Option<[i32; 2]> {
+        let p = self.map_point(at);
+        let view = &self.editor.map().view;
+        let g = view.to_ground([p[0], p[1] + high * view.up]);
+        let cell = [g[0].floor() as i32, g[1].floor() as i32];
+        self.inside(cell).then_some(cell)
+    }
+
+    /// Whether a cell is on the map.
+    fn inside(&self, [col, row]: [i32; 2]) -> bool {
+        let [w, h] = self.editor.map().size.map(|n| n as i32);
+        (0..w).contains(&col) && (0..h).contains(&row)
+    }
+
+    /// The middle and the zoom the view shows now.
+    fn view(&self) -> ([f32; 2], f32) {
+        if self.whole { self.whole_in() } else { (self.middle, self.zoom) }
+    }
+
+    /// The middle and the zoom that fit the whole map in the room.
+    fn whole_in(&self) -> ([f32; 2], f32) {
+        let bounds = self.bounds();
+        let [bw, bh] = [bounds[2] - bounds[0], bounds[3] - bounds[1]];
+        if bw <= 0.0 || bh <= 0.0 { return ([0.0, 0.0], 1.0) }
+        let [w, h] = self.room;
+        let zoom = ((w / bw).min(h / bh) * 0.9).clamp(LEAST, MOST_ZOOM);
+        let middle = [(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0];
+        (middle, zoom)
+    }
+
+    /// The box of the map on the screen, in map units, at height 0.
+    fn bounds(&self) -> [f32; 4] {
+        let view = &self.editor.map().view;
+        let [cols, rows] = self.editor.map().size.map(|n| n as f32);
+        let mut out = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for (col, row) in [(0.0, 0.0), (cols - 1.0, 0.0), (0.0, rows - 1.0), (cols - 1.0, rows - 1.0)] {
+            for corner in view.corners(col as i32, row as i32, 0.0) {
+                out[0] = out[0].min(corner[0]);
+                out[1] = out[1].min(corner[1]);
+                out[2] = out[2].max(corner[0]);
+                out[3] = out[3].max(corner[1]);
+            }
+        }
+        out
+    }
+
+    /// The layer a change draws on: the one named, or the top one.
+    fn layer(&self) -> Result<String, String> {
+        if let Some(id) = &self.layer {
+            if self.editor.map().layers.iter().any(|l| &l.id == id) { return Ok(id.clone()) }
+        }
+        self.editor.map().layers.first().map(|l| l.id.clone()).ok_or_else(|| "This map has no layer.".to_string())
+    }
+
+    /// Runs a command, and gives the state of the map file.
+    pub fn run(&mut self, command: Command) -> Result<Value, String> {
+        match command {
+            Command::Editor(c) => self.editor_command(c)?,
+            Command::Change(c) => self.change(c)?,
+        }
+        self.refresh()?;
+        Ok(self.state())
+    }
+
+    /// Runs one of the map editor's own commands.
+    fn editor_command(&mut self, c: MapCommand) -> Result<(), String> {
+        match c {
+            MapCommand::Tool { tool } => { self.tool = tool; self.drag = None; self.cancel(); }
+            MapCommand::Hold { tile } => { self.tile = tile; }
+            MapCommand::Pointer { phase, x, y, w, h, .. } => {
+                self.room = [w, h];
+                self.pointer_command(phase, [x, y])?;
+            }
+            MapCommand::Room { w, h, ratio } => { self.room = [w, h]; self.ratio = ratio; }
+            MapCommand::Zoom { by, x, y } => self.zoom(by, [x, y]),
+            MapCommand::Move { x, y } => self.move_by([x, y]),
+            MapCommand::Own {} => { self.whole = false; }
+            MapCommand::Whole {} => { self.whole = true; }
+            MapCommand::Copy {} => self.copy(),
+            MapCommand::Cut {} => self.cut()?,
+            MapCommand::Paste {} => self.paste()?,
+            MapCommand::Turn {} => { if let Some(hand) = self.hand.take() { self.hand = Some(hand.turn(&self.tiles)) } }
+            MapCommand::Flip {} => { if let Some(hand) = self.hand.take() { self.hand = Some(hand.flip(&self.tiles)) } }
+            MapCommand::Delete {} => self.delete()?,
+            MapCommand::Show { grid, overlay } => { self.grid = grid; self.overlay = overlay; }
+            MapCommand::Undo {} => { if self.editor.undo() { self.revision += 1; self.selection = None; } }
+            MapCommand::Redo {} => { if self.editor.redo() { self.revision += 1; self.selection = None; } }
+            MapCommand::Save {} => self.save(false)?,
+            MapCommand::Reload {} => self.reload()?,
+            MapCommand::Overwrite {} => self.save(true)?,
+        }
+        Ok(())
+    }
+
+    /// Ends a drag without changing anything, as a right-click or an Escape does.
+    fn cancel(&mut self) {
+        if self.drag.take().is_some() { self.editor.cancel(); }
+    }
+
+    /// Runs one change of strobe-map, as one undo step.
+    fn change(&mut self, c: strobe_map::Change) -> Result<(), String> {
+        self.editor.run(c)?;
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// The pointer, in one of its phases.
+    fn pointer_command(&mut self, phase: Phase, at: [f32; 2]) -> Result<(), String> {
+        match phase {
+            Phase::Hover => { self.pointer = self.cell(at); Ok(()) }
+            Phase::Down => self.down(at),
+            Phase::Move => self.move_to(at),
+            Phase::Up => self.up(at),
+        }
+    }
+
+    /// The pointer went down: start what the tool does.
+    fn down(&mut self, at: [f32; 2]) -> Result<(), String> {
+        match self.tool {
+            Tool::Pan => { self.drag = Some(Drag::Pan { last: at }); }
+            Tool::Pick | Tool::Object => { if let Some(cell) = self.cell(at) { self.pointer = Some(cell); } }
+            Tool::Select => { if let Some(cell) = self.cell(at) { self.drag = Some(Drag::Select { from: cell }); self.selection = Some(Cells::new(cell, cell)); } }
+            Tool::Pencil | Tool::Eraser | Tool::Height => {
+                let Some(cell) = self.cell(at) else { return Ok(()) };
+                self.editor.begin();
+                let layer = self.layer()?;
+                match self.tool {
+                    Tool::Pencil => self.editor.run(strobe_map::Change::Paint { layer, cells: vec![cell], tile: self.tile.clone() })?,
+                    Tool::Eraser => self.editor.run(strobe_map::Change::Paint { layer, cells: vec![cell], tile: None })?,
+                    _ => self.editor.run(strobe_map::Change::Height { cells: vec![cell], by: Some(1), to: None })?,
+                }
+                self.revision += 1;
+                self.drag = Some(Drag::Stroke { last: cell });
+            }
+            Tool::Box | Tool::Line => {
+                let Some(cell) = self.cell(at) else { return Ok(()) };
+                let high = self.editor.map().height(cell[0], cell[1]) as f32;
+                self.drag = Some(Drag::Box { from: cell, high });
+            }
+            Tool::Fill => { if let Some(cell) = self.cell(at) { self.drag = Some(Drag::Box { from: cell, high: self.editor.map().height(cell[0], cell[1]) as f32 }); } }
+            Tool::Stamp => {
+                let Some(cell) = self.cell(at) else { return Ok(()) };
+                if let Some(hand) = self.hand.clone() {
+                    self.editor.run(strobe_map::Change::Stamp { stamp: hand, at: cell })?;
+                    self.revision += 1;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pointer moved with a button down.
+    fn move_to(&mut self, at: [f32; 2]) -> Result<(), String> {
+        let Some(drag) = self.drag else { self.pointer = self.cell(at); return Ok(()) };
+        match drag {
+            Drag::Pan { last } => {
+                let (middle, zoom) = self.view();
+                self.middle = [middle[0] - (at[0] - last[0]) / zoom, middle[1] - (at[1] - last[1]) / zoom];
+                self.whole = false;
+                self.drag = Some(Drag::Pan { last: at });
+            }
+            Drag::Stroke { last } => {
+                let Some(cell) = self.cell(at) else { return Ok(()) };
+                if cell != last {
+                    let layer = self.layer()?;
+                    match self.tool {
+                        Tool::Pencil => self.editor.run(strobe_map::Change::Line { layer, from: last, to: cell, tile: self.tile.clone() })?,
+                        Tool::Eraser => self.editor.run(strobe_map::Change::Line { layer, from: last, to: cell, tile: None })?,
+                        _ => {
+                            let cells = line_cells(last, cell);
+                            self.editor.run(strobe_map::Change::Height { cells, by: Some(1), to: None })?
+                        }
+                    }
+                    self.revision += 1;
+                    self.drag = Some(Drag::Stroke { last: cell });
+                }
+            }
+            Drag::Box { high, .. } => {
+                if let Some(cell) = self.cell_at(at, high) { self.pointer = Some(cell); }
+            }
+            Drag::Select { from } => {
+                if let Some(cell) = self.cell(at) { self.selection = Some(Cells::new(from, cell)); self.pointer = Some(cell); }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pointer went up: finish what the tool does.
+    fn up(&mut self, at: [f32; 2]) -> Result<(), String> {
+        let Some(drag) = self.drag.take() else { return Ok(()) };
+        match drag {
+            Drag::Pan { .. } => {}
+            Drag::Stroke { .. } => { self.editor.end(); }
+            Drag::Box { from, high } => {
+                let Some(to) = self.cell_at(at, high).or(Some(from)) else { return Ok(()) };
+                let layer = self.layer()?;
+                match self.tool {
+                    Tool::Box => self.editor.run(strobe_map::Change::Box { layer, from, to, tile: self.tile.clone(), outline: false })?,
+                    Tool::Line => self.editor.run(strobe_map::Change::Line { layer, from, to, tile: self.tile.clone() })?,
+                    _ => self.editor.run(strobe_map::Change::Fill { layer, at: from, tile: self.tile.clone(), everywhere: false })?,
+                }
+                self.revision += 1;
+            }
+            Drag::Select { from } => {
+                if let Some(cell) = self.cell(at) { self.selection = Some(Cells::new(from, cell)); }
+            }
+        }
+        Ok(())
+    }
+
+    /// Zooms by a factor, keeping the map point at `at` still.
+    fn zoom(&mut self, by: f32, at: [f32; 2]) {
+        let (middle, zoom) = self.view();
+        let zoom = (zoom * by).clamp(LEAST, MOST_ZOOM);
+        if self.whole { self.whole = false; }
+        // Keep the map point under `at` still: the room point `at` maps to a map point, and that map point stays there.
+        let before = self.map_point(at);
+        self.zoom = zoom;
+        let after = self.map_point(at);
+        self.middle = [middle[0] + before[0] - after[0], middle[1] + before[1] - after[1]];
+    }
+
+    /// Moves the view by points.
+    fn move_by(&mut self, by: [f32; 2]) {
+        let (middle, zoom) = self.view();
+        self.middle = [middle[0] - by[0] / zoom, middle[1] - by[1] / zoom];
+        self.whole = false;
+    }
+
+    /// Copies the selection into the stamp in hand. With no selection the stamp in hand is left as it is.
+    fn copy(&mut self) {
+        if let Some(selection) = self.selection {
+            let layers: Vec<&str> = self.editor.map().layers.iter().map(|l| l.id.as_str()).collect();
+            self.hand = Some(self.editor.copy(selection, &layers));
+        }
+    }
+
+    /// Cuts the selection, or the stamp in hand.
+    fn cut(&mut self) -> Result<(), String> {
+        self.copy();
+        if self.selection.is_some() { self.delete()?; }
+        Ok(())
+    }
+
+    /// Puts the stamp in hand down at the pointer.
+    fn paste(&mut self) -> Result<(), String> {
+        let Some(hand) = self.hand.clone() else { return Ok(()) };
+        let Some(cell) = self.pointer else { return Err("There is no place to put the stamp.".into()) };
+        self.editor.run(strobe_map::Change::Stamp { stamp: hand, at: cell })?;
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// Deletes the selection.
+    fn delete(&mut self) -> Result<(), String> {
+        let Some(selection) = self.selection else { return Ok(()) };
+        let layers: Vec<String> = self.editor.map().layers.iter().filter(|l| !l.locked && !l.hidden).map(|l| l.id.clone()).collect();
+        for layer in layers {
+            self.editor.run(strobe_map::Change::Clear { layer, from: selection.from, to: selection.to })?;
+        }
+        self.revision += 1;
+        self.selection = None;
+        Ok(())
+    }
+
+    /// The state of the map file, for the window. Small: no rows of cells, only what the window needs to draw and to
+    /// know what it may do.
+    pub fn state(&self) -> Value {
+        let map = self.editor.map();
+        json!({
+            "path": self.path,
+            "name": map.name,
+            "size": map.size,
+            "view": { "kind": map.view.kind, "size": map.view.size, "up": map.view.up },
+            "layers": map.layers.iter().map(|l| json!({ "id": l.id, "name": l.called(), "hidden": l.hidden, "locked": l.locked, "count": l.count() })).collect::<Vec<_>>(),
+            "layer": self.layer,
+            "tool": self.tool,
+            "tile": self.tile,
+            "canUndo": self.editor.can_undo(),
+            "canRedo": self.editor.can_redo(),
+            "dirty": self.dirty(),
+            "conflict": self.conflict,
+            "revision": self.revision,
+            "zoom": self.view().1,
+            "middle": self.view().0,
+            "room": self.room,
+            "grid": self.grid,
+            "overlay": self.overlay,
+            "pointer": self.pointer_cell(),
+            "selection": self.selection.map(|s| json!({ "from": s.from, "to": s.to })),
+        })
+    }
+
+    /// The cell under the pointer: where it is, how high it is, the tiles that stand in it from the front layer to
+    /// the back, and the objects over it. None when the pointer is off the map.
+    fn pointer_cell(&self) -> Value {
+        let Some([c, r]) = self.pointer else { return Value::Null };
+        let map = self.editor.map();
+        let tiles: Vec<Value> = (0..map.layers.len()).rev().filter_map(|l| {
+            let tile = map.get(l, c, r)?;
+            Some(json!({ "layer": map.layers[l].called(), "tile": tile }))
+        }).collect();
+        let over = |o: &Object| {
+            let first = [(o.at[0] + 0.5).floor() as i32, (o.at[1] + 0.5).floor() as i32];
+            let wide = o.covers.unwrap_or([1, 1]);
+            (0..2).all(|i| (first[i]..first[i].saturating_add(wide[i] as i32)).contains(&[c, r][i]))
+        };
+        let objects: Vec<Value> = map.objects.iter().filter(|o| over(o)).take(40).map(|o| json!(o.called())).collect();
+        json!({ "column": c, "row": r, "height": map.height(c, r), "tiles": tiles, "objects": objects })
+    }
+}
+
+/// A straight line of cells between two cells, each touching the next by its sides, as a fast stroke leaves no holes.
+fn line_cells(from: [i32; 2], to: [i32; 2]) -> Vec<[i32; 2]> {
+    let mut out = vec![from];
+    let mut now = from;
+    let (dc, dr) = (to[0] - from[0], to[1] - from[1]);
+    let steps = dc.abs().max(dr.abs()).max(1);
+    for i in 1..=steps {
+        let col = from[0] + dc * i / steps;
+        let row = from[1] + dr * i / steps;
+        if [col, row] != now { out.push([col, row]); now = [col, row]; }
+    }
+    out
+}
+
+/// All the map files that are open.
+pub struct Maps {
+    project: Project,
+    open: Vec<MapFile>,
+    current: Option<usize>,
+}
+
+impl Maps {
+    pub fn new(project: Project) -> Maps { Maps { project, open: vec![], current: None } }
+
+    /// The project the maps belong to.
+    pub fn project(&self) -> &Project { &self.project }
+
+    /// The map file that is open, or None when none is.
+    pub fn current(&self) -> Option<&MapFile> { self.current.and_then(|i| self.open.get(i)) }
+
+    pub fn current_mut(&mut self) -> Option<&mut MapFile> { self.current.and_then(|i| self.open.get_mut(i)) }
+
+    /// Finds an open map file by its path.
+    pub fn find(&self, path: &str) -> Option<&MapFile> {
+        self.open.iter().find(|f| std::path::Path::new(&f.path) == std::path::Path::new(path))
+    }
+
+    /// Opens a map file, or brings its window to the front when it is open. Gives the wrongness of a wrong path.
+    pub fn open(&mut self, path: &str) -> Result<Option<String>, String> {
+        if let Some(at) = self.at(path) {
+            self.current = Some(at);
+            return Ok(None)
+        }
+        let file = MapFile::open(&self.project, path)?;
+        self.open.push(file);
+        self.current = Some(self.open.len() - 1);
+        Ok(None)
+    }
+
+    /// Closes a map file. Refuses when it has changes that are not saved.
+    pub fn close(&mut self, path: &str) -> Result<(), String> {
+        let Some(at) = self.at(path) else { return Ok(()) };
+        if self.open[at].dirty() {
+            return Err(format!("{} has changes that are not saved. Save it first.", self.open[at].path))
+        }
+        self.open.remove(at);
+        self.current = match self.current {
+            Some(c) if c == at => None,
+            Some(c) if c > at => Some(c - 1),
+            other => other,
+        };
+        Ok(())
+    }
+
+    /// Where an open map file is, by its path.
+    fn at(&self, path: &str) -> Option<usize> {
+        self.open.iter().position(|f| std::path::Path::new(&f.path) == std::path::Path::new(path))
+    }
 }

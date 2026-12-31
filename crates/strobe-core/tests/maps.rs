@@ -270,3 +270,222 @@ fn hostile_files_stay_small() {
     }
     assert!(late.is_empty(), "{late:#?}");
 }
+
+// ---- The open map file: tools, view, undo, saving and conflict ----
+
+use strobe_core::maps::{Command, MapFile};
+use serde_json::{json, Value};
+
+/// A flat map, square view, one layer, so a pointer lands on the cell it is aimed at.
+const FLAT: &str = "strobe: 1\nname: Flat\nsize: [16, 8]\nview: {kind: square, size: [32, 32]}\ntiles: levels/meadow.tiles.csv\nlayers:\n  ground:\n    legend: {g: grass, w: water}\n    rows: |\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n      gggggggggggggggg\n";
+
+/// A map with a hill of three steps, for the pointer to land on.
+const HILL3: &str = "strobe: 1\nname: Hill3\nsize: [8, 8]\nview: {kind: iso, size: [64, 32], up: 16}\ntiles: levels/meadow.tiles.csv\nheights: |\n  00000000\n  00000000\n  00001000\n  00022200\n  00123210\n  00022200\n  00001000\n  00000000\nlayers:\n  ground:\n    legend: {g: grass, w: water}\n    rows: |\n      gggggggg\n      gggggggg\n      gggggggg\n      gggggggg\n      gggggggg\n      gggggggg\n      gggggggg\n      gggggggg\n";
+
+/// A project with a map file written into it, and a `MapFile` open on it.
+fn open_map(text: &str, name: &str) -> (std::path::PathBuf, Project, MapFile) {
+    let dir = std::env::temp_dir().join(format!("strobe-mapfile-{}-{}", std::process::id(), name));
+    let _ = fs::remove_dir_all(&dir);
+    copy(EXAMPLE.as_ref(), &dir);
+    fs::write(dir.join("levels/test.map.yaml"), text).unwrap();
+    let project = Project::open(dir.to_str().unwrap()).unwrap();
+    let file = MapFile::open(&project, "levels/test.map.yaml").unwrap();
+    (dir, project, file)
+}
+
+/// The view point that lands the pointer on a cell, for a map whose view is `kind`, with the room given, after the
+/// view has been `own`ed so the middle of the map is the middle of the room at zoom 1.
+fn at_cell(file: &MapFile, cell: [i32; 2], room: [f32; 2]) -> [f32; 2] {
+    let map = file.map();
+    let high = map.height(cell[0], cell[1]) as f32;
+    let screen = map.view.to_screen(cell[0] as f32, cell[1] as f32, high);
+    let middle = map.view.to_screen(map.size[0] as f32 / 2.0, map.size[1] as f32 / 2.0, 0.0);
+    [0, 1].map(|i| (screen[i] - middle[i]) + room[i] / 2.0)
+}
+
+/// Runs a command given as JSON, as the window sends it.
+fn run_json(file: &mut MapFile, value: &Value) -> Value {
+    file.run(Command::parse(&value.to_string()).unwrap()).unwrap()
+}
+
+/// A pointer command at a cell, in one of its phases.
+fn pointer(file: &MapFile, phase: &str, cell: [i32; 2], room: [f32; 2]) -> Value {
+    let p = at_cell(file, cell, room);
+    json!({ "do": "pointer", "phase": phase, "x": p[0], "y": p[1], "w": room[0], "h": room[1] })
+}
+
+/// Runs a pointer command at a cell. The borrow of `file` to aim ends before the borrow to run.
+fn pointer_run(file: &mut MapFile, phase: &str, cell: [i32; 2], room: [f32; 2]) -> Value {
+    let value = pointer(file, phase, cell, room);
+    run_json(file, &value)
+}
+
+#[test]
+fn a_stroke_is_one_undo_step() {
+    let (_dir, _project, mut file) = open_map(FLAT, "stroke");
+    // Aim at the flat map: own the view, so the middle of the map is the middle of the room.
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "water" }));
+    let room = [640.0, 480.0];
+    // A stroke over ten cells in a row.
+    let cells: Vec<[i32; 2]> = (0..10).map(|c| [c, 4]).collect();
+    pointer_run(&mut file, "down", cells[0], room);
+    for cell in &cells[1..] { pointer_run(&mut file, "move", *cell, room); }
+    pointer_run(&mut file, "up", cells[9], room);
+    // All ten cells are water now.
+    for cell in &cells { assert_eq!(file.map().get(0, cell[0], cell[1]).as_deref(), Some("water"), "{cell:?}"); }
+    // One undo step takes the whole stroke back.
+    let state = run_json(&mut file, &json!({ "do": "undo" }));
+    assert_eq!(state["canUndo"], false, "one undo should take the whole stroke back");
+    for cell in &cells { assert_eq!(file.map().get(0, cell[0], cell[1]).as_deref(), Some("grass"), "{cell:?}"); }
+    // And redo puts it again.
+    run_json(&mut file, &json!({ "do": "redo" }));
+    for cell in &cells { assert_eq!(file.map().get(0, cell[0], cell[1]).as_deref(), Some("water"), "{cell:?}"); }
+}
+
+#[test]
+fn the_pointer_picks_the_hill_not_what_is_behind() {
+    let (_dir, _project, mut file) = open_map(HILL3, "hill");
+    run_json(&mut file, &json!({ "do": "own" }));
+    let room = [640.0, 480.0];
+    // The top of the hill is at [4, 4], three steps up. Aim at it.
+    let top = [4, 4];
+    let state = pointer_run(&mut file, "hover", top, room);
+    // The pointer is on the hill's top, not on a cell behind it, and it knows the height there.
+    assert_eq!(state["pointer"]["column"], json!(top[0]), "the pointer should pick the hill's top");
+    assert_eq!(state["pointer"]["row"], json!(top[1]), "the pointer should pick the hill's top");
+    assert_eq!(state["pointer"]["height"], json!(3), "the hill's top is three steps up");
+}
+
+#[test]
+fn a_box_over_a_hill_stays_level() {
+    let (_dir, _project, mut file) = open_map(HILL3, "box");
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "box" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "water" }));
+    let room = [640.0, 480.0];
+    // Drag a box from the foot of the hill over its top. The height of the first cell is kept.
+    let from = [2, 6];
+    let to = [5, 3];
+    pointer_run(&mut file, "down", from, room);
+    pointer_run(&mut file, "move", to, room);
+    pointer_run(&mut file, "up", to, room);
+    // The box painted where it started, so the tile is not the grass it was.
+    assert_eq!(file.map().get(0, from[0], from[1]).as_deref(), Some("water"), "the box painted its corner");
+    // The height of the hill's top is as it was: the box did not raise or lower anything.
+    assert_eq!(file.map().height(4, 4), 3, "the hill's top is still three steps up");
+}
+
+#[test]
+fn a_change_outside_is_taken_in_or_a_conflict() {
+    let (dir, _project, mut file) = open_map(FLAT, "conflict");
+    // Nothing unsaved: a change outside is taken in.
+    let text = fs::read_to_string(dir.join("levels/test.map.yaml")).unwrap();
+    let new = text.replacen("      gggggggggggggggg\n", "      wggggggggggggggg\n", 1);
+    fs::write(dir.join("levels/test.map.yaml"), &new).unwrap();
+    // Any command refreshes; the state should show the new map.
+    let state = run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    assert_eq!(state["dirty"], false, "a clean map takes in the change outside");
+    assert_eq!(file.map().get(0, 0, 0).as_deref(), Some("water"), "the change outside is taken in");
+    // Now make a change, so there is work unsaved.
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: vec![[7, 7]], tile: Some("water".into()) })).unwrap();
+    assert!(file.dirty());
+    // A change outside now is a conflict, not taken in.
+    let new2 = new.replacen("      wggggggggggggggg\n", "      rrrrrrrrrrrrrrrrr\n", 1);
+    fs::write(dir.join("levels/test.map.yaml"), &new2).unwrap();
+    let state = run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    assert_eq!(state["conflict"], true, "a dirty map with a change outside is a conflict");
+    assert_eq!(state["dirty"], true, "the unsaved work is kept");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn saving_keeps_comments_and_a_reload_takes_them() {
+    let (dir, _project, mut file) = open_map(FLAT, "save");
+    // Put a comment in the file, then change the map and save.
+    let text = fs::read_to_string(dir.join("levels/test.map.yaml")).unwrap();
+    let with_comment = text.replace("layers:\n", "layers:\n  # The ground.\n");
+    fs::write(dir.join("levels/test.map.yaml"), &with_comment).unwrap();
+    run_json(&mut file, &json!({ "do": "reload" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "water" }));
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: vec![[0, 0]], tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "save" }));
+    let saved = fs::read_to_string(dir.join("levels/test.map.yaml")).unwrap();
+    assert!(saved.contains("# The ground."), "the comment stays when the map is saved: {saved}");
+    assert!(saved.contains("wggggggggggggggg"), "the change is saved too: {saved}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_big_map_state_is_small_and_a_move_is_quick() {
+    // A 1024 by 1024 map, flat.
+    let row = "g".repeat(1024);
+    let rows = vec![row; 1024].join("\n      ");
+    let text = format!("strobe: 1\nname: Big\nsize: [1024, 1024]\nview: {{kind: square, size: [32, 32]}}\ntiles: levels/meadow.tiles.csv\nlayers:\n  ground:\n    legend: {{g: grass}}\n    rows: |\n      {rows}\n");
+    let (_dir, _project, mut file) = open_map(&text, "big");
+    let state = run_json(&mut file, &json!({ "do": "own" }));
+    // The state is small: no rows of cells.
+    let size = state.to_string().len();
+    assert!(size < 20_000, "the state of a big map is small: {size} bytes");
+    // A pencil move is quick: the pencil tool drawing, one cell at a time, over the big map.
+    run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "grass" }));
+    let room = [640.0, 480.0];
+    pointer_run(&mut file, "down", [512, 512], room);
+    let start = Instant::now();
+    for i in 0..100 {
+        pointer_run(&mut file, "move", [512 + i, 512], room);
+    }
+    let per = start.elapsed() / 100;
+    println!("a pencil move on a 1024 by 1024 map takes {per:?}");
+    if cfg!(debug_assertions) {
+        // The plan's 4 ms is a release-build target. A debug build walks every cell of every layer for the
+        // per-layer count, which is far slower, so here only guard against a bad regression.
+        assert!(per < Duration::from_millis(250), "a pencil move is not a regression: {per:?}");
+    } else {
+        assert!(per < Duration::from_millis(4), "a pencil move is quick: {per:?}");
+    }
+}
+
+#[test]
+fn copy_cut_paste_turn_flip_delete_each_undo_cleanly() {
+    let (_dir, _project, mut file) = open_map(FLAT, "edit-cmds");
+    run_json(&mut file, &json!({ "do": "own" }));
+    // A 2 by 2 area of water, so there is something to copy, cut and delete.
+    let area = vec![[2, 2], [3, 2], [2, 3], [3, 3]];
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: area.clone(), tile: Some("water".into()) })).unwrap();
+    let was = map_text(file.map(), None).unwrap();
+    let room = [640.0, 480.0];
+    // Select the area: the select tool presses one corner and releases on the other.
+    run_json(&mut file, &json!({ "do": "tool", "tool": "select" }));
+    let select = |file: &mut MapFile| { pointer_run(file, "down", [2, 2], room); pointer_run(file, "up", [3, 3], room); };
+
+    // Delete clears the area, and undo brings it back.
+    select(&mut file);
+    run_json(&mut file, &json!({ "do": "delete" }));
+    assert_ne!(map_text(file.map(), None).unwrap(), was, "delete clears the area");
+    run_json(&mut file, &json!({ "do": "undo" }));
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "undo brings the deleted area back");
+
+    // Cut copies and deletes; undo brings it back.
+    select(&mut file);
+    run_json(&mut file, &json!({ "do": "cut" }));
+    assert_ne!(map_text(file.map(), None).unwrap(), was, "cut clears the area");
+    run_json(&mut file, &json!({ "do": "undo" }));
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "undo brings the cut area back");
+
+    // Paste puts the stamp in hand down where the pointer is; undo takes it away.
+    pointer_run(&mut file, "hover", [6, 6], room);
+    run_json(&mut file, &json!({ "do": "paste" }));
+    assert_ne!(map_text(file.map(), None).unwrap(), was, "paste puts the stamp down");
+    run_json(&mut file, &json!({ "do": "undo" }));
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "undo takes the pasted stamp away");
+
+    // Copy, turn and flip change the stamp in hand, not the map, so the map is as it was.
+    select(&mut file);
+    run_json(&mut file, &json!({ "do": "copy" }));
+    run_json(&mut file, &json!({ "do": "turn" }));
+    run_json(&mut file, &json!({ "do": "flip" }));
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "copy, turn and flip leave the map as it was");
+}

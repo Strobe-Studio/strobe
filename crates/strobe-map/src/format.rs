@@ -11,10 +11,10 @@ pub const MAX_TEXT: usize = 8 * 1024 * 1024;
 /// The most single values, lists and sections in the text of a map. Whoever reads the text counts them, since each takes
 /// far more room in memory than in the text.
 pub const MAX_VALUES: usize = 200_000;
-const MAX_SIDE: u64 = 1024;
-const MAX_LAYERS: usize = 32;
+pub(crate) const MAX_SIDE: u64 = 1024;
+pub(crate) const MAX_LAYERS: usize = 32;
 /// In all layers together.
-const MAX_CELLS: usize = 4_000_000;
+pub(crate) const MAX_CELLS: usize = 4_000_000;
 /// The largest number a place can have. Beyond it, small steps get lost.
 const FAR: f64 = 1e6;
 
@@ -265,12 +265,27 @@ fn data_value(data: &[(String, Data)]) -> Value {
 }
 
 impl Layer {
+    /// An empty layer with this id and name, with room for `cells` cells.
+    #[cfg(feature = "edit")]
+    pub(crate) fn empty(id: String, name: Option<String>, cells: usize) -> Layer {
+        Layer { id, name, hidden: false, locked: false, legend: vec![], cells: vec![0; cells] }
+    }
     /// What people call it.
     pub fn called(&self) -> &str { self.name.as_deref().unwrap_or(&self.id) }
     /// The characters with the names of their tiles.
     pub fn legend(&self) -> &[(char, String)] { &self.legend }
     /// Which tile of the legend stands in a cell, counted row by row. None where it is empty.
     pub fn sign(&self, place: usize) -> Option<usize> { (*self.cells.get(place)? as usize).checked_sub(1) }
+    /// One for each cell, row by row, to read. 0 is empty, otherwise the place in the legend, from 1.
+    #[cfg(feature = "edit")]
+    pub(crate) fn cells(&self) -> &[u16] { &self.cells }
+
+    /// One for each cell, row by row, to change. 0 is empty, otherwise the place in the legend, from 1.
+    #[cfg(feature = "edit")]
+    pub(crate) fn cells_mut(&mut self) -> &mut Vec<u16> { &mut self.cells }
+    /// The characters with the names of tiles, to change.
+    #[cfg(feature = "edit")]
+    pub(crate) fn legend_mut(&mut self) -> &mut Vec<(char, String)> { &mut self.legend }
 
     fn to_value(&self, cols: usize) -> Value {
         let mut o = Values::new();
@@ -383,7 +398,15 @@ impl Map {
     }
 
     pub(crate) fn holds(&self, col: i32, row: i32) -> bool { (0..self.size[0] as i32).contains(&col) && (0..self.size[1] as i32).contains(&row) }
-    fn place(&self, col: i32, row: i32) -> Option<usize> { self.holds(col, row).then(|| row as usize * self.size[0] as usize + col as usize) }
+
+    /// How high each cell is, row by row, to read.
+    #[cfg(feature = "edit")]
+    pub(crate) fn heights(&self) -> &[u8] { &self.heights }
+
+    /// How high each cell is, row by row, to change.
+    #[cfg(feature = "edit")]
+    pub(crate) fn heights_mut(&mut self) -> &mut Vec<u8> { &mut self.heights }
+    pub(crate) fn place(&self, col: i32, row: i32) -> Option<usize> { self.holds(col, row).then(|| row as usize * self.size[0] as usize + col as usize) }
 
     /// The name of the tile that stands in a cell of a layer. None where it is empty, and outside.
     pub fn get(&self, layer: usize, col: i32, row: i32) -> Option<&str> {

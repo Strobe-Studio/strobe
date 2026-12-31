@@ -18,3 +18,7 @@ strobe-table = { path = "../strobe-table" }
 [[test]]
 name = "edit"
 required-features = ["edit"]
+
+[[test]]
+name = "stamps"
+required-features = ["edit"]

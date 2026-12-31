@@ -93,7 +93,7 @@ fn is_id(s: &str) -> bool { !s.is_empty() && s.chars().all(|c| c.is_alphanumeric
 /// A number without a fraction that says nothing, so that 5.0 and 5 are the same.
 pub(crate) fn number(n: f64) -> Value { if n.fract() == 0.0 && n.abs() < 9e15 { (n as i64).into() } else { n.into() } }
 /// The shortest number that is this one: 4.1 and not 4.099999904632568.
-fn short(n: f32) -> Value { number(n.to_string().parse().unwrap_or(n as f64)) }
+pub(crate) fn short(n: f32) -> Value { number(n.to_string().parse().unwrap_or(n as f64)) }
 
 /// The same value with all its numbers so.
 fn even(v: &Value) -> Value {
@@ -164,20 +164,7 @@ impl<'a> Section<'a> {
     fn data(&self) -> Result<Vec<(String, Data)>, Bad> {
         let Some(v) = self.get("data") else { return Ok(vec![]) };
         let Some(all) = v.as_object() else { return self.wrong("data", "names with values") };
-        all.iter().map(|(name, v)| {
-            let says = |what: &str| bad(&[&self.way[..], &["data", name]].concat(), format!("{}: {name} in data {what}", self.who));
-            Ok((name.clone(), match v {
-                Value::Bool(b) => Data::Yes(*b),
-                Value::Number(n) => Data::Number(n.as_f64().unwrap_or_default()),
-                Value::String(s) => match s.strip_prefix('@') {
-                    None => Data::Text(s.clone()),
-                    Some(rest) if rest.starts_with('@') => Data::Text(rest.into()),
-                    Some(id) if is_id(id) => Data::Link(id.into()),
-                    Some(_) => return says("begins with @, but no id follows. For text that begins with @, write @@."),
-                },
-                _ => return says("has to be text, a number, or true or false."),
-            }))
-        }).collect()
+        data(all, &self.way[..], &self.who)
     }
 }
 
@@ -228,7 +215,25 @@ fn layer(id: &str, v: &Value, size: [u32; 2]) -> Result<Layer, Bad> {
     Ok(Layer { id: id.into(), name: s.text("name")?.map(str::to_owned), hidden: s.yes("hidden")?, locked: s.yes("locked")?, legend, cells })
 }
 
-fn object(id: &str, v: &Value) -> Result<Object, Bad> {
+/// The `data` of a section: names with values, each its own kind. `way` and `who` name the section in a sentence.
+fn data(all: &Values<String, Value>, way: &[&str], who: &str) -> Result<Vec<(String, Data)>, Bad> {
+    all.iter().map(|(name, v)| {
+        let says = |what: &str| bad(&[way, &["data", name]].concat(), format!("{who}: {name} in data {what}"));
+        Ok((name.clone(), match v {
+            Value::Bool(b) => Data::Yes(*b),
+            Value::Number(n) => Data::Number(n.as_f64().unwrap_or_default()),
+            Value::String(s) => match s.strip_prefix('@') {
+                None => Data::Text(s.clone()),
+                Some(rest) if rest.starts_with('@') => Data::Text(rest.into()),
+                Some(id) if is_id(id) => Data::Link(id.into()),
+                Some(_) => return says("begins with @, but no id follows. For text that begins with @, write @@."),
+            },
+            _ => return says("has to be text, a number, or true or false."),
+        }))
+    }).collect()
+}
+
+pub(crate) fn object(id: &str, v: &Value) -> Result<Object, Bad> {
     let way = vec!["objects", id];
     if !is_id(id) { return bad(&way, format!("The id of an object has only letters, digits, - and _, but one is \"{id}\".")) }
     let s = Section::new(v, way, id.into(), &["name", "clip", "kind", "at", "high", "covers", "set", "data"])?;
@@ -254,7 +259,7 @@ fn view(v: &Value) -> Result<View, Bad> {
     Ok(View { kind, size, up })
 }
 
-fn data_value(data: &[(String, Data)]) -> Value {
+pub(crate) fn data_value(data: &[(String, Data)]) -> Value {
     Value::Object(data.iter().map(|(name, v)| (name.clone(), match v {
         Data::Text(s) if s.starts_with('@') => format!("@{s}").into(),
         Data::Text(s) => s.as_str().into(),

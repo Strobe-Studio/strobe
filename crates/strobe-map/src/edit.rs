@@ -1,10 +1,12 @@
 //! Changing a map: every change is a `Change`, read from JSON as commands of scenes are, and undo takes one back.
 //! A wide tile stands at its first cell and covers the cells to the east and south of it, as in the player.
-use crate::format::{MAX_CELLS, MAX_LAYERS, MAX_SIDE, lettered};
+use crate::check::Limits;
+use crate::format::{self, MAX_CELLS, MAX_LAYERS, MAX_SIDE, lettered, short};
 use crate::shapes;
-use crate::{Layer, Look, Map, TileSet, View};
-use serde::Deserialize;
-use std::collections::HashSet;
+use crate::{Layer, Look, Map, Object, Side, TileSet, View};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map as Values, Value};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 /// The most undo steps kept, and the most room they take. The plan's rules say 500 steps, but its test makes 5,000
@@ -121,6 +123,112 @@ pub enum Change {
     SetView { kind: Look, size: [f32; 2], up: f32 },
     /// Gives a tile another name, in every legend.
     RenameTile { from: String, to: String },
+    /// Puts a stamp down with its first cell at `at`. Empty cells leave what is there, unless the stamp says `empty`.
+    Stamp { stamp: Stamp, at: [i32; 2] },
+    /// Adds an object, as one of the map's objects.
+    AddObject { object: Value },
+    /// Gives an object another name, place or settings. `id` says which one; the fields given replace what was there.
+    ChangeObject { id: String, name: Option<String>, clip: Option<String>, kind: Option<String>, at: Option<[f32; 2]>, high: Option<f32>, covers: Option<[u32; 2]>, set: Option<Values<String, Value>>, data: Option<Values<String, Value>> },
+    /// Takes an object away by its id.
+    RemoveObject { id: String },
+}
+
+/// A piece of a map to put down again: cells of some layers in one legend, their heights, and objects. `copy` makes
+/// one; one can also be written by hand as JSON:
+/// `{"size": [3, 2], "layers": {"ground": ["ggg", "g.g"]}, "legend": {"g": "grass"}, "heights": ["111", "111"], "objects": []}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stamp {
+    /// Columns and rows.
+    pub size: [u32; 2],
+    /// One legend for the whole stamp: characters and the names of tiles.
+    pub legend: BTreeMap<char, String>,
+    /// One for each layer of the map, by its id: rows of the stamp's characters, a dot for an empty cell.
+    pub layers: BTreeMap<String, Vec<String>>,
+    /// The heights, a row of characters for each row, when the stamp has them.
+    #[serde(default)]
+    pub heights: Option<Vec<String>>,
+    /// The objects that come with it, each at a place in the stamp.
+    #[serde(default)]
+    pub objects: Vec<StampObject>,
+    /// Whether empty cells clear what is there. False, they leave it.
+    #[serde(default)]
+    pub empty: bool,
+}
+
+/// An object of a stamp: the fields of the map format's object, at a place in the stamp. Whole numbers of `at` are the
+/// middle of a tile, as in the map format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StampObject {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub clip: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Column and row in the stamp.
+    pub at: [f32; 2],
+    #[serde(default)]
+    pub high: Option<f32>,
+    #[serde(default)]
+    pub covers: Option<[u32; 2]>,
+    #[serde(default)]
+    pub set: Option<Values<String, Value>>,
+    #[serde(default)]
+    pub data: Option<Values<String, Value>>,
+}
+
+impl Stamp {
+    /// Turns the stamp a quarter turn clockwise: its rows become columns, and a tile with a slope takes the tile whose
+    /// name ends in the turned direction (ramp-north to ramp-east) when the tile set has one.
+    pub fn turn(&self, tiles: &TileSet) -> Stamp {
+        let [w, h] = self.size.map(|n| n as usize);
+        // The new row `r` is the old column `r`, read from its bottom up.
+        let turn_rows = |rows: &[String]| -> Vec<String> {
+            (0..w).map(|col| (0..h).rev().map(|row| rows[row].chars().nth(col).unwrap_or('.')).collect()).collect()
+        };
+        let layers = self.layers.iter().map(|(id, rows)| (id.clone(), turn_rows(rows))).collect();
+        let heights = self.heights.as_ref().map(|rows| turn_rows(rows));
+        let objects = self.objects.iter().map(|o| StampObject { at: [h as f32 - 1.0 - o.at[1], o.at[0]], ..o.clone() }).collect();
+        Stamp { size: [h as u32, w as u32], legend: turned(&self.legend, tiles, Turned::Quarter), layers, heights, objects, empty: self.empty }
+    }
+
+    /// Turns the stamp over sideways: its rows keep their place but read the other way, and a tile with a slope takes
+    /// the tile whose name ends in the turned direction (ramp-east to ramp-west) when the tile set has one.
+    pub fn flip(&self, tiles: &TileSet) -> Stamp {
+        let flip_rows = |rows: &[String]| -> Vec<String> { rows.iter().map(|row| row.chars().rev().collect()).collect() };
+        let [w, _] = self.size;
+        let layers = self.layers.iter().map(|(id, rows)| (id.clone(), flip_rows(rows))).collect();
+        let heights = self.heights.as_ref().map(|rows| flip_rows(rows));
+        let objects = self.objects.iter().map(|o| StampObject { at: [w as f32 - o.at[0], o.at[1]], ..o.clone() }).collect();
+        Stamp { size: self.size, legend: turned(&self.legend, tiles, Turned::Side), layers, heights, objects, empty: self.empty }
+    }
+}
+
+/// Which way a turn or a flip sends the sides a slope tile's name may end in.
+enum Turned { Quarter, Side }
+
+/// The word a side is named by in a tile's name.
+fn word(side: Side) -> &'static str { match side { Side::North => "north", Side::East => "east", Side::South => "south", Side::West => "west" } }
+
+/// The legend with each slope tile's name turned to the direction it faces after the turn: the tile whose name ends in
+/// that direction when the tile set has one, else the name left as it was.
+fn turned(legend: &BTreeMap<char, String>, tiles: &TileSet, way: Turned) -> BTreeMap<char, String> {
+    legend.iter().map(|(c, name)| {
+        // Only a tile with a slope, whose name ends in a direction, is turned.
+        let Some(old) = [Side::North, Side::East, Side::South, Side::West].into_iter()
+            .find(|s| name.ends_with(&format!("-{}", word(*s))))
+            .filter(|_| tiles.get(name).is_some_and(|t| t.slope.is_some()))
+        else { return (*c, name.clone()) };
+        let side = match way {
+            Turned::Quarter => match old { Side::North => Side::East, Side::East => Side::South, Side::South => Side::West, Side::West => Side::North },
+            Turned::Side => match old { Side::East => Side::West, Side::West => Side::East, side => side },
+        };
+        let turned = format!("{}-{}", &name[..name.len() - word(old).len() - 1], word(side));
+        match tiles.get(&turned).is_some() { true => (*c, turned), false => (*c, name.clone()) }
+    }).collect()
 }
 
 /// One change, and what it touched before and after. Undo puts the first back, redo the last.
@@ -136,6 +244,8 @@ enum Step {
     Layers(Vec<LayerChange>),
     /// A tile's new name, and the places in the legends where its old name was: the layer, the place, the old name.
     Tile { to: String, places: Vec<(usize, usize, String)> },
+    /// The whole list of objects before and after, since one changes may add, take or change any of them.
+    Objects { before: Vec<Object>, after: Vec<Object> },
     /// The whole map before a resize, and the resize itself, since every cell of it moves.
     Whole { was: Box<Map>, size: [u32; 2], at: [i32; 2] },
     /// The steps of a stroke, as one.
@@ -166,6 +276,7 @@ impl Step {
                 _ => 0,
             }).sum::<usize>(),
             Step::Tile { to, places } => to.len() + places.len() * 64 + places.iter().map(|(_, _, was)| was.len()).sum::<usize>(),
+            Step::Objects { before, after } => (before.len() + after.len()) * 256 + 64,
             Step::Whole { was, .. } => was.size[0] as usize * was.size[1] as usize * 4 + was.layers.iter().map(|l| l.cells().len() * 2).sum::<usize>() + 1024,
             Step::Stroke(steps) => steps.iter().map(Step::bytes).sum::<usize>() + 64,
         }
@@ -191,6 +302,7 @@ impl Step {
                 }
             },
             Step::Tile { places, .. } => for (layer, at, was) in places { if let Some(entry) = map.layers[*layer].legend_mut().get_mut(*at) { entry.1 = was.clone(); } }
+            Step::Objects { before, .. } => map.objects = before.clone(),
             Step::Whole { was, .. } => { *map = (**was).clone(); }
             Step::Stroke(steps) => for step in steps.iter().rev() { step.undo(map); }
         }
@@ -216,6 +328,7 @@ impl Step {
                 }
             },
             Step::Tile { to, places } => for (layer, at, _) in places { if let Some(entry) = map.layers[*layer].legend_mut().get_mut(*at) { entry.1 = to.clone(); } }
+            Step::Objects { after, .. } => map.objects = after.clone(),
             Step::Whole { was, size, at, .. } => { *map = resize(was, *size, *at); }
             Step::Stroke(steps) => for step in steps { step.redo(map); }
         }
@@ -257,10 +370,16 @@ pub struct MapEditor {
     changed: Option<Cells>,
     /// The stroke begun with `begin` and ended with `end`: its steps, and the boxes of the wide tiles put in it.
     stroke: Option<(Vec<Step>, Vec<Cells>)>,
+    /// What the map may be, when there are limits to it. Changes that would break them are refused.
+    limits: Option<Limits>,
 }
 
 impl MapEditor {
-    pub fn new(map: Map, tiles: Arc<TileSet>) -> MapEditor { MapEditor { map, tiles, undo: vec![], redo: vec![], room: 0, changed: None, stroke: None } }
+    pub fn new(map: Map, tiles: Arc<TileSet>) -> MapEditor { MapEditor { map, tiles, undo: vec![], redo: vec![], room: 0, changed: None, stroke: None, limits: None } }
+
+    /// The limits this editor keeps to, when there are any. With them, changes that would break a limit are refused;
+    /// `check::problems` says what a map is still missing.
+    pub fn set_limits(&mut self, limits: Option<Limits>) { self.limits = limits }
 
     pub fn map(&self) -> &Map { &self.map }
 
@@ -414,6 +533,9 @@ impl MapEditor {
                 if size[0] as usize * size[1] as usize * self.map.layers.len().max(1) > MAX_CELLS {
                     return Err(format!("{} layers of {} by {} are more than {MAX_CELLS} cells. Make the map smaller, or use fewer layers.", self.map.layers.len(), size[0], size[1]))
                 }
+                if let Some(limits) = &self.limits && (size[0] > limits.size[0] || size[1] > limits.size[1]) {
+                    return Err(format!("The map would be {} by {}, and the limits say {} by {} at most.", size[0], size[1], limits.size[0], limits.size[1]))
+                }
                 let was = Box::new(self.map.clone());
                 self.map = resize(&self.map, size, at);
                 self.note(Cells { from: [0, 0], to: [size[0] as i32 - 1, size[1] as i32 - 1] });
@@ -424,6 +546,9 @@ impl MapEditor {
                 if name.is_empty() { return Err("A layer needs a name.".into()) }
                 if self.map.layers.len() >= MAX_LAYERS { return Err(format!("The map has {} layers. It can have {MAX_LAYERS}.", self.map.layers.len())) }
                 let id = self.free_id();
+                if let Some(allowed) = self.limits.as_ref().and_then(|l| l.layers.as_ref()) && !allowed.iter().any(|one| one.as_str() == name || one == &id) {
+                    return Err(format!("The layer \"{name}\" is not one of the layers this map may have."))
+                }
                 let cells = self.map.size[0] as usize * self.map.size[1] as usize;
                 let layer = Layer::empty(id, Some(name.into()), cells);
                 let at = self.map.layers.len();
@@ -482,12 +607,17 @@ impl MapEditor {
                 for (li, pi, _) in &places { self.map.layers[*li].legend_mut()[*pi].1 = to.clone(); }
                 Ok(Step::Tile { to, places })
             }
+            Change::Stamp { stamp, at } => self.put_stamp(&stamp, at),
+            Change::AddObject { object } => self.add_object(&object),
+            Change::ChangeObject { id, name, clip, kind, at, high, covers, set, data } => self.change_object(&id, name, clip, kind, at, high, covers, set, data),
+            Change::RemoveObject { id } => self.remove_object(&id),
         }
     }
 
     /// Puts a tile in each of the cells, as one undo step. Each cell is the first cell of the tile.
     /// Puts a tile in the cells, or clears them when there is no tile, as `clear` does.
     fn paint_or_clear(&mut self, at: usize, cells: &[[i32; 2]], tile: Option<&str>) -> Result<Step, String> {
+        if let Some(name) = tile { self.allowed_tile(name)?; }
         match tile {
             Some(name) => self.put_tiles(at, cells, Some(name)),
             None => self.clear_tiles(at, cells),
@@ -605,11 +735,7 @@ impl MapEditor {
     /// it is free, else the next free one: letters first, then digits, then other printable ones.
     fn add_to_legend(&mut self, at: usize, name: &str) {
         if self.sign_for(at, name).is_some() { return }
-        let used: Vec<char> = self.map.layers[at].legend().iter().map(|(c, _)| *c).collect();
-        let free = |c: char| lettered(c) && !used.contains(&c);
-        let letter = self.tiles.get(name).and_then(|t| t.letter).filter(|c| free(*c))
-            .or_else(|| ('a'..='z').chain('A'..='Z').chain('0'..='9').chain('!'..='~').find(|c| free(*c)))
-            .expect("a legend has more than 65535 characters");
+        let letter = self.free_letter(self.map.layers[at].legend(), name);
         self.map.layers[at].legend_mut().push((letter, name.into()));
     }
 
@@ -641,6 +767,238 @@ impl MapEditor {
         let used: Vec<&str> = self.map.layers.iter().map(|l| l.id.as_str()).collect();
         let n = (1..).find(|n| !used.contains(&format!("layer-{n}").as_str())).unwrap_or(1);
         format!("layer-{n}")
+    }
+
+    /// The tile may be put, when there is no list of tiles that forbids it.
+    fn allowed_tile(&self, name: &str) -> Result<(), String> {
+        if let Some(allowed) = self.limits.as_ref().and_then(|l| l.tiles.as_ref()) && !allowed.iter().any(|one| one.as_str() == name) {
+            return Err(format!("\"{name}\" is not one of the tiles this map may have."))
+        }
+        Ok(())
+    }
+
+    /// A character free in a legend for a tile: the tile's letter from the tile set when it is free, else the next
+    /// free one: letters first, then digits, then other printable ones.
+    fn free_letter(&self, legend: &[(char, String)], name: &str) -> char {
+        let used: Vec<char> = legend.iter().map(|(c, _)| *c).collect();
+        let free = |c: char| lettered(c) && !used.contains(&c);
+        self.tiles.get(name).and_then(|t| t.letter).filter(|c| free(*c))
+            .or_else(|| ('a'..='z').chain('A'..='Z').chain('0'..='9').chain('!'..='~').find(|c| free(*c)))
+            .expect("a legend has more than 65535 characters")
+    }
+
+    /// The area of the named layers, as a stamp that can be put down again: those cells in the stamp's own legend,
+    /// their heights when there are any, and the objects that stand inside. A layer that is not on the map is left
+    /// out, and so is an area that is off the map.
+    pub fn copy(&self, area: Cells, layers: &[&str]) -> Stamp {
+        let Some(area) = area.inside(&self.map) else { return Stamp { size: [0, 0], legend: BTreeMap::new(), layers: BTreeMap::new(), heights: None, objects: vec![], empty: false } };
+        let mut legend: Vec<(char, String)> = vec![];
+        let mut rows: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for id in layers {
+            let Some(at) = self.map.layers.iter().position(|l| &l.id == id) else { continue };
+            let width = (area.to[0] - area.from[0] + 1) as usize;
+            let mut out = vec![".".repeat(width); (area.to[1] - area.from[1] + 1) as usize];
+            for [col, row] in area.iter() {
+                let Some(name) = self.map.get(at, col, row) else { continue };
+                // The character the tile has in this layer when it is free in the stamp's legend, else a new one.
+                let was = self.map.layers[at].legend().iter().find(|(_, n)| n == name).map(|(c, _)| *c);
+                let c = match legend.iter().find(|(_, n)| n == name) { Some((c, _)) => *c, None => {
+                    let c = was.filter(|c| !legend.iter().any(|(d, _)| d == c)).unwrap_or_else(|| self.free_letter(&legend, name));
+                    legend.push((c, name.into()));
+                    c
+                } };
+                let row_at = (row - area.from[1]) as usize;
+                let mut chars: Vec<char> = out[row_at].chars().collect();
+                chars[(col - area.from[0]) as usize] = c;
+                out[row_at] = chars.into_iter().collect();
+            }
+            rows.insert(id.to_string(), out);
+        }
+        // Heights come along only when the area has any, so a stamp of flat ground leaves what is there alone.
+        let heights = area.iter().any(|[col, row]| self.map.height(col, row) > 0).then(|| {
+            (area.from[1]..=area.to[1]).map(|row| (area.from[0]..=area.to[0]).map(|col| format::letter(self.map.height(col, row))).collect::<String>()).collect::<Vec<_>>()
+        });
+        let objects = self.map.objects.iter().filter(|o| area.holds([o.at[0] as i32, o.at[1] as i32])).map(|o| StampObject {
+            id: o.id.clone(),
+            name: o.name.clone(),
+            clip: o.clip.clone(),
+            kind: o.kind.clone(),
+            at: [o.at[0] - area.from[0] as f32, o.at[1] - area.from[1] as f32],
+            high: (o.high != 0.0).then_some(o.high),
+            covers: o.covers,
+            set: (!o.set.is_empty()).then(|| o.set.clone()),
+            data: (!o.data.is_empty()).then(|| format::data_value(&o.data).as_object().cloned().unwrap_or_default()),
+        }).collect();
+        Stamp { size: [area.to[0] - area.from[0] + 1, area.to[1] - area.from[1] + 1].map(|n| n as u32), legend: legend.into_iter().collect(), layers: rows, heights, objects, empty: false }
+    }
+
+    /// Puts a stamp down with its first cell at `at`, as one undo step. Cells and heights outside the map are left
+    /// out, and objects that fall outside are lost, as in a resize. A wide tile of the stamp stands at its first
+    /// cell and covers what is east and south of it, as paint does.
+    fn put_stamp(&mut self, stamp: &Stamp, at: [i32; 2]) -> Result<Step, String> {
+        if stamp.size[0] == 0 || stamp.size[1] == 0 { return Err("A stamp needs a size, such as [3, 2].".into()) }
+        if stamp.size[0] > MAX_SIDE as u32 || stamp.size[1] > MAX_SIDE as u32 { return Err(format!("A stamp is at most {MAX_SIDE} by {MAX_SIDE}.")) }
+        // The legend first, for its signs are what the rows are read with.
+        // The legend is a map from character to tile, so a character stands for one tile and cannot stand twice.
+        let mut sign = Values::new();
+        for (c, name) in &stamp.legend {
+            self.allowed_tile(name)?;
+            sign.insert(c.to_string(), name.as_str().into());
+        }
+        let mut steps = vec![];
+        for (id, rows) in &stamp.layers {
+            let li = match self.map.layers.iter().position(|l| &l.id == id) {
+                Some(li) => li,
+                None => {
+                    if let Some(allowed) = self.limits.as_ref().and_then(|l| l.layers.as_ref()) && !allowed.iter().any(|one| one.as_str() == id) {
+                        return Err(format!("The layer \"{id}\" is not one of the layers this map may have."))
+                    }
+                    self.open(id)?
+                }
+            };
+            if rows.len() > stamp.size[1] as usize { return Err(format!("The layer \"{id}\" has {} rows, but the stamp is {} high.", rows.len(), stamp.size[1])) }
+            for (row, text) in rows.iter().enumerate() {
+                if text.chars().count() > stamp.size[0] as usize { return Err(format!("The layer \"{id}\", row {row}, has more characters than the stamp is wide.")) }
+            }
+            // The cells of this layer, by the tile that goes in them; and the empty cells, when the stamp clears.
+            let mut put: Vec<(String, Vec<[i32; 2]>)> = vec![];
+            let mut clear: Vec<[i32; 2]> = vec![];
+            for (row, text) in rows.iter().enumerate() {
+                for (col, c) in text.chars().enumerate() {
+                    let cell = [at[0] + col as i32, at[1] + row as i32];
+                    if !self.map.holds(cell[0], cell[1]) { continue }
+                    if c == '.' || c == ' ' {
+                        if stamp.empty { clear.push(cell) }
+                        continue
+                    }
+                    let name = sign.get(&c.to_string()).and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+                        .ok_or_else(|| format!("The layer \"{id}\", row {row}, has a character '{c}' that is not in the legend. Add it to the legend, or change the row."))?
+                        .to_string();
+                    match put.iter_mut().find(|(n, _)| *n == name) {
+                        Some((_, cells)) => cells.push(cell),
+                        None => put.push((name, vec![cell])),
+                    }
+                }
+            }
+            for (name, cells) in put { steps.push(self.put_tiles(li, &cells, Some(&name))?); }
+            if !clear.is_empty() { steps.push(self.clear_tiles(li, &clear)?); }
+        }
+        // The heights, when the stamp has them: a row of characters for each row, as in the map's own heights.
+        if let Some(rows) = &stamp.heights {
+            if rows.len() != stamp.size[1] as usize { return Err(format!("The stamp's heights have {} rows, but the stamp is {} high.", rows.len(), stamp.size[1])) }
+            let cells: Vec<[i32; 2]> = (0..stamp.size[1]).flat_map(|row| (0..stamp.size[0]).map(move |col| [at[0] + col as i32, at[1] + row as i32])).filter(|c| self.map.holds(c[0], c[1])).collect();
+            if cells.is_empty() { return Err("The stamp's heights are all outside the map.".into()) }
+            let mut after = vec![0u8; cells.len()];
+            for (i, cell) in cells.iter().enumerate() {
+                let Some(ch) = rows[(cell[1] - at[1]) as usize].chars().nth((cell[0] - at[0]) as usize) else { continue };
+                after[i] = match ch {
+                    '0'..='9' => ch as u8 - b'0',
+                    'a'..='z' => ch as u8 - b'a' + 10,
+                    ch => return Err(format!("The stamp's heights, row {}, has {ch:?}, which is no height. Heights are 0 to 9, then a to z.", cell[1] - at[1])),
+                };
+            }
+            let box_ = Cells::of(&cells);
+            let width = (box_.to[0] - box_.from[0] + 1) as usize;
+            let before: Vec<u8> = box_.iter().map(|c| self.map.height(c[0], c[1])).collect();
+            let mut whole = before.clone();
+            for (i, cell) in cells.iter().enumerate() {
+                whole[(cell[1] - box_.from[1]) as usize * width + (cell[0] - box_.from[0]) as usize] = after[i];
+            }
+            let cols = self.map.size[0] as usize;
+            for (i, cell) in cells.iter().enumerate() { self.map.heights_mut()[cell[1] as usize * cols + cell[0] as usize] = after[i]; }
+            self.note(box_);
+            steps.push(Step::Heights { box_, before: Runs::new(before), after: Runs::new(whole) });
+        }
+        // The objects, each at its place in the stamp. Those that fall outside the map are lost, as in a resize.
+        let mut objects = vec![];
+        for o in &stamp.objects {
+            let mut v = Values::new();
+            if let Some(name) = &o.name { v.insert("name".into(), name.as_str().into()); }
+            if let Some(clip) = &o.clip { v.insert("clip".into(), clip.as_str().into()); }
+            if let Some(kind) = &o.kind { v.insert("kind".into(), kind.as_str().into()); }
+            v.insert("at".into(), vec![short(o.at[0] + at[0] as f32), short(o.at[1] + at[1] as f32)].into());
+            if let Some(high) = o.high { v.insert("high".into(), short(high)); }
+            if let Some(covers) = o.covers { v.insert("covers".into(), covers.to_vec().into()); }
+            if let Some(set) = &o.set { v.insert("set".into(), Value::Object(set.clone())); }
+            if let Some(data) = &o.data { v.insert("data".into(), Value::Object(data.clone())); }
+            let object = format::object(&o.id, &Value::Object(v)).map_err(|b| b.says)?;
+            if !self.map.holds(object.at[0] as i32, object.at[1] as i32) { continue }
+            if self.map.objects.iter().any(|was| was.id == object.id) { return Err(format!("There is already an object \"{}\". Give the stamp's object another id.", object.id)) }
+            objects.push(object);
+        }
+        for kind in objects.iter().filter_map(|o| o.kind.as_deref()).collect::<Vec<_>>() {
+            let count = objects.iter().filter(|o| o.kind.as_deref() == Some(kind)).count() as u32;
+            self.object_kinds_ok(Some(kind), count)?;
+        }
+        if !objects.is_empty() {
+            let before = self.map.objects.clone();
+            self.map.objects.extend(objects);
+            steps.push(Step::Objects { before, after: self.map.objects.clone() });
+        }
+        if steps.is_empty() { return Err("The stamp has nothing to put. Give it layers, heights or objects.".into()) }
+        Ok(if steps.len() == 1 { steps.into_iter().next().unwrap() } else { Step::Stroke(steps) })
+    }
+
+    /// Whether adding `n` objects of `kind` keeps to the limits on kinds. There is no limit on a kind the list does
+    /// not name. Only the most is kept to here; the least is what `check::problems` reports a map for missing.
+    fn object_kinds_ok(&self, kind: Option<&str>, n: u32) -> Result<(), String> {
+        let Some(kind) = kind else { return Ok(()) };
+        if let Some(wanted) = self.limits.as_ref().and_then(|l| l.objects.as_ref())
+            && let Some((_, _, most)) = wanted.iter().find(|(k, _, _)| k == kind) {
+            let count = self.map.objects.iter().filter(|o| o.kind.as_deref() == Some(kind)).count() as u32 + n;
+            if count > *most { return Err(format!("The map would have {count} {kind}s, and the limits say {most} at most.")) }
+        }
+        Ok(())
+    }
+
+    /// Adds an object as one of the map's objects, as one undo step. The object is as one of the map format's:
+    /// `{"id": "start", "clip": "door.clip.yaml", "at": [2.5, 1]}`.
+    fn add_object(&mut self, object: &Value) -> Result<Step, String> {
+        let mut v = object.clone();
+        let Some(id) = v.get("id").and_then(Value::as_str).map(str::to_owned) else { return Err("An object needs an id, such as \"start\".".into()) };
+        if !v.as_object().is_some_and(|o| o.len() > 1) { return Err(format!("The object \"{id}\" has nothing but its id.")) }
+        v.as_object_mut().unwrap().remove("id");
+        let object = format::object(&id, &v).map_err(|b| b.says)?;
+        if self.map.objects.iter().any(|was| was.id == object.id) { return Err(format!("There is already an object \"{}\".", object.id)) }
+        self.object_kinds_ok(object.kind.as_deref(), 1)?;
+        let before = self.map.objects.clone();
+        self.map.objects.push(object);
+        Ok(Step::Objects { before, after: self.map.objects.clone() })
+    }
+
+    /// Gives an object another name, place or settings. The fields given replace what was there; the rest stays.
+    #[allow(clippy::too_many_arguments)]
+    fn change_object(&mut self, id: &str, name: Option<String>, clip: Option<String>, kind: Option<String>, at: Option<[f32; 2]>, high: Option<f32>, covers: Option<[u32; 2]>, set: Option<Values<String, Value>>, data: Option<Values<String, Value>>) -> Result<Step, String> {
+        let pos = self.map.objects.iter().position(|o| o.id == id).ok_or_else(|| format!("There is no object \"{id}\"."))?;
+        let mut v = Values::new();
+        let old = &self.map.objects[pos];
+        for (field, value) in [("name", &old.name), ("clip", &old.clip), ("kind", &old.kind)] { if let Some(value) = value { v.insert(field.into(), value.as_str().into()); } }
+        v.insert("at".into(), old.at.map(short).to_vec().into());
+        if old.high != 0.0 { v.insert("high".into(), short(old.high)); }
+        if let Some(covers) = old.covers { v.insert("covers".into(), covers.to_vec().into()); }
+        if !old.set.is_empty() { v.insert("set".into(), Value::Object(old.set.clone())); }
+        if !old.data.is_empty() { v.insert("data".into(), format::data_value(&old.data)); }
+        if let Some(name) = name { v.insert("name".into(), name.into()); }
+        if let Some(clip) = clip { v.insert("clip".into(), clip.into()); }
+        if kind.is_some() && kind != old.kind { self.object_kinds_ok(kind.as_deref(), 1)?; }
+        if let Some(kind) = kind { v.insert("kind".into(), kind.into()); }
+        if let Some(at) = at { v.insert("at".into(), at.map(short).to_vec().into()); }
+        if let Some(high) = high { v.insert("high".into(), short(high)); }
+        if let Some(covers) = covers { v.insert("covers".into(), covers.to_vec().into()); }
+        if let Some(set) = set { v.insert("set".into(), Value::Object(set)); }
+        if let Some(data) = data { v.insert("data".into(), Value::Object(data)); }
+        let object = format::object(id, &Value::Object(v)).map_err(|b| b.says)?;
+        let before = self.map.objects.clone();
+        self.map.objects[pos] = object;
+        Ok(Step::Objects { before, after: self.map.objects.clone() })
+    }
+
+    /// Takes an object away by its id, as one undo step.
+    fn remove_object(&mut self, id: &str) -> Result<Step, String> {
+        let pos = self.map.objects.iter().position(|o| o.id == id).ok_or_else(|| format!("There is no object \"{id}\"."))?;
+        let before = self.map.objects.clone();
+        self.map.objects.remove(pos);
+        Ok(Step::Objects { before, after: self.map.objects.clone() })
     }
 }
 

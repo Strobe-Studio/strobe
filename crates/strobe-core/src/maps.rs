@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map as Values, Value, json};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
-use strobe_map::{Bad, Cells, Data, Map, MapEditor, Object, MAX_TEXT, MAX_VALUES, Stamp, TileSet, tile_at};
+use strobe_map::{Bad, Cells, Data, Map, MapEditor, Object, MAX_TEXT, MAX_VALUES, Stamp, TileSet, tile_at, tile_over};
 use strobe_player::{Kind, Scene, Shape, names};
 
 /// How the name of a map ends, and that of a tile set.
@@ -187,15 +187,37 @@ pub(crate) fn wrong(map: &Map, tiles: Option<&TileSet>, text: &str, tree: &Node,
         let wide = o.covers.unwrap_or([1, 1]);
         let first = o.at.map(|n| (n + 0.5).floor() as i64);
         let [cols, rows] = map.size;
-        if [0, 1].iter().any(|i| first[*i] < 0 || first[*i] + wide[*i] as i64 > map.size[*i] as i64) {
+        let outside = [0, 1].iter().any(|i| first[*i] < 0 || first[*i] + wide[*i] as i64 > map.size[*i] as i64);
+        if outside {
             let covers = if wide == [1, 1] { String::new() } else { format!(" and covers {} by {}", wide[0], wide[1]) };
             out.push((here(), format!("{} is at [{}, {}]{covers}, which is outside the map: columns go from 0 to {}, rows from 0 to {}", o.id, o.at[0], o.at[1], cols - 1, rows - 1)));
+        }
+        // An object on a cell where walk is no is a note. One that is outside the map has its own finding already.
+        if let (Some(tiles), false) = (tiles, outside) {
+            if let Some((name, cell)) = walk_no(map, tiles, first, wide) {
+                out.push((here(), format!("{} is at [{}, {}], where {} has walk no", o.id, cell[0], cell[1], name)));
+            }
         }
         out.extend(lost(&o.id, &o.data).into_iter().map(|says| (here(), says)));
         if let Some(clip) = &o.clip { out.extend(shown(&stand_in(&o.id, clip, &o.set)).into_iter().map(|says| (here(), says))); }
     }
     let found = shortened(out, |n| (vec![], format!("has {n} more mistakes like these")));
     found.into_iter().map(|(way, says)| (if way.is_empty() { None } else { line(text, tree, &way.iter().map(String::as_str).collect::<Vec<_>>()) }, says)).collect()
+}
+
+/// The first cell of an object whose top tile has walk no, and that tile's name. `first` is the cell it stands on,
+/// `wide` how many columns and rows it takes.
+fn walk_no<'a>(map: &'a Map, tiles: &'a TileSet, first: [i64; 2], wide: [u32; 2]) -> Option<(&'a str, [i32; 2])> {
+    let top = |cell: [i32; 2]| (0..map.layers.len()).rev().find_map(|l| tile_over(map, tiles, l, cell));
+    for dr in 0..wide[1] {
+        for dc in 0..wide[0] {
+            let cell = [first[0] + dc as i64, first[1] + dr as i64];
+            let [col, row] = [cell[0] as i32, cell[1] as i32];
+            let Some(name) = top([col, row]) else { continue };
+            if tiles.get(name).and_then(|t| t.value("walk")) == Some(&Value::Bool(false)) { return Some((name, [col, row])) }
+        }
+    }
+    None
 }
 
 /// The tiles of a layer that stand where a wide one is already.

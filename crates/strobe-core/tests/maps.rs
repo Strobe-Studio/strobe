@@ -140,7 +140,8 @@ fn a_check_sees_what_does_not_fit_together() {
     one(MAP, "@coin-1", "@coin-2", (MAP, Some(34)), "trap: stops links to @coin-2, but there is no such object");
     one(MAP, "at: [5, 2]", "at: [7, 2]", (MAP, Some(34)), "trap is at [7, 2] and covers 2 by 1, which is outside the map: columns go from 0 to 7, rows from 0 to 4");
     one(MAP, "at: [3, 3]", "at: [-0.6, 3]", (MAP, Some(33)), "outside the map");
-    one(MAP, "      H......k\n", "      H.H....k\n", (MAP, Some(25)), "Things: house at [2, 3] and house at [0, 3] are both on [2, 3]");
+    one(MAP, "      t.......\n", "      HH......\n", (MAP, Some(25)), "Things: house at [1, 0] and house at [0, 0] are both on [1, 0]");
+    one(MAP, "at: [3, 3]", "at: [0, 3]", (MAP, Some(33)), "way-in is at [0, 3], where house has walk no");
     one(SET, "grass.svg", "Grass.svg", (SET, None), "grass uses library/tiles/Grass.svg, but the file is called library/tiles/grass.svg");
     one(SET, "tone=#4aa8d8", "tone=blue", (SET, None), "water sets tone to \"blue\", but in Water it has to be a colour");
     one(SET, "tree.svg,,3,,", "tree.svg,,3,,a=1", (SET, None), "tree has something in set, but shows no clip");

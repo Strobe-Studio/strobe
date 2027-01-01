@@ -125,6 +125,28 @@ fn objects_are_clips_and_keep_their_data() {
 fn game_with(map: &str, main: &str, own: &str) -> Game { on_map(map, &[ground()], main, own) }
 
 #[test]
+fn objects_by_name_kind_and_cell() {
+    // An object whose data is not in alphabetical order, to check that the order of the file is kept.
+    let map = HILL.replace("  way-in-2: {kind: start, at: [6, 4], data: {side: enemy, order: 1}}",
+        "  way-in-2: {kind: start, at: [6, 4], data: {side: enemy, order: 1}}\n  zed: {kind: thing, at: [2, 1], data: {zebra: 1, apple: 2, yes: true}}");
+    let said = |body: &str| serde_json::from_str::<Value>(&says(ground(), &map, &format!("console.log(JSON.stringify({body}) ?? \"undefined\");"))[0]).unwrap();
+    // named finds every object whose name or id it is, as descriptions in the order of the file.
+    assert_eq!(said("m.named('trap').map((o) => [o.id, o.name, o.kind, o.col, o.row, o.covers, o.data])"), json!([["trap", "trap", "danger", 5, 2, [2, 1], { "damage": 10, "stops": "coin-1" }]]));
+    assert_eq!(said("m.named('coin-1').map((o) => [o.id, o.col, o.row])"), json!([["coin-1", 4.5, 1.5]]));
+    assert_eq!(said("m.named('nobody')"), json!([]));
+    // of_kind finds every object of a kind, areas and clips alike.
+    assert_eq!(said("m.of_kind('start').map((o) => o.id)"), json!(["way-in", "way-in-2"]));
+    assert_eq!(said("m.of_kind('danger').map((o) => o.id)"), json!(["trap"]));
+    // at finds every object and area over a cell. coin-1 stands on [5, 2] and trap covers it too.
+    assert_eq!(said("m.at(5, 2).map((o) => o.id)"), json!(["coin-1", "trap"]));
+    assert_eq!(said("m.at(6, 2).map((o) => o.id)"), json!(["trap"]));
+    assert_eq!(said("m.at(0, 0)"), json!([]));
+    // data keeps the order of the file, not an alphabetical one.
+    assert_eq!(said("m.of_kind('thing').map((o) => o.data)"), json!([{ "zebra": 1, "apple": 2, "yes": true }]));
+    assert_eq!(said("Object.keys(m.named('zed')[0].data).join()"), json!("zebra,apple,yes"));
+}
+
+#[test]
 fn what_stands_on_a_map_has_a_column_and_a_row() {
     let mut g = game_with(HILL, r#"  start() {
     const m = this.ground, h = m.start;

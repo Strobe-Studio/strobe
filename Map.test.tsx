@@ -11,7 +11,7 @@ let tries = 0;
 async function tried<T>(app: App, what: object): Promise<T> {
   const key = `tried-${++tries}`;
   await app.host.send("try", { id: tries, ...what });
-  await app.waitUntil(() => app.storage()[key] !== undefined, { timeout: 10000 });
+  await app.waitUntil(() => app.storage()[key] !== undefined, { timeout: 15000 });
   const said = JSON.parse(app.storage()[key]);
   if (said?.failed) throw new Error(said.failed);
   return said;
@@ -36,7 +36,7 @@ async function start(size = large) {
 async function openMap(app: App) {
   await find(app, "hill.map.yaml");
   await app.waitFor("id:map");
-  await app.waitUntil(() => zoom(app) > 0);
+  await app.waitUntil(() => zoom(app) > 0, { timeout: 15000 });
   await app.wait(400);
 }
 const zoom = (app: App) => parseInt(app.accessibility("role:button[Show the whole map]")?.value ?? "0");

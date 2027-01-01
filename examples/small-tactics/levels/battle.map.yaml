@@ -49,7 +49,7 @@ layers:
 objects:
   ally-1: {clip: library/Soldier.clip.yaml, at: [2, 9], set: {look: green, gun: rifle}, data: {side: ally, order: 1}}
   ally-2: {clip: library/Soldier.clip.yaml, at: [4, 9], set: {look: green, gun: pistol}, data: {side: ally, order: 2}}
-  enemy-1: {clip: library/Soldier.clip.yaml, at: [6, 1], set: {look: red, gun: shotgun}, data: {side: enemy, order: 1}}
+  enemy-1: {clip: library/Soldier.clip.yaml, at: [5, 1], set: {look: red, gun: shotgun}, data: {side: enemy, order: 1}}
   enemy-2: {clip: library/Soldier.clip.yaml, at: [8, 1], set: {look: red, gun: rifle}, data: {side: enemy, order: 2}}
   flag: {clip: library/Flag.clip.yaml, at: [5, 5], high: 2}
   barrel: {clip: library/Barrel.clip.yaml, at: [3, 7]}

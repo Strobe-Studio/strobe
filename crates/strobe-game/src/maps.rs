@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
-use strobe_map::{Data, How, Map, Reach, Step, TileSet, ground, hides, path, path_by, reach, sees, slope, tile_at, tile_over, usual};
+use strobe_map::{Data, How, Map, Object, Reach, Step, TileSet, ground, hides, path, path_by, reach, sees, slope, tile_at, tile_over, usual};
 use strobe_player::format::color;
 use strobe_player::map::{foot_at, window};
 use strobe_player::play::{DEPTH, Since};
@@ -133,6 +133,13 @@ fn data(all: &[(String, Data)]) -> Value {
     Value::Object(all.iter().map(|(name, v)| (name.clone(), match v { Data::Text(s) | Data::Link(s) => s.as_str().into(), Data::Number(n) => plain(*n), Data::Yes(b) => (*b).into() })).collect())
 }
 fn plain(n: f64) -> Value { if n.fract() == 0.0 && n.abs() < 9e15 { (n as i64).into() } else { n.into() } }
+
+/// One object as a description: its id, the name code calls it by, its kind, the cell it stands on, how much ground it
+/// takes and the values for the game, in the order of the file. A link is the id it leads to.
+fn describe(o: &Object) -> Value {
+    let [col, row] = o.at.map(|n| plain(exact(n)));
+    json!({ "id": o.id, "name": o.called(), "kind": o.kind, "col": col, "row": row, "covers": o.covers, "data": data(&o.data) })
+}
 
 impl Node {
     /// From the coordinates of the map it shows to its own, which are those of its box.
@@ -321,6 +328,12 @@ pub(crate) enum Ask {
     Objects { clip: Option<String> },
     /// The one with this name or id.
     Object { name: String },
+    /// Every object whose name or id is this one, in the order of the file.
+    Named { name: String },
+    /// Every object of this kind, in the order of the file.
+    OfKind { kind: String },
+    /// Every object and area over a cell, in the order of the file.
+    At { col: f64, row: f64 },
     /// Where a place is in the scene. Without "high" on the ground there.
     ToScene { col: f64, row: f64, high: Option<f64> },
     ToTile { x: f64, y: f64 },
@@ -484,11 +497,29 @@ impl Ground {
     }
 
     fn about(&self) -> Value {
-        let places: Vec<Value> = self.map.objects.iter().filter(|o| o.clip.is_none()).map(|o| {
-            let [col, row] = o.at.map(|n| plain(exact(n)));
-            json!({ "id": o.id, "name": o.called(), "kind": o.kind, "col": col, "row": row, "covers": o.covers, "data": data(&o.data) })
-        }).collect();
+        let places: Vec<Value> = self.map.objects.iter().filter(|o| o.clip.is_none()).map(describe).collect();
         json!({ "cols": self.map.size[0], "rows": self.map.size[1], "name": self.map.name, "data": data(&self.map.data), "places": places })
+    }
+
+    /// Every object whose name or id is this one, in the order of the file. A name wins over an id, as in `object`.
+    fn named(&self, name: &str) -> Vec<Value> {
+        self.map.objects.iter().filter(|o| o.called() == name).map(describe).collect()
+    }
+
+    /// Every object of this kind, areas and clips alike, in the order of the file.
+    fn of_kind(&self, kind: &str) -> Vec<Value> {
+        self.map.objects.iter().filter(|o| o.kind.as_deref() == Some(kind)).map(describe).collect()
+    }
+
+    /// Every object and area over a cell, in the order of the file. An object covers the cells from the one it stands
+    /// on east and south, as much as its `covers` says, or one cell when it has none.
+    fn at(&self, col: f64, row: f64) -> Vec<Value> {
+        let Some(cell) = self.cell(col, row) else { return vec![] };
+        self.map.objects.iter().filter(|o| {
+            let [c, r] = o.at.map(|n| (n + 0.5).floor() as i32);
+            let [wide_c, wide_r] = o.covers.unwrap_or([1, 1]);
+            (c..c + wide_c as i32).contains(&cell[0]) && (r..r + wide_r as i32).contains(&cell[1])
+        }).map(describe).collect()
     }
 }
 
@@ -543,6 +574,9 @@ pub(crate) fn answer(world: &mut World, id: Id, ask: Ask) -> Result<Value, Strin
         Ask::ToPlace { x, y } => under(x, y).and_then(|p| g.place(p)).map_or(Value::Null, |p| numbers(["col", "row"], p)),
         Ask::Step { to, from } => Step::new(&g.map, &g.set, nearest(from), nearest(to)).and_then(|s| usual(&s)).map_or(Value::Bool(false), |n| plain(cost(n))),
         Ask::Hides { col, row, line } => hides(&g.map, &g.set)(nearest([col, row]), line as f32).into(),
+        Ask::Named { name } => json!(g.named(&name)),
+        Ask::OfKind { kind } => json!(g.of_kind(&kind)),
+        Ask::At { col, row } => json!(g.at(col, row)),
         Ask::Objects { .. } | Ask::Object { .. } | Ask::Mark { .. } | Ask::AreaCells { .. } | Ask::AreaCost { .. } | Ask::AreaWay { .. } => Value::Null,
     })
 }

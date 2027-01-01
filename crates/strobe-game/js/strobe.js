@@ -784,6 +784,12 @@ export function strobe(host) {
       const all = mine(this).map.places;
       return kind === undefined ? all : all.filter((p) => p.kind === word("places", "a kind of place", kind));
     }
+    /** All the objects whose name or id is this one, in the order of the file. */
+    named(name) { return asked(this, { ask: "named", name: word("named", "the name or the id of an object", name) }, []); }
+    /** All the objects of this kind, areas and clips alike, in the order of the file. */
+    of_kind(kind) { return asked(this, { ask: "of_kind", kind: word("of_kind", "a kind of object", kind) }, []); }
+    /** All the objects and areas over a cell, in the order of the file. */
+    at(col, row) { cellFor("at", col, row); return asked(this, { ask: "at", col, row }, []); }
     /** Where a cell is in the scene: on the ground there, or so many steps high. */
     toScene(col, row, high) { cellFor("toScene", col, row, high); return asked(this, { ask: "to_scene", col, row, high }, null); }
     /** The tile that one sees at a point of the scene. */

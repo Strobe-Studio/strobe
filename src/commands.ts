@@ -2,7 +2,7 @@
 import { cleanup, computed, effect, type KeyBindingOptions, keymap, signal } from "nsh";
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
-import { askMap, endFrom, mapCloser, mapFurther, mapInFront, saveEditors } from "./map.ts";
+import { askMap, editMap, editorOf, endFrom, mapCloser, mapFurther, mapInFront, saveEditors } from "./map.ts";
 import { box, canNote, closeBox, noteHere } from "./notes.ts";
 import { copyForAi, openAgent, pointed } from "./point";
 import { actual, closer, fit, further, noPicture } from "./picture";
@@ -30,6 +30,19 @@ const noView = () => noPicture() && !mapInFront();
 const inView = (map: (path: string) => void, picture: () => void) => () => (mapInFront() ? map(mapInFront()!) : picture());
 const go = (by: number) => run({ do: "set_frame", frame: Math.max(1, (scene()?.frame ?? 1) + by) });
 
+// ---- the map's clipboard ----
+// The stamp in hand lives in the engine's editor of the map in front. These work on it; the map's own keys turn it and
+// flip it where the canvas is (map.tsx), for the canvas has the focus then.
+const mapPath = () => mapInFront();
+const hasHand = () => { const path = mapPath(); return !!path && !!editorOf(path)?.hand; };
+const hasSelection = () => { const path = mapPath(); return !!path && !!editorOf(path)?.selection; };
+const mapCopy = () => { const path = mapPath(); if (path) editMap(path, { do: "copy" }); };
+const mapCut = () => { const path = mapPath(); if (path) editMap(path, { do: "cut" }); };
+/** Takes the stamp in hand up so it follows the pointer: a press puts it down, and again. */
+const mapPaste = () => { const path = mapPath(); if (path) editMap(path, { do: "tool", tool: "stamp" }); };
+/** Lets go of the stamp in hand, when there is one. True when it did. */
+const mapDrop = () => { const path = mapPath(); if (path && editorOf(path)?.hand) { editMap(path, { do: "drop" }); return true } return false; };
+
 export const COMMANDS: Command[] = [
   { id: "new-doc", outside: "tool:add", label: "New document", menu: "File", run: () => naming.set("doc") },
   { id: "new-scene", outside: "tool:add", label: "New scene", menu: "File", run: () => naming.set("scene") },
@@ -49,6 +62,10 @@ export const COMMANDS: Command[] = [
   { id: "back", outside: "edit:order", label: "Send to back", menu: "Edit", off: () => noScene() || !scene()?.selected, run: () => run({ do: "order", front: false }) },
   { id: "delete", outside: "edit:delete", label: "Delete", menu: "Edit", keys: "delete", also: "backspace", off: () => noScene() || !scene()?.selected, run: () => run({ do: "delete" }) },
   { id: "copy-for-ai", outside: "window", label: "Copy for AI", menu: "Edit", keys: "mod+shift+c", line: true, off: () => !pointed(), run: () => void copyForAi() },
+  { id: "copy-map", outside: "window", label: "Copy", menu: "Edit", keys: "mod+c", off: () => !hasSelection(), run: mapCopy },
+  { id: "cut-map", outside: "window", label: "Cut", menu: "Edit", keys: "mod+x", off: () => !hasSelection(), run: mapCut },
+  { id: "paste-map", outside: "window", label: "Paste", menu: "Edit", keys: "mod+v", off: () => !hasHand(), run: mapPaste },
+  { id: "save-stamp", outside: "window", label: "Save as stamp", menu: "Edit", off: () => !hasHand(), run: () => naming.set("stamp") },
   { id: "preferences", outside: "window", label: "Preferences", menu: "Edit", keys: "mod+,", line: true, run: () => openPreferences() },
 
   { id: "find", outside: "tool:files", label: "Find a file or a command", menu: "View", keys: "mod+k", run: () => finderOn.update((on) => !on) },
@@ -182,4 +199,4 @@ export function bindKeys() {
     for (const c of bound()) bind(c.id, c.keys);
   });
 }
-const leave = () => (box() ? closeBox() : keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : endFrom() ? undefined : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));
+const leave = () => (box() ? closeBox() : keysOn() ? keysOn.set(false) : exporting() ? exporting.set(null) : menuOn() ? menuOn.set(false) : mapDrop() ? undefined : endFrom() ? undefined : focusMode() ? focusMode.set(false) : stageOn() && run({ do: "select", ids: [] }));

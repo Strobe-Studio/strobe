@@ -1,6 +1,6 @@
 //! Maps as YAML: read with the line of a mistake, and written so that comments stay. What a map is, and what may stand
 //! in one, is in `strobe-map`, which knows no YAML.
-use crate::project::{CHANGED, Project};
+use crate::project::{slug, CHANGED, Project};
 use crate::scene_text::flow;
 use crate::yaml::{self, Change, Node, Wrong};
 use serde::Deserialize;
@@ -279,8 +279,12 @@ pub enum MapCommand {
     Paste {},
     /// Turns the stamp in hand a quarter turn clockwise.
     Turn {},
+    /// Turns the stamp in hand a quarter turn the other way.
+    TurnBack {},
     /// Turns the stamp in hand over sideways.
     Flip {},
+    /// Lets go of the stamp in hand.
+    Drop {},
     /// Deletes the selection.
     Delete {},
     /// Shows or hides the grid, and sets the overlay of 922.
@@ -293,6 +297,8 @@ pub enum MapCommand {
     Reload {},
     /// Saves over what is on disk, when there is a conflict.
     Overwrite {},
+    /// Writes the stamp in hand to levels/stamps/<name>.stamp.yaml, so it can be used again.
+    SaveStamp { name: String },
 }
 
 /// What a pointer drag is doing.
@@ -397,9 +403,12 @@ impl MapFile {
     /// Whether the map has changes that are not saved.
     pub fn dirty(&self) -> bool { *self.editor.map() != self.saved }
 
+    /// The stamp in hand, for the view that draws it under the pointer. None when there is none.
+    pub fn hand(&self) -> Option<&Stamp> { self.hand.as_ref() }
+
     /// Takes in a change the file changed outside, when there is nothing unsaved. With work unsaved, it sets the
     /// conflict instead, so that nothing is lost. False when there is nothing to take in.
-    fn refresh(&mut self) -> Result<bool, String> {
+    pub fn refresh(&mut self) -> Result<bool, String> {
         let now = self.project.stamp(&self.path)?;
         if now == self.stamp || now.is_empty() || self.conflict { return Ok(false) }
         if self.dirty() || self.drag.is_some() {
@@ -445,6 +454,16 @@ impl MapFile {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Writes the stamp in hand to levels/stamps/<name>.stamp.yaml, so it can be used again. Needs a stamp in hand.
+    fn save_stamp(&self, name: &str) -> Result<(), String> {
+        let Some(hand) = &self.hand else { return Err("There is no stamp in hand to save.".into()) };
+        let slug = slug(name)?;
+        let value = serde_json::to_value(hand).map_err(|e| format!("The stamp could not be written: {e}"))?;
+        let text = yaml::text(&value);
+        let path = format!("levels/stamps/{slug}.stamp.yaml");
+        self.project.write(&path, &text, None).map(|_| ())
     }
 
     /// The map point under a view point, in the map's own units.
@@ -560,7 +579,10 @@ impl MapFile {
             MapCommand::Cut {} => self.cut()?,
             MapCommand::Paste {} => self.paste()?,
             MapCommand::Turn {} => { if let Some(hand) = self.hand.take() { self.hand = Some(hand.turn(&self.tiles)) } }
+            MapCommand::TurnBack {} => { if let Some(hand) = self.hand.take() { self.hand = Some(hand.turn(&self.tiles).turn(&self.tiles).turn(&self.tiles)) } }
+            MapCommand::SaveStamp { name } => self.save_stamp(&name)?,
             MapCommand::Flip {} => { if let Some(hand) = self.hand.take() { self.hand = Some(hand.flip(&self.tiles)) } }
+            MapCommand::Drop {} => { self.hand = None; }
             MapCommand::Delete {} => self.delete()?,
             MapCommand::Show { grid, overlay } => { self.grid = grid; self.overlay = overlay; }
             MapCommand::Undo {} => { if self.editor.undo() { self.revision += 1; self.selection = None; } }
@@ -777,6 +799,7 @@ impl MapFile {
             "layer": self.layer,
             "tool": self.tool,
             "tile": self.tile,
+            "hand": self.hand.is_some(),
             "canUndo": self.editor.can_undo(),
             "canRedo": self.editor.can_redo(),
             "dirty": self.dirty(),

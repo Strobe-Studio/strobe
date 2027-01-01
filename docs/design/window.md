@@ -114,7 +114,8 @@ The editor has the map's tools at the left, its layers and tiles below, and its 
 - **Moving about:** drag with the middle button, or with Space held. The wheel or a pinch goes closer and further at the pointer. `0` shows all of it, Ctrl+1 its own size. Tiles made of pixels keep whole sizes when all of it is shown.
 - **Tools**, at the left: `B` pencil, `R` box (Alt for the outline only), `N` line, `G` fill (Alt for all of this tile), `E` eraser, `I` pick (takes the tile and the layer; Alt with the pencil too), `M` select, `U` height (a press raises, Alt lowers, a drag makes level with the first cell), `H` pan. `Z` goes closer.
 - **Layers**, `1` to `9` pick a layer. Double-press a name to rename it; drag a row to reorder it. The eye and the lock are saved with the file, as in the timeline. Layers that the file hides are hidden at first.
-- **Tiles**, below: press a tile to take it, or search by name. Its dots menu opens the tile set.
+- **Tiles**, below: press a tile to take it, or search by name. Its dots menu opens the tile set. The stamps that are saved show after the tiles, under a small heading.
+- **The stamp in hand:** with cells selected, Ctrl+C copies them and Ctrl+X cuts them into the stamp in hand. Ctrl+V takes it up so it follows the pointer, and each press puts it down. `,` and `.` turn it the two ways, Shift+H flips it, and Escape lets go of it. **Save as stamp**, under Edit, writes it to `levels/stamps/<name>.stamp.yaml`, a stamp of the map's own that can be used again.
 - **Properties**, at the right: with nothing selected, the map's columns and rows and a Resize, the view (Square or Isometric, the tile's width and height, Step up, and presets) and which tile set file. With a cell selected, its tiles by layer, its height, and the tile's columns from the table.
 - **Show**, over the map, lists the columns of the tile set that are not about pictures, in their order. Nothing is built in by name. One is shown at a time. Yes and no: *no* is red. Numbers: from clear to yellow, with the number on the cell when tiles are at least 28 points wide. Words: a color each, with a list at the upper left; more than eight share the last one.
 - **From here**, in the same list: a press on a cell shows green where one can walk from there, and says how many cells. Another press asks again, Escape ends it.
@@ -198,6 +199,9 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | 0 or Ctrl+0, Ctrl+1 | fit the picture or the map, its actual size |
 | Over a map: B R N G E I M U H, Z | its tools — pencil, box, line, fill, eraser, pick, select, height, pan — and closer |
 | Over a map: 1 to 9 | pick a layer |
+| Over a map: Ctrl+C, Ctrl+X, Ctrl+V | copy, cut, and take the selection up as a stamp in hand |
+| Over a map: , and . | turn the stamp in hand the two ways |
+| Over a map: Shift+H | flip the stamp in hand |
 | Ctrl+Enter | play, and stop |
 | Space | play and stop the timeline on the stage; over a map, hold it to drag the map |
 | K, Shift+K | keyframe, empty keyframe |

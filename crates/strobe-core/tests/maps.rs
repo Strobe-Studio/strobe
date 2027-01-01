@@ -615,3 +615,71 @@ fn copy_cut_paste_turn_flip_delete_each_undo_cleanly() {
     run_json(&mut file, &json!({ "do": "flip" }));
     assert_eq!(map_text(file.map(), None).unwrap(), was, "copy, turn and flip leave the map as it was");
 }
+
+#[test]
+fn the_stamp_in_hand_is_told_to_the_window_and_can_be_let_go() {
+    let (_dir, _project, mut file) = open_map(FLAT, "hand");
+    run_json(&mut file, &json!({ "do": "own" }));
+    // With no selection and no copy, there is no stamp in hand.
+    assert_eq!(run_json(&mut file, &json!({ "do": "whole" }))["hand"], json!(false), "no stamp in hand at first");
+    // Copying a selection puts a stamp in hand, and the state says so.
+    let area = vec![[2, 2], [3, 2], [2, 3], [3, 3]];
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: area, tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "tool", "tool": "select" }));
+    pointer_run(&mut file, "down", [2, 2], [640.0, 480.0]);
+    pointer_run(&mut file, "up", [3, 3], [640.0, 480.0]);
+    run_json(&mut file, &json!({ "do": "copy" }));
+    assert_eq!(run_json(&mut file, &json!({ "do": "whole" }))["hand"], json!(true), "a copy is a stamp in hand");
+    // Dropping it lets it go, and the state says so; the map is as it was.
+    let was = map_text(file.map(), None).unwrap();
+    run_json(&mut file, &json!({ "do": "drop" }));
+    assert_eq!(run_json(&mut file, &json!({ "do": "whole" }))["hand"], json!(false), "drop lets the stamp go");
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "drop leaves the map as it was");
+    // A paste with nothing in hand does nothing.
+    pointer_run(&mut file, "hover", [6, 6], [640.0, 480.0]);
+    run_json(&mut file, &json!({ "do": "paste" }));
+    assert_eq!(map_text(file.map(), None).unwrap(), was, "a paste with no stamp in hand leaves the map as it was");
+}
+
+#[test]
+fn turning_back_undoes_a_turn() {
+    let (_dir, _project, mut file) = open_map(FLAT, "turn-back");
+    run_json(&mut file, &json!({ "do": "own" }));
+    // A stamp in hand: copy an area that is not square, so a turn is plain to see.
+    let area = vec![[2, 2], [4, 2], [2, 3], [3, 3], [4, 3]];
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: area, tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "tool", "tool": "select" }));
+    pointer_run(&mut file, "down", [2, 2], [640.0, 480.0]);
+    pointer_run(&mut file, "up", [4, 3], [640.0, 480.0]);
+    run_json(&mut file, &json!({ "do": "copy" }));
+    let before = stamp_text(&file);
+    // A turn keeps the stamp in hand, and a turn back is the other way, back to where it was.
+    assert_eq!(run_json(&mut file, &json!({ "do": "turn" }))["hand"], json!(true), "a turn keeps the stamp in hand");
+    run_json(&mut file, &json!({ "do": "turn_back" }));
+    assert_eq!(run_json(&mut file, &json!({ "do": "whole" }))["hand"], json!(true), "turning back keeps the stamp in hand");
+    assert_eq!(stamp_text(&file), before, "a turn and a turn back leave the stamp as it was");
+}
+
+/// The stamp in hand, as text, to compare two of them.
+fn stamp_text(file: &MapFile) -> String {
+    format!("{:?}", file.hand())
+}
+
+#[test]
+fn save_stamp_writes_the_stamp_in_hand_to_its_file() {
+    let (dir, _project, mut file) = open_map(FLAT, "save-stamp");
+    run_json(&mut file, &json!({ "do": "own" }));
+    // With no stamp in hand there is nothing to save.
+    assert!(file.run(Command::parse(r#"{"do":"save_stamp","name":"test"}"#).unwrap()).is_err(), "no stamp in hand, no stamp saved");
+    // A copy of a painted area is a stamp in hand; saving it writes the file under levels/stamps, by a slug of the name.
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: vec![[2, 2], [3, 2], [2, 3], [3, 3]], tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "tool", "tool": "select" }));
+    pointer_run(&mut file, "down", [2, 2], [640.0, 480.0]);
+    pointer_run(&mut file, "up", [3, 3], [640.0, 480.0]);
+    run_json(&mut file, &json!({ "do": "copy" }));
+    run_json(&mut file, &json!({ "do": "save_stamp", "name": "My Stamp" }));
+    let text = fs::read_to_string(dir.join("levels/stamps/my-stamp.stamp.yaml")).expect("the stamp file is written");
+    // It reads back as the very stamp in hand, so a stamp saved is a stamp used again.
+    let back: strobe_map::Stamp = serde_json::from_value(strobe_core::yaml::read(&text).unwrap()).unwrap();
+    assert_eq!(file.hand(), Some(&back));
+}

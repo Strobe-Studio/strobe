@@ -290,3 +290,44 @@ test("a layer is picked with its number, and a double press renames it in the fi
     await write(app, HILL, before);
   }
 }, 60000);
+
+/** A map changed outside while it has work unsaved shows the conflict; Theirs takes the outside in, Mine saves over it. */
+test("a map changed outside with work unsaved shows the conflict, and reload and overwrite answer it", async () => {
+  const app = await start();
+  const before = await read(app);
+  try {
+  await openMap(app);
+  // Work unsaved: paint one cell of water.
+  await tried(app, { mapedit: HILL, command: { do: "hold", tile: "water" } });
+  await tried(app, { mapedit: HILL, command: { do: "paint", layer: "ground", cells: [[1, 1]], tile: "water" } });
+  expect((await tried<EditorState>(app, { mapeditstate: HILL })).dirty).toBe(true);
+  // The file changes outside, to a map named differently.
+  await write(app, HILL, before.replace("name: Hill", "name: Outside"));
+  // Reading the editor again sees the change: with work unsaved, the conflict is set, not a reload.
+  const seen = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(seen.conflict).toBe(true);
+  expect(seen.dirty).toBe(true);
+  // The banner is shown.
+  await app.waitUntil(() => all(app).includes("changed outside"), { timeout: 5000 });
+  // Theirs takes the outside version in: the map is named as the file says, and the conflict is over.
+  await app.press(button("Theirs"));
+  await app.waitUntil(() => !all(app).includes("changed outside"), { timeout: 3000 });
+  expect((await tried<EditorState>(app, { mapeditstate: HILL })).name).toBe("Outside");
+  } finally {
+    await write(app, HILL, before);
+  }
+  // Mine keeps ours: the same setup, then overwrite, and the file says our name.
+  const app2 = await start();
+  try {
+  await openMap(app2);
+  await tried(app2, { mapedit: HILL, command: { do: "hold", tile: "water" } });
+  await tried(app2, { mapedit: HILL, command: { do: "paint", layer: "ground", cells: [[1, 1]], tile: "water" } });
+  await write(app2, HILL, before.replace("name: Hill", "name: Outside"));
+  await app2.waitUntil(() => all(app2).includes("changed outside"), { timeout: 5000 });
+  await app2.press(button("Mine"));
+  await app2.waitUntil(() => !all(app2).includes("changed outside"), { timeout: 3000 });
+  expect(await read(app2)).toContain("name: Hill");
+  } finally {
+    await write(app2, HILL, before);
+  }
+}, 60000);

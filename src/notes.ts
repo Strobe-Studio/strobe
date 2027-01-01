@@ -9,8 +9,8 @@ import { inFront, isFile, kindOf, open, openAt } from "./tabs";
 export type Rect = { x: number; y: number; width: number; height: number };
 /** Where something is in the window now. Nothing while it cannot be seen. */
 export type Where = () => Promise<Rect | null>;
-/** What a new note is about: words of an open text, frames, an area, or nothing for the whole file. */
-type Target = { from: Stretch["from"]; to: Stretch["to"] } | { frame: number; to?: number; layer?: string } | { frame: number; area: [number, number, number, number] } | null;
+/** What a new note is about: words of an open text, frames, an area, cells of a map, or nothing for the whole file. */
+type Target = { from: Stretch["from"]; to: Stretch["to"] } | { frame: number; to?: number; layer?: string } | { frame: number; area: [number, number, number, number] } | { cells: [number, number, number, number] } | null;
 
 /** Those that still have a mark. */
 export const standing = computed(() => notes().filter((n) => n.state !== "done"));
@@ -177,6 +177,10 @@ export function noteOnFile(path: string, where: Where = wherePage(path)) {
 }
 export function noteOnArea(path: string, frame: number, area: [number, number, number, number]) {
   void show({ path, ids: [], at: 0, fresh: { frame, area }, place: `An area of frame ${frame}`, where: whereArea(area) });
+}
+/** A note about the cells of a map, as [x, y, w, h] in cells. */
+export function noteOnCells(path: string, cells: [number, number, number, number]) {
+  void show({ path, ids: [], at: 0, fresh: { cells }, place: "An area of the map", where: wherePage(path) });
 }
 /** On what is meant now: the selected words, the chosen frames, the frame in view, or the whole file. */
 export function noteHere() {

@@ -2,7 +2,7 @@
 // read is the engine's: crates/strobe-core/src/look.rs.
 import { batch, computed, signal } from "nsh";
 import { Studio } from "strobe-native";
-import { attempt, cellsOf, infoOf, project, saveText, textOf } from "./studio";
+import { attempt, cellsOf, infoOf, project, refreshFiles, saveText, textOf } from "./studio";
 import { goal, inFront, kindOf, panes } from "./tabs";
 
 export type MapLayer = { id: string; name: string; on: boolean };
@@ -88,6 +88,11 @@ export function lookAtMaps() {
       });
     }
   }
+  // The editors of the maps that are open, read again so a change from outside is seen and a conflict with work
+  // unsaved is shown. An editor whose tab is gone is left to the page's cleanup to close.
+  for (const path of Object.keys(editorStates())) {
+    if (open.has(path)) readEditor(path);
+  }
 }
 setInterval(lookAtMaps, 1000);
 
@@ -122,6 +127,8 @@ export type EditorState = {
   path: string; name: string; size: [number, number]; tiles: string; view: { kind: string; size: [number, number]; up: number };
   /** The front one first. */ layers: EditorLayer[]; layer: string | null;
   tool: string; tile: string | null;
+  /** Whether a stamp is in hand, for the commands that copy, paste and turn it. */
+  hand: boolean;
   selection: { from: [number, number]; to: [number, number] } | null;
   pointer: EditorCell | null;
   canUndo: boolean; canRedo: boolean; dirty: boolean; conflict: boolean; revision: number;
@@ -146,6 +153,16 @@ export const openEditor = (path: string) => attempt(() => takeEditor(Studio.mapE
 export const readEditor = (path: string) => attempt(() => takeEditor(Studio.mapEditState(path)));
 /** Runs one command of the editor. See MapCommand in maps.rs of strobe-core. */
 export const editMap = (path: string, command: Record<string, unknown>) => attempt(() => takeEditor(Studio.mapEditDo(path, JSON.stringify(command))));
+/** Saves the stamp in hand as a stamp of its own, under levels/stamps, by a slug of the name. True when it worked. */
+export function saveStamp(name: string): boolean {
+  const path = mapInFront();
+  if (!path) return false;
+  const ok = !!editMap(path, { do: "save_stamp", name });
+  if (ok) refreshFiles();
+  return ok;
+}
+/** The stamps that are saved, by their path, for the panel that shows them after the tiles. */
+export const stamps = computed(() => (project()?.files ?? []).filter((f) => f.path.startsWith("levels/stamps/") && f.path.endsWith(".stamp.yaml")).map((f) => f.path));
 /** The state the editor of a map now has, for the tests that drive it through the door. */
 export const editorTake = takeEditor;
 /** Keeps the editor's pointer where the viewer's is, so the overlay is drawn under the pointer. Does nothing when the

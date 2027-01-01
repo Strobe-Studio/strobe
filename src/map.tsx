@@ -1,13 +1,15 @@
 // A map being edited: the canvas with its tools at the left, the layers and tiles at the bottom, and the properties at
 // the right. How a map is drawn, moved and changed is the engine's; this page sends it commands and reads its state.
-import { cleanup, computed, effect, gpuView, Image, pixelRatio, Scroll, signal, Text, untracked, View, type KeyEvent, type ViewRef, type WheelEvent } from "nsh";
+import { cleanup, computed, effect, gpuView, Image, pixelRatio, Scroll, signal, Text, untracked, View, type KeyEvent, type Point, type ViewRef, type WheelEvent } from "nsh";
 import { Input, Menu, MenuSeparator } from "nsh/base";
 import { keyOf } from "./commands";
 import { Icon, type IconName } from "./icons";
-import { askMap, closeEditor, editorOf, editMap, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, openEditor, pictureUrl, pointAt, roomFor, tilesOf, under, type EditorLayer, type MapTool, type TileInfo } from "./map.ts";
+import { askMap, closeEditor, editorOf, editMap, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, openEditor, pictureUrl, pointAt, roomFor, stamps, tilesOf, under, type EditorLayer, type MapTool, type TileInfo } from "./map.ts";
+import { noteOnCells } from "./notes.ts";
 import { setting } from "./settings";
+import { notes } from "./studio";
 import { focusMode, nameOf, open } from "./tabs";
-import { Button, IconButton, Item, Line, POPUP, RING, Scrub, Section } from "./ui";
+import { Button, Conflict, IconButton, Item, Line, POPUP, RING, Scrub, Section } from "./ui";
 
 const Surface = gpuView<{
   path: string; revision: number; ratio: number;
@@ -15,7 +17,9 @@ const Surface = gpuView<{
    * in hand and the selection. They ask the view for a new picture. */
   pointer: [number, number] | null; grid: boolean; overlay: string | null; layer: string | null; tool: string; tile: string | null;
   selection: [[number, number], [number, number]] | null;
-  }>("strobe/map", { props: ["path", "revision", "ratio", "pointer", "grid", "overlay", "layer", "tool", "tile", "selection"] });
+  /** The areas of notes on this map, each [x, y, w, h] in cells, drawn as a yellow outline. */
+  notes: [number, number, number, number][];
+  }>("strobe/map", { props: ["path", "revision", "ratio", "pointer", "grid", "overlay", "layer", "tool", "tile", "selection", "notes"] });
 const ROW = 26;
 /** The tools of the map editor, in the order the plan lists them, with the key each comes with. */
 const MAP_TOOLS: { id: MapTool; label: string; key: string; icon: IconName }[] = [
@@ -42,7 +46,7 @@ const TOOL_KEYS: Record<string, MapTool> = {
   u: "height",
   h: "pan",
 };
-const MAP_KEYS = [...Object.keys(TOOL_KEYS), "z", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const MAP_KEYS = [...Object.keys(TOOL_KEYS), "z", "1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "."];
 
 /** What is wrong, over the text or over the last map that could be read. */
 export function MapMistake(props: { path: string }) {
@@ -121,6 +125,11 @@ function Canvas(props: { path: string }) {
   /** The cell under the pointer and the selection, as the view wants them. */
   const pointerProp = computed(() => { const e = editorOf(props.path); return e?.pointer ? ([e.pointer.column, e.pointer.row] as [number, number]) : null; });
   const selectionProp = computed(() => { const e = editorOf(props.path); return e?.selection ? ([e.selection.from, e.selection.to] as [[number, number], [number, number]]) : null; });
+  /** The areas of the notes on this map, each [x, y, w, h] in cells, which the view draws as a yellow outline. */
+  const notesProp = computed(() => notes().filter((n) => n.path === props.path && !n.gone && n.on?.cells).map((n) => (n.on!.cells ?? []) as [number, number, number, number]));
+  /** The right-click menu's place, and the selection as [x, y, w, h] in cells for a note. */
+  const menu = signal<Point | null>(null);
+  const cellsOf = computed(() => { const s = editorOf(props.path)?.selection; return s ? [Math.min(s.from[0], s.to[0]), Math.min(s.from[1], s.to[1]), Math.abs(s.to[0] - s.from[0]) + 1, Math.abs(s.to[1] - s.from[1]) + 1] as [number, number, number, number] : null; });
   /** Space is held, so the pointer moves the map. */
   const space = signal(false);
   let last: { x: number; y: number } | null = null;
@@ -144,14 +153,18 @@ function Canvas(props: { path: string }) {
   const pointer = (phase: "down" | "move" | "up", x: number, y: number, e?: { modifiers?: { shift?: boolean; alt?: boolean } }) => {
     editMap(props.path, { do: "pointer", phase, x, y, w: size.width, h: size.height, shift: !!e?.modifiers?.shift, alt: !!e?.modifiers?.alt });
   };
-  /** The map's keys: the tools, zoom in, and picking a layer with a number. */
+  /** The map's keys: the tools, zoom in, picking a layer with a number, and turning the stamp in hand. */
   const key = (e: KeyEvent) => {
     if (e.key === " ") return space.set(true);
     // A held Ctrl or the platform key belongs to the window: mod+1 is its own size, not a layer.
     if (e.modifiers.control || e.modifiers.platform) return;
+    // Shift+H flips the stamp in hand over; H alone is the pan tool, so this is read first.
+    if (e.key === "h" && e.modifiers.shift) return editMap(props.path, { do: "flip" });
     const tool = TOOL_KEYS[e.key];
     if (tool) return editMap(props.path, { do: "tool", tool });
     if (e.key === "z") return mapCloser(props.path);
+    if (e.key === ",") return editMap(props.path, { do: "turn_back" });
+    if (e.key === ".") return editMap(props.path, { do: "turn" });
     if (/^[1-9]$/.test(e.key)) {
       const layer = editorOf(props.path)?.layers[Number(e.key) - 1];
       if (layer) editMap(props.path, { do: "set_layer", layer: layer.id });
@@ -198,6 +211,7 @@ function Canvas(props: { path: string }) {
         else if (dragging && e.pressedButton !== "middle") { /* panning ends on its own */ }
       }}
       onMouseLeave={() => pointAt(null)}
+      onContextMenu={(e) => menu.set(e.position)}
       onTouchStart={(e) => {
         area?.focus();
         const touch = e.changedTouches[0]?.pointerType === "touch";
@@ -237,7 +251,13 @@ function Canvas(props: { path: string }) {
         tool={editor()?.tool ?? ""}
         tile={editor()?.tile ?? null}
         selection={selectionProp()}
+        notes={notesProp()}
       />
+      <Menu popupClass={POPUP} open={!!menu()} onOpenChange={({ open }) => !open && menu.set(null)} offset={0}
+        class="absolute w-px h-px" style={{ left: menu()?.x ?? 0, top: menu()?.y ?? 0, pointerEvents: "none" }}
+        trigger={<View class="w-px h-px" />}>
+        <Item label="Note" off={!cellsOf()} onSelect={() => { const c = cellsOf(); menu.set(null); if (c) noteOnCells(props.path, c); }} />
+      </Menu>
     </View>
   );
 }
@@ -391,9 +411,28 @@ function MapTiles(props: { path: string }) {
           {shown().map((t) => <TileCell path={props.path} tile={t} />)}
         </View>
       </Scroll>
+      {stamps().length > 0 ? (
+        <View class="border-t border-border">
+          <View class="h-6 px-3 flex-row items-center">
+            <Text class="text-xs font-semibold text-muted-foreground">Stamps</Text>
+          </View>
+          <Scroll class="max-h-[72px]">
+            <View class="flex-row flex-wrap gap-1 p-1">
+              {stamps().map((path) => (
+                <View accessibilityLabel={`Stamp ${stampName(path)}`} class="px-2 py-1 rounded bg-input">
+                  <Text class="text-xs text-foreground">{stampName(path)}</Text>
+                </View>
+              ))}
+            </View>
+          </Scroll>
+        </View>
+      ) : null}
     </View>
   );
 }
+
+/** The name of a saved stamp, from the end of its path. */
+const stampName = (path: string) => (path.split("/").pop() ?? path).replace(/\.stamp\.yaml$/, "");
 
 // ---- the properties ----
 
@@ -499,12 +538,26 @@ function MapProperties(props: { path: string }) {
   );
 }
 
+/** The banner for a map that was changed outside while this one had work unsaved. Theirs takes the outside version in,
+ * Mine saves this one over the file. Both are the engine's reload and overwrite. */
+function MapConflict(props: { path: string }) {
+  const conflict = computed(() => !!editorOf(props.path)?.conflict);
+  return (
+    <View class="shrink-0">
+      {conflict()
+        ? <Conflict what="map" onTheirs={() => editMap(props.path, { do: "reload" })} onMine={() => editMap(props.path, { do: "overwrite" })} />
+        : null}
+    </View>
+  );
+}
+
 export function MapPage(props: { path: string }) {
   // The editor is opened once, when the page is built, and read again while it is open.
   untracked(() => openEditor(props.path));
   cleanup(() => closeEditor(props.path));
   return (
     <View class="flex-1 min-h-0">
+      <MapConflict path={props.path} />
       <View class="flex-1 min-h-0 flex-row">
         <MapTools path={props.path} />
         <View class="flex-1 min-h-0">

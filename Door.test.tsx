@@ -7,9 +7,21 @@ const large = { width: 1500, height: 920 };
 const small = { width: 1000, height: 640 };
 const shot = (app: App, name: string) => app.screenshot(`.nsh/shots/${name}.png`);
 const SCENE = "scenes/first-bounce.scene.yaml";
+const HILL = "levels/hill.map.yaml";
 const CLOSED = "Strobe is not open. Everything but window works without it.\n";
 const FILE = "home/.local/state/strobe/open.yaml";
 const ENTRIES = commands as { id: string; label: string; outside: string }[];
+const MAPS = ["copy-map", "cut-map", "paste-map"];
+/** Opens a map and puts an area in selection and a stamp in hand, so the map's clipboard commands are possible. */
+async function mapClipboard(app: App) {
+  await says(app, "open", HILL);
+  await app.waitFor("id:map");
+  await tried(app, { mapeditopen: HILL });
+  await tried(app, { mapedit: HILL, command: { do: "tool", tool: "select" } });
+  await tried(app, { mapedit: HILL, command: { do: "pointer", phase: "down", x: 320, y: 240, w: 640, h: 480 } });
+  await tried(app, { mapedit: HILL, command: { do: "pointer", phase: "up", x: 320, y: 240, w: 640, h: 480 } });
+  await tried(app, { mapedit: HILL, command: { do: "copy" } });
+}
 
 async function start(size = large) {
   const app = await open("./src/try-door.tsx", size);
@@ -130,10 +142,12 @@ test("every way of strobe window", async () => {
 
 test("every entry that is about the window alone runs by its id, and asks for nothing", async () => {
   const app = await start();
-  for (const c of ENTRIES.filter((e) => e.outside === "window" && !["quit", "open-agent"].includes(e.id))) {
+  // save-stamp asks for a name, so it waits for the person like new-doc does, and is tried at the end.
+  for (const c of ENTRIES.filter((e) => e.outside === "window" && !["quit", "open-agent", "save-stamp"].includes(e.id))) {
     // So that each of them is possible.
     await says(app, "open", "docs/ball.md");
     if (c.id === "reopen") await says(app, "close", "docs/ball.md");
+    else if (MAPS.includes(c.id)) await mapClipboard(app);
     else if (["closer", "further", "fit", "actual"].includes(c.id)) await says(app, "open", "library/pictures/ball.png");
     else if (!["close", "next", "previous"].includes(c.id)) await says(app, "open", SCENE);
     await says(app, "run", c.id);
@@ -144,6 +158,12 @@ test("every entry that is about the window alone runs by its id, and asks for no
   }
   // What does wait for a person says what to take in its place.
   expect(await says(app, "run", "new-doc")).toContain("This waits for the person now. Without the window: strobe add");
+  await app.waitFor("id:new-name");
+  expect(dialogs(app)).toBe(1);
+  await app.keyboard.press("escape");
+  // Save as stamp waits for a name too, with a stamp in hand from a map.
+  await mapClipboard(app);
+  await says(app, "run", "save-stamp");
   await app.waitFor("id:new-name");
   expect(dialogs(app)).toBe(1);
   await app.keyboard.press("escape");

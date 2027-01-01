@@ -35,7 +35,7 @@ export const menuOn = signal(false);
 export const finderOn = signal(false);
 export const keysOn = signal(false);
 /** What is being given a name. */
-export const naming = signal<"doc" | "scene" | "layout" | null>(null);
+export const naming = signal<"doc" | "scene" | "layout" | "stamp" | null>(null);
 
 /** The tab of the running game. No file has such a path. */
 export const PLAY = "//Play";

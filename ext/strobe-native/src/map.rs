@@ -53,12 +53,14 @@ pub fn act(path: &str, ask: &str) -> Result<Value, String> {
 }
 pub fn at(path: &str, x: f32, y: f32) -> Value { maps().as_ref().and_then(|m| Some(m.get(path)?.at([x, y]))).unwrap_or(Value::Null) }
 
-/// The editor of a map, opened if it is not, and its state.
+/// The editor of a map, opened if it is not, and its state. A change the file took outside is taken in first, so that
+/// a conflict with work unsaved is seen; a file that cannot be read leaves the editor as it was.
 pub fn edit_state(p: &Project, path: &str) -> Result<Value, String> {
     let mut all = editors();
     let all = all.get_or_insert_default();
     if !all.contains_key(path) { all.insert(path.into(), MapFile::open(p, path)?); }
     let f = all.get_mut(path).ok_or(CLOSED)?;
+    let _ = f.refresh();
     sync(path, f);
     Ok(f.state())
 }
@@ -99,6 +101,8 @@ fn sync(path: &str, f: &mut MapFile) {
 const ACCENT: [f32; 4] = [59.0 / 255.0, 130.0 / 255.0, 246.0 / 255.0, 1.0];
 const RED: [f32; 4] = [239.0 / 255.0, 68.0 / 255.0, 68.0 / 255.0, 89.0 / 255.0];
 const YELLOW: [f32; 4] = [250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0, 0.6];
+/// The thin yellow of a note's area, at full strength so the outline reads.
+const NOTE: [f32; 4] = [250.0 / 255.0, 204.0 / 255.0, 21.0 / 255.0, 1.0];
 const WORDS: [[f32; 4]; 8] = [
     [59.0 / 255.0, 130.0 / 255.0, 246.0 / 255.0, 140.0 / 255.0],
     [249.0 / 255.0, 115.0 / 255.0, 22.0 / 255.0, 140.0 / 255.0],
@@ -126,11 +130,13 @@ pub struct Canvas {
     tool: String,
     tile: Option<String>,
     selection: Option<([i32; 2], [i32; 2])>,
+    /// The areas of the notes that stand on this map, as [x, y, w, h] in cells, for thin yellow outlines.
+    notes: Vec<[i32; 4]>,
 }
 
 impl Canvas {
     pub fn new() -> Self {
-        Canvas { painter: Painter::new(), sheet: Sheet::default(), path: String::new(), ratio: 1.0, pointer: None, grid: false, overlay: None, layer: None, tool: String::new(), tile: None, selection: None }
+        Canvas { painter: Painter::new(), sheet: Sheet::default(), path: String::new(), ratio: 1.0, pointer: None, grid: false, overlay: None, layer: None, tool: String::new(), tile: None, selection: None, notes: Vec::new() }
     }
 
     /// A closed path through points, in the room's points.
@@ -164,8 +170,8 @@ impl Canvas {
     /// and the cell under the pointer with the tile in hand.
     fn overlays(&mut self, look: &Look, f: &MapFile, room: [f32; 2]) {
         // The overlay's own settings, read into locals so the painter can be borrowed on its own.
-        let (tool, layer, grid, overlay, selection, pointer, tile) =
-            (self.tool.clone(), self.layer.clone(), self.grid, self.overlay.clone(), self.selection, self.pointer, self.tile.clone());
+        let (tool, layer, grid, overlay, selection, pointer, tile, notes) =
+            (self.tool.clone(), self.layer.clone(), self.grid, self.overlay.clone(), self.selection, self.pointer, self.tile.clone(), self.notes.clone());
         let (middle, zoom) = look.seen(room);
         let map = f.map();
         let view = &map.view;
@@ -226,6 +232,20 @@ impl Canvas {
             }
         }
 
+        // The areas of the notes, as thin yellow outlines: the edge cells of each area, so the area reads as an outline.
+        for [x, y, w, h] in &notes {
+            for row in 0..*h {
+                for col in 0..*w {
+                    // Only the edge of the area.
+                    if col != 0 && row != 0 && col != *w - 1 && row != *h - 1 { continue }
+                    let (c, r) = (x + col, y + row);
+                    if !near(c, r) { continue }
+                    let top = top_cells(view, map, middle, zoom, room, c, r);
+                    painter.stroke(&Self::outline(&top), 1.5, NOTE);
+                }
+            }
+        }
+
         // The selection, as a dashed outline.
         if let Some((from, to)) = selection {
             for cell in Self::cells_of(from, to) {
@@ -248,6 +268,26 @@ impl Canvas {
                         let top = top_cells(view, map, middle, zoom, room, c, r);
                         if tile.is_some() { painter.fill(&Self::outline(&top), [ink[0], ink[1], ink[2], 0.5]); }
                         painter.stroke(&Self::outline(&top), 2.0, ink);
+                    }
+                }
+            }
+        }
+
+        // The stamp in hand, under the pointer while the stamp tool places it: a translucent fill of each cell it holds.
+        if tool == "stamp" {
+            if let (Some(hand), Some([col, row])) = (f.hand(), pointer) {
+                let ink = [ACCENT[0], ACCENT[1], ACCENT[2], 0.5];
+                for dr in 0..hand.size[1] as i32 {
+                    for dc in 0..hand.size[0] as i32 {
+                        let (c, r) = (col + dc, row + dr);
+                        if !near(c, r) { continue }
+                        let held = hand.layers.values().any(|rows| {
+                            rows.get(dr as usize).and_then(|text| text.chars().nth(dc as usize)).map_or(false, |ch| ch != '.' && ch != ' ')
+                        });
+                        if !held { continue }
+                        let top = top_cells(view, map, middle, zoom, room, c, r);
+                        painter.fill(&Self::outline(&top), ink);
+                        painter.stroke(&Self::outline(&top), 1.5, [ACCENT[0], ACCENT[1], ACCENT[2], 1.0]);
                     }
                 }
             }
@@ -310,6 +350,11 @@ impl GpuRenderer for Canvas {
                 };
                 match (cell(&a[0]), cell(&a[1])) { (Some(from), Some(to)) => Some((from, to)), _ => None }
             }),
+            "notes" => self.notes = value.and_then(JsonValue::as_array).map(|a| a.iter().filter_map(|v| {
+                let c = v.as_array()?;
+                if c.len() != 4 { return None }
+                Some([c[0].as_i64()? as i32, c[1].as_i64()? as i32, c[2].as_i64()? as i32, c[3].as_i64()? as i32])
+            }).collect()).unwrap_or_default(),
             _ => {}
         }
     }

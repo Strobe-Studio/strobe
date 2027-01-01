@@ -5,6 +5,7 @@ import { everyCommand, FIXED, keyOf, keysOf, labelOf } from "./commands";
 import { Icon, type IconName } from "./icons";
 import { layouts } from "./settings";
 import { project } from "./studio";
+import { saveStamp } from "./map.ts";
 import { add, finderOn, keysOn, kindOf, nameOf, naming, open, openPreferences, saveLayout } from "./tabs";
 import { Button } from "./ui";
 
@@ -57,14 +58,14 @@ export function Finder() {
 export function NameDialog() {
   const name = signal("");
   const layout = computed(() => naming() === "layout");
-  const title = computed(() => (layout() ? "Save this layout" : naming() === "scene" ? "New scene" : "New document"));
+  const title = computed(() => (layout() ? "Save this layout" : naming() === "scene" ? "New scene" : naming() === "stamp" ? "Save as stamp" : "New document"));
   const leave = () => {
     naming.set(null);
     name.set("");
   };
   const done = () => {
     const kind = naming();
-    if (kind && name().trim() && (kind === "layout" ? saveLayout(name()) : add(kind, name()))) leave();
+    if (kind && name().trim() && (kind === "layout" ? saveLayout(name()) : kind === "stamp" ? saveStamp(name()) : add(kind, name()))) leave();
   };
   return (
     <Dialog open={!!naming()} onOpenChange={({ open: on }) => !on && leave()} animation="none" accessibilityLabel={title()} class={`mt-[120px] mb-auto w-[380px] p-4 gap-3 ${BOX}`}>
@@ -73,7 +74,7 @@ export function NameDialog() {
         autoFocus
         testID="new-name"
         class="h-9 px-2.5 rounded-md bg-input text-sm text-foreground"
-        accessibilityLabel={layout() ? "Name of the layout" : `Name of the ${title().toLowerCase()}`}
+        accessibilityLabel={layout() ? "Name of the layout" : naming() === "stamp" ? "Name of the stamp" : `Name of the ${title().toLowerCase()}`}
         placeholder="Name"
         submitBehavior="submit"
         value={name()}

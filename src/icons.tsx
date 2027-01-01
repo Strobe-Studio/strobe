@@ -67,6 +67,12 @@ const PATHS = {
   notes: "M4 5h16v11H12l-5 4v-4H4zM8 9h8M8 12.5h5",
   mark: "M3 6h18l-9 13z",
   dot: "M12 8a4 4 0 100 8 4 4 0 000-8z",
+  fill: "M5 9h10l-1.5 10h-7L5 9zM18.5 12.5s2 2.6 2 4.2a2 2 0 11-4 0c0-1.6 2-4.2 2-4.2z",
+  eraser: "M4 15L12 7L19 14L11 22ZM8 11L15 18",
+  pick: "M15 4l5 5M17.5 6.5L8 16l-1.5 5.5L12 20l9.5-9.5M4 20l4-4",
+  height: "M12 20V5M6 11l6-6 6 6M4 21h16",
+  pan: "M12 2v20M2 12h20M12 2L9 5M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3",
+  resize: "M4 9V4h5M20 15v5h-5M4 4l7 7M20 20l-7-7",
 };
 export type IconName = keyof typeof PATHS;
 const SOLID = new Set<IconName>(["dot", "mark", "dots", "play", "stop", "pause", "step", "first", "back1", "on1", "last"]);

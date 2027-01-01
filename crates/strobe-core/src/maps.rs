@@ -257,6 +257,8 @@ pub enum MapCommand {
     Tool { tool: Tool },
     /// The tile in hand, for pencil, box, line, fill and eraser.
     Hold { tile: Option<String> },
+    /// The layer the next change draws on. Its id must be one of the map's.
+    SetLayer { layer: String },
     /// A pointer, in view points as for scenes. `hover` is a pointer with no button down.
     Pointer { phase: Phase, x: f32, y: f32, w: f32, h: f32, #[serde(default)] shift: bool, #[serde(default)] alt: bool },
     /// The view's room in points, and the pixels of one point.
@@ -296,10 +298,12 @@ pub enum MapCommand {
 /// What a pointer drag is doing.
 #[derive(Clone, Copy)]
 enum Drag {
-    /// A stroke of pencil, eraser or height: the last cell done.
-    Stroke { last: [i32; 2] },
-    /// A box or a line: its first cell and the height kept, that the box stays level over a hill.
-    Box { from: [i32; 2], high: f32 },
+    /// A stroke of pencil, eraser or height: its first cell and the last cell done. A height drag levels the cells to
+    /// the first one.
+    Stroke { from: [i32; 2], last: [i32; 2] },
+    /// A box, a line or a fill: its first cell, the height kept that the box stays level over a hill, and whether Alt
+    /// was held, so a box is only an outline and a fill spreads over all of the tile.
+    Box { from: [i32; 2], high: f32, alt: bool },
     /// A selection box: its first corner.
     Select { from: [i32; 2] },
     /// Panning the view: the last point, in points.
@@ -538,9 +542,14 @@ impl MapFile {
         match c {
             MapCommand::Tool { tool } => { self.tool = tool; self.drag = None; self.cancel(); }
             MapCommand::Hold { tile } => { self.tile = tile; }
-            MapCommand::Pointer { phase, x, y, w, h, .. } => {
+            MapCommand::SetLayer { layer } => {
+                if !self.editor.map().layers.iter().any(|l| l.id == layer) { return Err(format!("There is no layer \"{layer}\".")); }
+                self.cancel();
+                self.layer = Some(layer);
+            }
+            MapCommand::Pointer { phase, x, y, w, h, alt, .. } => {
                 self.room = [w, h];
-                self.pointer_command(phase, [x, y])?;
+                self.pointer_command(phase, [x, y], alt)?;
             }
             MapCommand::Room { w, h, ratio } => { self.room = [w, h]; self.ratio = ratio; }
             MapCommand::Zoom { by, x, y } => self.zoom(by, [x, y]),
@@ -575,40 +584,61 @@ impl MapFile {
         Ok(())
     }
 
-    /// The pointer, in one of its phases.
-    fn pointer_command(&mut self, phase: Phase, at: [f32; 2]) -> Result<(), String> {
+    /// The pointer, in one of its phases. `alt` is held, so a box is an outline, a fill spreads and the height tool
+    /// lowers.
+    fn pointer_command(&mut self, phase: Phase, at: [f32; 2], alt: bool) -> Result<(), String> {
         match phase {
             Phase::Hover => { self.pointer = self.cell(at); Ok(()) }
-            Phase::Down => self.down(at),
+            Phase::Down => self.down(at, alt),
             Phase::Move => self.move_to(at),
             Phase::Up => self.up(at),
         }
     }
 
-    /// The pointer went down: start what the tool does.
-    fn down(&mut self, at: [f32; 2]) -> Result<(), String> {
+    /// Takes the tile and the layer under a cell, the front layer first and past the hidden ones. What the pick tool
+    /// and Alt with the pencil do.
+    fn take(&mut self, cell: [i32; 2]) {
+        let (c, r) = (cell[0], cell[1]);
+        let found = {
+            let map = self.map();
+            (0..map.layers.len()).rev().find_map(|l| {
+                if map.layers[l].hidden { return None }
+                map.get(l, c, r).map(|tile| (tile.to_string(), map.layers[l].id.clone()))
+            })
+        };
+        if let Some((tile, layer)) = found {
+            self.tile = Some(tile);
+            self.layer = Some(layer);
+        }
+    }
+
+    /// The pointer went down: start what the tool does. `alt` is held.
+    fn down(&mut self, at: [f32; 2], alt: bool) -> Result<(), String> {
         match self.tool {
             Tool::Pan => { self.drag = Some(Drag::Pan { last: at }); }
-            Tool::Pick | Tool::Object => { if let Some(cell) = self.cell(at) { self.pointer = Some(cell); } }
+            Tool::Pick => { if let Some(cell) = self.cell(at) { self.pointer = Some(cell); self.take(cell); } }
+            Tool::Object => { if let Some(cell) = self.cell(at) { self.pointer = Some(cell); } }
             Tool::Select => { if let Some(cell) = self.cell(at) { self.drag = Some(Drag::Select { from: cell }); self.selection = Some(Cells::new(cell, cell)); } }
             Tool::Pencil | Tool::Eraser | Tool::Height => {
                 let Some(cell) = self.cell(at) else { return Ok(()) };
+                // Alt with the pencil picks the tile and the layer under the pointer, as the pick tool does.
+                if alt && self.tool == Tool::Pencil { self.pointer = Some(cell); self.take(cell); return Ok(()) }
                 self.editor.begin();
                 let layer = self.layer()?;
                 match self.tool {
                     Tool::Pencil => self.editor.run(strobe_map::Change::Paint { layer, cells: vec![cell], tile: self.tile.clone() })?,
                     Tool::Eraser => self.editor.run(strobe_map::Change::Paint { layer, cells: vec![cell], tile: None })?,
-                    _ => self.editor.run(strobe_map::Change::Height { cells: vec![cell], by: Some(1), to: None })?,
+                    _ => self.editor.run(strobe_map::Change::Height { cells: vec![cell], by: Some(if alt { -1 } else { 1 }), to: None })?,
                 }
                 self.revision += 1;
-                self.drag = Some(Drag::Stroke { last: cell });
+                self.drag = Some(Drag::Stroke { from: cell, last: cell });
             }
             Tool::Box | Tool::Line => {
                 let Some(cell) = self.cell(at) else { return Ok(()) };
                 let high = self.editor.map().height(cell[0], cell[1]) as f32;
-                self.drag = Some(Drag::Box { from: cell, high });
+                self.drag = Some(Drag::Box { from: cell, high, alt });
             }
-            Tool::Fill => { if let Some(cell) = self.cell(at) { self.drag = Some(Drag::Box { from: cell, high: self.editor.map().height(cell[0], cell[1]) as f32 }); } }
+            Tool::Fill => { if let Some(cell) = self.cell(at) { self.drag = Some(Drag::Box { from: cell, high: self.editor.map().height(cell[0], cell[1]) as f32, alt }); } }
             Tool::Stamp => {
                 let Some(cell) = self.cell(at) else { return Ok(()) };
                 if let Some(hand) = self.hand.clone() {
@@ -630,20 +660,18 @@ impl MapFile {
                 self.whole = false;
                 self.drag = Some(Drag::Pan { last: at });
             }
-            Drag::Stroke { last } => {
+            Drag::Stroke { from, last } => {
                 let Some(cell) = self.cell(at) else { return Ok(()) };
                 if cell != last {
                     let layer = self.layer()?;
                     match self.tool {
                         Tool::Pencil => self.editor.run(strobe_map::Change::Line { layer, from: last, to: cell, tile: self.tile.clone() })?,
                         Tool::Eraser => self.editor.run(strobe_map::Change::Line { layer, from: last, to: cell, tile: None })?,
-                        _ => {
-                            let cells = line_cells(last, cell);
-                            self.editor.run(strobe_map::Change::Height { cells, by: Some(1), to: None })?
-                        }
+                        // A height drag makes the cells as high as the first one.
+                        _ => self.editor.run(strobe_map::Change::Level { from, to: cell })?,
                     }
                     self.revision += 1;
-                    self.drag = Some(Drag::Stroke { last: cell });
+                    self.drag = Some(Drag::Stroke { from, last: cell });
                 }
             }
             Drag::Box { high, .. } => {
@@ -662,13 +690,14 @@ impl MapFile {
         match drag {
             Drag::Pan { .. } => {}
             Drag::Stroke { .. } => { self.editor.end(); }
-            Drag::Box { from, high } => {
+            Drag::Box { from, high, alt } => {
                 let Some(to) = self.cell_at(at, high).or(Some(from)) else { return Ok(()) };
                 let layer = self.layer()?;
                 match self.tool {
-                    Tool::Box => self.editor.run(strobe_map::Change::Box { layer, from, to, tile: self.tile.clone(), outline: false })?,
+                    // Alt with the box leaves only its edge; Alt with the fill spreads over all of the tile.
+                    Tool::Box => self.editor.run(strobe_map::Change::Box { layer, from, to, tile: self.tile.clone(), outline: alt })?,
                     Tool::Line => self.editor.run(strobe_map::Change::Line { layer, from, to, tile: self.tile.clone() })?,
-                    _ => self.editor.run(strobe_map::Change::Fill { layer, at: from, tile: self.tile.clone(), everywhere: false })?,
+                    _ => self.editor.run(strobe_map::Change::Fill { layer, at: from, tile: self.tile.clone(), everywhere: alt })?,
                 }
                 self.revision += 1;
             }
@@ -742,6 +771,7 @@ impl MapFile {
             "path": self.path,
             "name": map.name,
             "size": map.size,
+            "tiles": map.tiles,
             "view": { "kind": map.view.kind, "size": map.view.size, "up": map.view.up },
             "layers": map.layers.iter().rev().map(|l| json!({ "id": l.id, "name": l.called(), "hidden": l.hidden, "locked": l.locked, "count": l.count() })).collect::<Vec<_>>(),
             "layer": self.layer,
@@ -779,20 +809,6 @@ impl MapFile {
         let objects: Vec<Value> = map.objects.iter().filter(|o| over(o)).take(40).map(|o| json!(o.called())).collect();
         json!({ "column": c, "row": r, "height": map.height(c, r), "tiles": tiles, "objects": objects })
     }
-}
-
-/// A straight line of cells between two cells, each touching the next by its sides, as a fast stroke leaves no holes.
-fn line_cells(from: [i32; 2], to: [i32; 2]) -> Vec<[i32; 2]> {
-    let mut out = vec![from];
-    let mut now = from;
-    let (dc, dr) = (to[0] - from[0], to[1] - from[1]);
-    let steps = dc.abs().max(dr.abs()).max(1);
-    for i in 1..=steps {
-        let col = from[0] + dc * i / steps;
-        let row = from[1] + dr * i / steps;
-        if [col, row] != now { out.push([col, row]); now = [col, row]; }
-    }
-    out
 }
 
 /// All the map files that are open.

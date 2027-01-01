@@ -320,6 +320,132 @@ fn pointer_run(file: &mut MapFile, phase: &str, cell: [i32; 2], room: [f32; 2]) 
     run_json(file, &value)
 }
 
+/// A pointer command at a cell with Alt held.
+fn pointer_alt(file: &MapFile, phase: &str, cell: [i32; 2], room: [f32; 2]) -> Value {
+    let p = at_cell(file, cell, room);
+    json!({ "do": "pointer", "phase": phase, "x": p[0], "y": p[1], "w": room[0], "h": room[1], "alt": true })
+}
+
+/// Runs a pointer command with Alt held at a cell.
+fn pointer_alt_run(file: &mut MapFile, phase: &str, cell: [i32; 2], room: [f32; 2]) -> Value {
+    let value = pointer_alt(file, phase, cell, room);
+    run_json(file, &value)
+}
+
+#[test]
+fn the_state_names_the_tile_set_and_a_layer_can_be_picked() {
+    let (_dir, _project, mut file) = open_map(FLAT, "tiles-layer");
+    // The state says which tile set the map uses, so the window can read it.
+    assert_eq!(file.state()["tiles"], json!("levels/meadow.tiles.csv"));
+    // A layer can be picked for the next change to draw on.
+    let first = file.state()["layers"][0]["id"].as_str().unwrap().to_owned();
+    run_json(&mut file, &json!({ "do": "set_layer", "layer": first }));
+    assert_eq!(file.state()["layer"], json!(first));
+    // A layer that is not there is a mistake, named.
+    let bad = file.run(Command::parse(r#"{"do":"set_layer","layer":"nope"}"#).unwrap());
+    assert!(bad.is_err(), "picking a layer that is not there is a mistake");
+}
+
+#[test]
+fn alt_with_the_box_leaves_only_its_edge() {
+    let (_dir, _project, mut file) = open_map(FLAT, "box-alt");
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "box" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "water" }));
+    let room = [640.0, 480.0];
+    // A box from [2, 2] to [5, 5] with Alt held: only its edge is water.
+    pointer_alt_run(&mut file, "down", [2, 2], room);
+    pointer_run(&mut file, "move", [5, 5], room);
+    pointer_run(&mut file, "up", [5, 5], room);
+    for corner in [[2, 2], [5, 5], [2, 5], [5, 2]] {
+        assert_eq!(file.map().get(0, corner[0], corner[1]).as_deref(), Some("water"), "the edge of an outline box is painted");
+    }
+    for middle in [[3, 3], [4, 4], [3, 4], [4, 3]] {
+        assert_eq!(file.map().get(0, middle[0], middle[1]).as_deref(), Some("grass"), "the middle of an outline box is left alone");
+    }
+}
+
+#[test]
+fn alt_with_the_fill_spreads_over_all_of_the_tile() {
+    let (_dir, _project, mut file) = open_map(FLAT, "fill-alt");
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "fill" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "water" }));
+    let room = [640.0, 480.0];
+    // The whole map is grass, so Alt with the fill turns all of it to water, not just the part touching [4, 4].
+    pointer_alt_run(&mut file, "down", [4, 4], room);
+    pointer_run(&mut file, "up", [4, 4], room);
+    for r in 0..8 { for c in 0..16 {
+        assert_eq!(file.map().get(0, c, r).as_deref(), Some("water"), "cell [{c},{r}] is water");
+    } }
+}
+
+#[test]
+fn the_height_tool_raises_and_alt_lowers() {
+    let (_dir, _project, mut file) = open_map(FLAT, "height-alt");
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "height" }));
+    let room = [640.0, 480.0];
+    // A press raises the cell by one step.
+    pointer_run(&mut file, "down", [4, 4], room);
+    pointer_run(&mut file, "up", [4, 4], room);
+    assert_eq!(file.map().height(4, 4), 1, "a press raises the cell by one step");
+    // Alt with the press lowers it again.
+    pointer_alt_run(&mut file, "down", [4, 4], room);
+    pointer_run(&mut file, "up", [4, 4], room);
+    assert_eq!(file.map().height(4, 4), 0, "Alt lowers the cell by one step");
+}
+
+#[test]
+fn a_height_drag_levels_the_cells_to_the_first() {
+    let (_dir, _project, mut file) = open_map(FLAT, "height-level");
+    run_json(&mut file, &json!({ "do": "own" }));
+    run_json(&mut file, &json!({ "do": "tool", "tool": "height" }));
+    let room = [640.0, 480.0];
+    // Drag along row 4 from [2, 4] to [6, 4]. The press raises [2, 4] to one step, and the drag makes the whole row
+    // as high as that first cell, so the rest are no longer flat.
+    pointer_run(&mut file, "down", [2, 4], room);
+    pointer_run(&mut file, "move", [6, 4], room);
+    pointer_run(&mut file, "up", [6, 4], room);
+    for c in 2..=6 {
+        assert_eq!(file.map().height(c, 4), 1, "the dragged row is as high as its first cell at [{c},4]");
+    }
+    // A cell outside the drag is left flat.
+    assert_eq!(file.map().height(8, 4), 0, "the cell outside the drag is left alone");
+}
+
+#[test]
+fn the_pick_tool_takes_the_tile_and_the_layer() {
+    let (_dir, _project, mut file) = open_map(FLAT, "pick");
+    run_json(&mut file, &json!({ "do": "own" }));
+    // Put water on the ground layer at [3, 3].
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: vec![[3, 3]], tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "tool", "tool": "pick" }));
+    let room = [640.0, 480.0];
+    pointer_run(&mut file, "down", [3, 3], room);
+    pointer_run(&mut file, "up", [3, 3], room);
+    let state = run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    assert_eq!(state["tile"], json!("water"), "the pick tool takes the tile under the pointer");
+    assert_eq!(state["layer"], json!("ground"), "the pick tool takes the layer too");
+}
+
+#[test]
+fn alt_with_the_pencil_takes_the_tile_and_the_layer() {
+    let (_dir, _project, mut file) = open_map(FLAT, "pick-pencil");
+    run_json(&mut file, &json!({ "do": "own" }));
+    file.run(Command::Change(strobe_map::Change::Paint { layer: "ground".into(), cells: vec![[3, 3]], tile: Some("water".into()) })).unwrap();
+    run_json(&mut file, &json!({ "do": "tool", "tool": "pencil" }));
+    run_json(&mut file, &json!({ "do": "hold", "tile": "grass" }));
+    let room = [640.0, 480.0];
+    // Alt with the pencil picks instead of painting, so the cell keeps its water and the tile in hand becomes water.
+    pointer_alt_run(&mut file, "down", [3, 3], room);
+    pointer_run(&mut file, "up", [3, 3], room);
+    let state = run_json(&mut file, &json!({ "do": "own" }));
+    assert_eq!(state["tile"], json!("water"), "Alt with the pencil takes the tile under the pointer");
+    assert_eq!(state["layer"], json!("ground"), "Alt with the pencil takes the layer too");
+    assert_eq!(file.map().get(0, 3, 3).as_deref(), Some("water"), "Alt with the pencil does not paint");
+}
+
 #[test]
 fn a_stroke_is_one_undo_step() {
     let (_dir, _project, mut file) = open_map(FLAT, "stroke");

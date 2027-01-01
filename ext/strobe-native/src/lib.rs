@@ -238,8 +238,9 @@ impl Studio {
     /// Forgets how a map was looked at.
     pub fn map_close(path: String) { map::close(&path); }
 
-    /// Opens the editor of a map, and answers with its state: { path, name, size, view, layers, layer, tool, tile,
-    /// canUndo, canRedo, dirty, conflict, revision, zoom, middle, room, grid, overlay, pointer, selection }. layers are
+    /// Opens the editor of a map, and answers with its state: { path, name, size, tiles, view, layers, layer, tool, tile,
+    /// canUndo, canRedo, dirty, conflict, revision, zoom, middle, room, grid, overlay, pointer, selection }. tiles is the
+    /// path of the tile set. layers are
     /// { id, name, hidden, locked, count }, the front one first. pointer is the cell under the pointer, with its height
     /// and tiles, or null. selection is { from, to } or null. The state stays in the engine; no rows of cells are sent.
     pub fn map_edit_open(path: String) -> Result<String, String> { map::edit_state(&project()?, &path).map(|s| s.to_string()) }

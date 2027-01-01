@@ -1,12 +1,13 @@
-// A map in a pane: the map itself, what can be shown over it, and its layers. Nothing here changes the file.
-import { computed, effect, gpuView, pixelRatio, Scroll, signal, Text, untracked, View, type ViewRef, type WheelEvent } from "nsh";
-import { Menu, MenuSeparator } from "nsh/base";
+// A map being edited: the canvas with its tools at the left, the layers and tiles at the bottom, and the properties at
+// the right. How a map is drawn, moved and changed is the engine's; this page sends it commands and reads its state.
+import { cleanup, computed, effect, gpuView, Image, pixelRatio, Scroll, signal, Text, untracked, View, type KeyEvent, type ViewRef, type WheelEvent } from "nsh";
+import { Input, Menu, MenuSeparator } from "nsh/base";
 import { keyOf } from "./commands";
-import { Icon } from "./icons";
-import { askMap, editorOf, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, pointAt, roomFor, under } from "./map.ts";
+import { Icon, type IconName } from "./icons";
+import { askMap, closeEditor, editorOf, editMap, goToMistake, mapCloser, mapFurther, mapOf, mapRevision, openEditor, pictureUrl, pointAt, roomFor, tilesOf, under, type EditorLayer, type MapTool, type TileInfo } from "./map.ts";
 import { setting } from "./settings";
-import { focusMode, nameOf } from "./tabs";
-import { Button, IconButton, Item, POPUP, RING } from "./ui";
+import { focusMode, nameOf, open } from "./tabs";
+import { Button, IconButton, Item, Line, POPUP, RING, Scrub, Section } from "./ui";
 
 const Surface = gpuView<{
   path: string; revision: number; ratio: number;
@@ -16,6 +17,32 @@ const Surface = gpuView<{
   selection: [[number, number], [number, number]] | null;
   }>("strobe/map", { props: ["path", "revision", "ratio", "pointer", "grid", "overlay", "layer", "tool", "tile", "selection"] });
 const ROW = 26;
+/** The tools of the map editor, in the order the plan lists them, with the key each comes with. */
+const MAP_TOOLS: { id: MapTool; label: string; key: string; icon: IconName }[] = [
+  { id: "pencil", label: "Pencil", key: "b", icon: "pencil" },
+  { id: "box", label: "Box", key: "r", icon: "rect" },
+  { id: "line", label: "Line", key: "n", icon: "line" },
+  { id: "fill", label: "Fill", key: "g", icon: "fill" },
+  { id: "eraser", label: "Eraser", key: "e", icon: "eraser" },
+  { id: "pick", label: "Pick", key: "i", icon: "pick" },
+  { id: "select", label: "Select", key: "m", icon: "select" },
+  { id: "height", label: "Height", key: "u", icon: "height" },
+  { id: "pan", label: "Pan", key: "h", icon: "pan" },
+];
+
+// The map's own keys. The scene's keys are off while a map is in front (commands.ts), so these do not clash with them.
+const TOOL_KEYS: Record<string, MapTool> = {
+  b: "pencil",
+  r: "box",
+  n: "line",
+  g: "fill",
+  e: "eraser",
+  i: "pick",
+  m: "select",
+  u: "height",
+  h: "pan",
+};
+const MAP_KEYS = [...Object.keys(TOOL_KEYS), "z", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 /** What is wrong, over the text or over the last map that could be read. */
 export function MapMistake(props: { path: string }) {
@@ -111,21 +138,49 @@ function Canvas(props: { path: string }) {
   const wheel = (e: WheelEvent) => e.delta.y && zoom(e.deltaMode === "lines" ? 1.2 ** -Math.sign(e.delta.y) : Math.exp(-e.delta.y / 200), e.position);
   const asking = computed(() => !!mapOf(props.path)?.from);
   let dragging = false;
+  /** The editor is drawing: the left button is down on the canvas with a drawing tool. */
+  let drawing = false;
+  /** Sends the pointer to the editor, with the room the view is shown in, so picking and drawing agree. */
+  const pointer = (phase: "down" | "move" | "up", x: number, y: number, e?: { modifiers?: { shift?: boolean; alt?: boolean } }) => {
+    editMap(props.path, { do: "pointer", phase, x, y, w: size.width, h: size.height, shift: !!e?.modifiers?.shift, alt: !!e?.modifiers?.alt });
+  };
+  /** The map's keys: the tools, zoom in, and picking a layer with a number. */
+  const key = (e: KeyEvent) => {
+    if (e.key === " ") return space.set(true);
+    // A held Ctrl or the platform key belongs to the window: mod+1 is its own size, not a layer.
+    if (e.modifiers.control || e.modifiers.platform) return;
+    const tool = TOOL_KEYS[e.key];
+    if (tool) return editMap(props.path, { do: "tool", tool });
+    if (e.key === "z") return mapCloser(props.path);
+    if (/^[1-9]$/.test(e.key)) {
+      const layer = editorOf(props.path)?.layers[Number(e.key) - 1];
+      if (layer) editMap(props.path, { do: "set_layer", layer: layer.id });
+    }
+  };
   setTimeout(() => area?.focus());
   return (
     <View
       ref={(r: ViewRef) => (area = r)}
       testID="map"
       focusable
-      captureKeys={["space"]}
+      captureKeys={["space", ...MAP_KEYS]}
       accessibilityLabel={nameOf(props.path)}
       class="flex-1 min-h-0 overflow-hidden"
       style={{ cursor: space() ? "grab" : asking() ? "crosshair" : "default", backgroundColor: setting<string>("stage.around") }}
-      onKeyDown={(e) => e.key === " " && space.set(true)}
+      onKeyDown={key}
       onKeyUp={(e) => e.key === " " && space.set(false)}
       onBlur={() => space.set(false)}
-      // A press asks for the way from a cell. It counts from the moment the button goes down, below.
-      onPress={() => {}}
+      // A press on the canvas, as a click or a tap: while asking for the way from a cell it names that cell.
+      onPress={(e) => {
+        if (untracked(asking)) askMap(props.path, { do: "press", x: e.position.x, y: e.position.y });
+      }}
+      onPressDown={(e) => {
+        area?.focus();
+        if (untracked(space) || untracked(asking)) return;
+        drawing = true;
+        last = { x: e.position.x, y: e.position.y };
+        pointer("down", e.position.x, e.position.y, e);
+      }}
       onLayout={({ bounds }) => {
         size = bounds.size;
         roomFor(props.path, size.width, size.height, untracked(ratio));
@@ -133,20 +188,42 @@ function Canvas(props: { path: string }) {
       onWheel={wheel}
       onPinch={(e) => zoom(1 + e.delta, e.position)}
       onMouseMove={(e) => {
-        if (e.pressedButton === "middle") move(e.position.x, e.position.y);
-        else if (!dragging) last = null;
-        pointAt({ path: props.path, x: e.position.x, y: e.position.y });
+        const { x, y } = e.position;
+        if (e.pressedButton === "middle") move(x, y);
+        else if (drawing && e.pressedButton === "left") pointer("move", x, y, e);
+        else { if (!dragging) last = null; pointAt({ path: props.path, x, y }); }
+      }}
+      onMouseUp={(e) => {
+        if (drawing && e.button === "left") { pointer("up", e.position.x, e.position.y, e); drawing = false; }
+        else if (dragging && e.pressedButton !== "middle") { /* panning ends on its own */ }
       }}
       onMouseLeave={() => pointAt(null)}
       onTouchStart={(e) => {
         area?.focus();
-        dragging = untracked(space) || e.changedTouches[0]?.pointerType === "touch";
-        last = { x: e.locationX, y: e.locationY };
-        if (!dragging && untracked(asking)) askMap(props.path, { do: "press", x: e.locationX, y: e.locationY });
+        const touch = e.changedTouches[0]?.pointerType === "touch";
+        if (untracked(space) || touch) {
+          dragging = true;
+          last = { x: e.locationX, y: e.locationY };
+        } else if (untracked(asking)) {
+          askMap(props.path, { do: "press", x: e.locationX, y: e.locationY });
+        } else {
+          drawing = true;
+          last = { x: e.locationX, y: e.locationY };
+          pointer("down", e.locationX, e.locationY, e);
+        }
       }}
-      onTouchMove={(e) => dragging && move(e.locationX, e.locationY)}
-      onTouchEnd={() => (dragging = false)}
-      onTouchCancel={() => (dragging = false)}
+      onTouchMove={(e) => {
+        if (dragging) move(e.locationX, e.locationY);
+        else if (drawing) pointer("move", e.locationX, e.locationY, e);
+      }}
+      onTouchEnd={(e) => {
+        if (drawing) { pointer("up", e.locationX, e.locationY, e); drawing = false; }
+        dragging = false;
+      }}
+      onTouchCancel={() => {
+        if (drawing) { pointer("up", last?.x ?? 0, last?.y ?? 0); drawing = false; }
+        dragging = false;
+      }}
     >
       <Surface
         class="flex-1 min-h-0"
@@ -179,40 +256,270 @@ function Zoom(props: { path: string }) {
   );
 }
 
-function Eye(props: { name: string; on: boolean; onPress: () => void }) {
+// ---- the tools at the left ----
+
+function MapTools(props: { path: string }) {
+  const tool = computed(() => editorOf(props.path)?.tool ?? "");
   return (
-    <View class="pl-3 pr-1.5 flex-row items-center hover:bg-muted" style={{ height: ROW }}>
-      <Text class="flex-1 min-w-0 text-sm truncate" classList={{ "text-foreground": props.on, "text-muted-foreground": !props.on }}>{props.name}</Text>
-      <IconButton small icon={props.on ? "eye" : "hidden"} label={`${props.on ? "Hide" : "Show"} ${props.name}`} side="top" onPress={props.onPress} />
+    <View role="toolbar" accessibilityLabel="Map tools" class="w-11 py-2 items-center gap-1 bg-background">
+      {MAP_TOOLS.map((t) => (
+        <IconButton icon={t.icon} label={t.label} keys={t.key} side="right" strong on={tool() === t.id} onPress={() => editMap(props.path, { do: "tool", tool: t.id })} />
+      ))}
     </View>
   );
 }
 
-/** The layers, the front one on top. An eye is only for looking. */
-function Layers(props: { path: string }) {
-  const s = () => mapOf(props.path);
-  const layers = computed(() => s()?.layers ?? [], { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+// ---- the layers, as in the timeline ----
+
+/** One layer of the map being edited: its name, its eye, its lock, and a drag to move it. */
+function LayerRow(props: { path: string; layer: EditorLayer; at: number }) {
+  const naming = signal(false);
+  const name = signal("");
+  const e = () => editorOf(props.path);
+  const rename = () => {
+    if (naming() && name().trim() && name() !== props.layer.name) editMap(props.path, { do: "rename_layer", layer: props.layer.id, name: name() });
+    naming.set(false);
+  };
+  const flags = (patch: Record<string, unknown>) => editMap(props.path, { do: "layer_flags", layer: props.layer.id, ...patch });
   return (
-    <View accessibilityLabel="Layers" class="shrink-0 bg-card border-t border-border">
-      <View class="h-6 px-3 justify-center"><Text class="text-xs font-semibold text-muted-foreground">Layers</Text></View>
+    <View
+      class="pl-3 pr-1 flex-row items-center"
+      classList={{ "bg-accent": e()?.layer === props.layer.id, "hover:bg-muted": e()?.layer !== props.layer.id }}
+      style={{ height: ROW }}
+      role="button"
+      accessibilityLabel={`Layer ${props.layer.name}`}
+      dragValue={{ layer: props.layer.id }}
+      canDrop={(v) => typeof v === "object" && v !== null && "layer" in v}
+      onDrop={({ value }) => {
+        const from = (value as { layer: string }).layer;
+        if (from === props.layer.id) return;
+        const all = e()?.layers ?? [];
+        if (!all.some((l) => l.id === from)) return;
+        // The list is front first; the engine counts from the bottom, so the place is turned around.
+        editMap(props.path, { do: "move_layer", layer: from, to: all.length - 1 - props.at });
+      }}
+      onPress={(ev) => {
+        if (ev.clickCount !== 2) return editMap(props.path, { do: "set_layer", layer: props.layer.id });
+        name.set(props.layer.name);
+        naming.set(true);
+      }}
+    >
+      {naming() ? (
+        <Input autoFocus selectTextOnFocus class="h-6 flex-1 min-w-0 px-1 rounded bg-input text-sm text-foreground" accessibilityLabel="Layer name" value={name()} onChange={({ value }) => name.set(value)} onSubmit={rename} onBlur={rename} />
+      ) : (
+        <Text class="flex-1 min-w-0 text-sm text-foreground truncate">{props.layer.name}</Text>
+      )}
+      <IconButton small icon={props.layer.hidden ? "hidden" : "eye"} label={`${props.layer.hidden ? "Show" : "Hide"} ${props.layer.name}`} side="top" onPress={() => flags({ hidden: !props.layer.hidden })} />
+      <IconButton small icon={props.layer.locked ? "lock" : "unlock"} label={`${props.layer.locked ? "Unlock" : "Lock"} ${props.layer.name}`} side="top" onPress={() => flags({ locked: !props.layer.locked })} />
+    </View>
+  );
+}
+
+/** The layers of the map being edited, the front one on top, as in the timeline's rows. */
+function MapLayers(props: { path: string }) {
+  const layers = computed(() => editorOf(props.path)?.layers ?? [], { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  return (
+    <View accessibilityLabel="Layers" class="w-[220px] shrink-0 bg-card border-t border-r border-border">
+      <View class="h-6 px-3 justify-center flex-row items-center">
+        <Text class="flex-1 text-xs font-semibold text-muted-foreground">Layers</Text>
+        <IconButton small icon="plus" label="New layer" side="top" onPress={() => editMap(props.path, { do: "add_layer", name: "Layer" })} />
+      </View>
       <Scroll class="max-h-[182px]">
-        {layers().map((l) => <Eye name={l.name} on={l.on} onPress={() => askMap(props.path, { do: "layer", id: l.id, on: !l.on })} />)}
-        <Eye name="Objects" on={!!s()?.objects} onPress={() => askMap(props.path, { do: "objects", on: !s()?.objects })} />
-        <Eye name="Heights" on={!!s()?.heights} onPress={() => askMap(props.path, { do: "heights", on: !s()?.heights })} />
+        {layers().map((l, i) => <LayerRow path={props.path} layer={l} at={i} />)}
       </Scroll>
     </View>
   );
 }
 
+// ---- the tiles of the set ----
+
+/** One tile of the set: its picture, its name, and a press that takes it into the hand. */
+function TileCell(props: { path: string; tile: TileInfo }) {
+  const inHand = computed(() => editorOf(props.path)?.tile === props.tile.name);
+  const url = pictureUrl(props.tile);
+  return (
+    <View
+      class="w-[60px] items-center gap-0.5 p-1 rounded-md hover:bg-muted"
+      role="button"
+      accessibilityLabel={`Tile ${props.tile.name}`}
+      accessibilityState={{ selected: inHand() }}
+      classList={{ "bg-accent": inHand() }}
+      onPress={() => editMap(props.path, { do: "hold", tile: props.tile.name })}
+    >
+      {url ? (
+        <Image src={url} fadeDuration={0} style={{ width: 48, height: 48 }} />
+      ) : (
+        <View class="w-12 h-12 items-center justify-center rounded border border-border bg-muted">
+          <Text class="text-sm text-muted-foreground">{props.tile.letter || props.tile.name.slice(0, 1)}</Text>
+        </View>
+      )}
+      <Text class="w-full text-center text-[10px] text-muted-foreground truncate">{props.tile.name}</Text>
+    </View>
+  );
+}
+
+/** Every tile of the set, with a field to search and a menu to open the set. */
+function MapTiles(props: { path: string }) {
+  const tiles = computed(() => { const set = editorOf(props.path)?.tiles; return set ? tilesOf(set) : []; }, { equals: (a, b) => a === b });
+  const search = signal("");
+  const shown = computed(() => {
+    const q = search().trim().toLowerCase();
+    return q ? tiles().filter((t) => t.name.toLowerCase().includes(q) || t.letter.toLowerCase() === q) : tiles();
+  });
+  const set = computed(() => editorOf(props.path)?.tiles ?? "");
+  return (
+    <View accessibilityLabel="Tiles" class="flex-1 min-w-0 bg-card border-t border-border">
+      <View class="h-6 px-3 flex-row items-center gap-2">
+        <Text class="shrink-0 text-xs font-semibold text-muted-foreground">Tiles</Text>
+        <View class="flex-1 min-w-0 max-w-[220px]">
+          <Input class="h-5 px-2 rounded bg-input text-xs text-foreground" accessibilityLabel="Search tiles" placeholder="Search" value={search()} onChange={({ value }) => search.set(value)} />
+        </View>
+        <View class="flex-1" />
+        {set() ? (
+          <Menu
+            popupClass={POPUP}
+            align="end"
+            offset={4}
+            trigger={<IconButton small icon="dots" label="Tile set menu" side="top" onPress={() => {}} />}
+          >
+            <Item label="Open the tile set" onSelect={() => open(set())} />
+          </Menu>
+        ) : null}
+      </View>
+      <Scroll class="max-h-[182px]">
+        <View class="flex-row flex-wrap gap-1 p-1">
+          {shown().map((t) => <TileCell path={props.path} tile={t} />)}
+        </View>
+      </Scroll>
+    </View>
+  );
+}
+
+// ---- the properties ----
+
+/** The nine squares that say where the old map goes in a new one. */
+function ResizeAsk(props: { path: string; cols: number; rows: number; onDone: () => void }) {
+  const w = signal(Math.max(1, props.cols + 4));
+  const h = signal(Math.max(1, props.rows + 4));
+  const spot = signal(4);
+  const dx = (spot() % 3) - 1;
+  const dy = Math.floor(spot() / 3) - 1;
+  const done = () => {
+    editMap(props.path, { do: "resize", size: [w(), h()], at: [-dx, -dy] });
+    props.onDone();
+  };
+  return (
+    <View class="absolute inset-0 items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
+      <View class="w-[320px] p-4 gap-3 rounded-xl border border-border bg-popover shadow-2xl" role="dialog" accessibilityLabel="Resize the map">
+        <Text class="text-sm font-semibold text-foreground">Resize the map</Text>
+        <Line label="Columns"><Scrub label="Columns" value={w()} min={1} max={1024} onCommit={(v) => w.set(Math.round(v))} /></Line>
+        <Line label="Rows"><Scrub label="Rows" value={h()} min={1} max={1024} onCommit={(v) => h.set(Math.round(v))} /></Line>
+        <Text class="text-xs text-muted-foreground">Where the old map goes. What falls outside is lost.</Text>
+        <View class="flex-row flex-wrap gap-1 self-center w-[76px]">
+          {[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => (
+            <View
+              class="w-5 h-5 rounded-sm"
+              role="button"
+              accessibilityLabel={`Old map at row ${r + 1}, column ${c + 1}`}
+              accessibilityState={{ selected: spot() === r * 3 + c }}
+              classList={{ "bg-primary": spot() === r * 3 + c, "bg-muted hover:bg-accent": spot() !== r * 3 + c }}
+              onPress={() => spot.set(r * 3 + c)}
+            />
+          )))}
+        </View>
+        <View class="flex-row justify-end gap-2">
+          <Button label="Cancel" onPress={props.onDone} />
+          <Button label="Resize" main onPress={done} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The properties of the map, with nothing chosen: the map, the view and the tile set. Or of the chosen cell. */
+function MapProperties(props: { path: string }) {
+  const e = () => editorOf(props.path);
+  const cell = computed(() => e()?.pointer ?? null);
+  const resizing = signal(false);
+  const view = computed(() => e()?.view ?? { kind: "square", size: [64, 32] as [number, number], up: 0 });
+  // The engine wants the whole view every time, so a patch is laid over what is there now.
+  const setView = (patch: Record<string, unknown>) => { const v = view(); editMap(props.path, { do: "set_view", kind: v.kind, size: v.size, up: v.up, ...patch }); };
+  const chosen = computed(() => {
+    const c = cell();
+    const set = e()?.tiles;
+    if (!c || !set) return null;
+    return tilesOf(set).find((t) => c.tiles.some((s) => s.tile === t.name)) ?? null;
+  });
+  return (
+    <View accessibilityLabel="Properties" class="w-64 shrink-0 bg-card border-l border-border">
+      <Scroll class="flex-1">
+        {cell() ? (
+          <Section title="Cell" note={`${cell()!.column}, ${cell()!.row}`}>
+            <Line label="Height"><Text class="text-sm text-foreground">{String(cell()!.height)}</Text></Line>
+            {cell()!.tiles.length ? (
+              <Line label="Tiles">
+                <View class="flex-1 min-w-0 gap-0.5">
+                  {cell()!.tiles.map((t) => <Text class="text-sm text-foreground truncate">{`${t.layer}: ${t.tile}`}</Text>)}
+                </View>
+              </Line>
+            ) : null}
+            {chosen() ? chosen()!.columns.map(([k, v]) => <Line label={k}><Text class="flex-1 min-w-0 text-sm text-foreground truncate">{v}</Text></Line>) : null}
+          </Section>
+        ) : (
+          <>
+            <Section title="Map" note={`${e()?.size[0] ?? 0} × ${e()?.size[1] ?? 0}`}>
+              <Line label="Columns"><Text class="text-sm text-foreground">{String(e()?.size[0] ?? 0)}</Text></Line>
+              <Line label="Rows"><Text class="text-sm text-foreground">{String(e()?.size[1] ?? 0)}</Text></Line>
+              <Button label="Resize…" onPress={() => resizing.set(true)} />
+            </Section>
+            <Section title="View" note={view().kind === "iso" ? "Isometric" : "Square"}>
+              <Line label="Kind">
+                <View class="flex-row gap-1">
+                  <Button label="Square" on={view().kind === "square"} onPress={() => setView({ kind: "square" })} />
+                  <Button label="Isometric" on={view().kind === "iso"} onPress={() => setView({ kind: "iso" })} />
+                </View>
+              </Line>
+              <Line label="Tile width"><Scrub label="Tile width" value={view().size[0]} min={1} max={4096} onCommit={(v) => setView({ size: [Math.round(v), view().size[1]] })} /></Line>
+              <Line label="Tile height"><Scrub label="Tile height" value={view().size[1]} min={1} max={4096} onCommit={(v) => setView({ size: [view().size[0], Math.round(v)] })} /></Line>
+              <Line label="Step up"><Scrub label="Step up" value={view().up} min={0} max={1024} onCommit={(v) => setView({ up: v })} /></Line>
+              <View class="flex-row flex-wrap gap-1">
+                {[[64, 32], [128, 64], [32, 16], [32, 32]].map(([w, h]) => (
+                  <Button label={`${w} × ${h}`} on={view().size[0] === w && view().size[1] === h} onPress={() => setView({ size: [w, h] })} />
+                ))}
+              </View>
+            </Section>
+            <Section title="Tile set" note={e()?.tiles ?? ""}>
+              <Text class="text-sm text-foreground">{e()?.tiles || "None"}</Text>
+            </Section>
+          </>
+        )}
+      </Scroll>
+      {resizing() ? <ResizeAsk path={props.path} cols={e()?.size[0] ?? 0} rows={e()?.size[1] ?? 0} onDone={() => resizing.set(false)} /> : null}
+    </View>
+  );
+}
+
 export function MapPage(props: { path: string }) {
+  // The editor is opened once, when the page is built, and read again while it is open.
+  untracked(() => openEditor(props.path));
+  cleanup(() => closeEditor(props.path));
   return (
     <View class="flex-1 min-h-0">
-      <View class="flex-1 min-h-0">
-        <Canvas path={props.path} />
-        <Legend path={props.path} />
-        <Zoom path={props.path} />
+      <View class="flex-1 min-h-0 flex-row">
+        <MapTools path={props.path} />
+        <View class="flex-1 min-h-0">
+          <Canvas path={props.path} />
+          <Legend path={props.path} />
+          <Zoom path={props.path} />
+        </View>
+        {focusMode() ? null : <MapProperties path={props.path} />}
       </View>
-      {focusMode() ? null : <Layers path={props.path} />}
+      {focusMode() ? null : (
+        <View class="h-[208px] shrink-0 flex-row">
+          <MapLayers path={props.path} />
+          <MapTiles path={props.path} />
+        </View>
+      )}
     </View>
   );
 }

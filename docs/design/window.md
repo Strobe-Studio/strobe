@@ -40,7 +40,7 @@ What Strobe only remembers lies in the state folder as YAML, not in the project 
 | doc | .md | the Markdown page |
 | scene | scenes/*.scene.yaml | tools, stage, timeline |
 | clip | library/*.clip.yaml | tools, stage, timeline |
-| map | levels/*.map.yaml | the map as it is drawn, see "Maps", or its text |
+| map | levels/*.map.yaml | the map editor — tools, layers, tiles and properties, see "Maps" — or its text |
 | text, code | .txt .srt .json .ts .js .toml | code editor |
 | table, tiles | .csv .tsv, levels/*.tiles.csv | rows and columns to look at, or its text to change it, until 380 |
 | image | .png .jpg .webp .gif .svg | the picture on a middle grey, see "Pictures" |
@@ -107,12 +107,17 @@ A picture opens as large as fits. A small one grows in whole steps (200 %, 300 %
 
 ## Maps
 
-A map opens as a map, all of it in view, drawn as a scene draws it. **Map** and **Text** at the upper right change between the map and its file. Nothing on this page changes the file yet: that comes with 930. The page is `src/map.tsx`, and what it shows is worked out in `look.rs` of `strobe-core`.
+A map opens as a map, all of it in view, drawn as a scene draws it. **Map** and **Text** at the upper right change between the map and its file. The page is `src/map.tsx`; the editor's state and commands are in `maps.rs` of `strobe-core`, and what it shows is worked out in `look.rs`.
 
-- **Moving about:** drag with the middle button, or with Space held. The wheel or a pinch goes closer and further at the pointer. `0` shows all of it, `1` its own size. Tiles made of pixels keep whole sizes when all of it is shown.
+The editor has the map's tools at the left, its layers and tiles below, and its properties at the right. Drawing, height and the layers change the file; **Save** writes it. The keys below are the map's own; the scene's keys are off while a map is in front.
+
+- **Moving about:** drag with the middle button, or with Space held. The wheel or a pinch goes closer and further at the pointer. `0` shows all of it, Ctrl+1 its own size. Tiles made of pixels keep whole sizes when all of it is shown.
+- **Tools**, at the left: `B` pencil, `R` box (Alt for the outline only), `N` line, `G` fill (Alt for all of this tile), `E` eraser, `I` pick (takes the tile and the layer; Alt with the pencil too), `M` select, `U` height (a press raises, Alt lowers, a drag makes level with the first cell), `H` pan. `Z` goes closer.
+- **Layers**, `1` to `9` pick a layer. Double-press a name to rename it; drag a row to reorder it. The eye and the lock are saved with the file, as in the timeline. Layers that the file hides are hidden at first.
+- **Tiles**, below: press a tile to take it, or search by name. Its dots menu opens the tile set.
+- **Properties**, at the right: with nothing selected, the map's columns and rows and a Resize, the view (Square or Isometric, the tile's width and height, Step up, and presets) and which tile set file. With a cell selected, its tiles by layer, its height, and the tile's columns from the table.
 - **Show**, over the map, lists the columns of the tile set that are not about pictures, in their order. Nothing is built in by name. One is shown at a time. Yes and no: *no* is red. Numbers: from clear to yellow, with the number on the cell when tiles are at least 28 points wide. Words: a color each, with a list at the upper left; more than eight share the last one.
 - **From here**, in the same list: a press on a cell shows green where one can walk from there, and says how many cells. Another press asks again, Escape ends it.
-- **Layers**, below, the front one on top, each with an eye, then Objects and Heights. An eye is only for looking and is not saved. Layers that the file hides are hidden at first. Heights are shown like a column, so in its place.
 - **What has no picture** is shown all the same: a tile as a flat cell in a color made from its name, with its first letters, and as a box when it is high. A place stands there as `levels/kinds.yaml` says for its kind, see-through and with its name, or as a flag. A scene and a game show none of this.
 - **The file changes outside:** it is shown within a second, and the view, the eyes and what is shown stay.
 - **A map with a mistake** opens as its text, with the mistake and its line above it. When a map that is open gets one, the last good one stays below that line.
@@ -190,7 +195,9 @@ No function keys. `Ctrl` is `Cmd` on a Mac.
 | Ctrl+Shift+M | a note on what is selected |
 | C, held | drag on the stage to draw the area of a note |
 | Ctrl+Plus, Ctrl+Minus | closer to a picture or a map, and further |
-| 0 or Ctrl+0, 1 or Ctrl+1 | fit the picture or the map, its actual size |
+| 0 or Ctrl+0, Ctrl+1 | fit the picture or the map, its actual size |
+| Over a map: B R N G E I M U H, Z | its tools — pencil, box, line, fill, eraser, pick, select, height, pan — and closer |
+| Over a map: 1 to 9 | pick a layer |
 | Ctrl+Enter | play, and stop |
 | Space | play and stop the timeline on the stage; over a map, hold it to drag the map |
 | K, Shift+K | keyframe, empty keyframe |

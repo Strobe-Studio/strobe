@@ -2,7 +2,7 @@
 import { cleanup, computed, effect, type KeyBindingOptions, keymap, signal } from "nsh";
 import { exporting } from "./export";
 import { below, gameKeys, showBelow } from "./game";
-import { askMap, endFrom, mapCloser, mapFurther, mapInFront } from "./map.ts";
+import { askMap, endFrom, mapCloser, mapFurther, mapInFront, saveEditors } from "./map.ts";
 import { box, canNote, closeBox, noteHere } from "./notes.ts";
 import { copyForAi, openAgent, pointed } from "./point";
 import { actual, closer, fit, further, noPicture } from "./picture";
@@ -35,7 +35,7 @@ export const COMMANDS: Command[] = [
   { id: "new-scene", outside: "tool:add", label: "New scene", menu: "File", run: () => naming.set("scene") },
   { id: "open-project", outside: "tool:window", label: "Open project", menu: "File", keys: "mod+o", line: true, run: () => void pickProject(false) },
   { id: "new-project", outside: "tool:new", label: "New project", menu: "File", run: () => void pickProject(true) },
-  { id: "save", outside: "edit:save", label: "Save now", menu: "File", keys: "mod+s", line: true, run: saveAll },
+  { id: "save", outside: "edit:save", label: "Save now", menu: "File", keys: "mod+s", line: true, run: () => { saveAll(); saveEditors(); } },
   { id: "open-agent", outside: "window", label: "Open my agent", menu: "File", line: true, off: () => !project(), run: openAgent },
   { id: "export-mp4", outside: "tool:export", label: "Export a video", menu: "File", keys: "mod+shift+e", line: true, off: () => !playable(), run: () => exporting.set("mp4") },
   { id: "export-png", outside: "tool:export", label: "Export this frame as a picture", menu: "File", off: () => !playable(), run: () => exporting.set("png") },
@@ -58,7 +58,7 @@ export const COMMANDS: Command[] = [
   { id: "closer", outside: "window", label: "Closer", menu: "View", keys: "mod+plus", repeat: true, line: true, off: noView, run: inView(mapCloser, closer) },
   { id: "further", outside: "window", label: "Further", menu: "View", keys: "mod+minus", repeat: true, off: noView, run: inView(mapFurther, further) },
   { id: "fit", outside: "window", label: () => (mapInFront() ? "Show the whole map" : "Fit the picture"), name: "Fit the picture", menu: "View", keys: "mod+0", also: "0", off: noView, run: inView((path) => askMap(path, { do: "whole" }), fit) },
-  { id: "actual", outside: "window", label: "Actual size", menu: "View", keys: "mod+1", also: "1", off: noView, run: inView((path) => askMap(path, { do: "own" }), actual) },
+  { id: "actual", outside: "window", label: "Actual size", menu: "View", keys: "mod+1", off: noView, run: inView((path) => askMap(path, { do: "own" }), actual) },
   { id: "next", outside: "window", label: "Next tab", menu: "View", keys: "ctrl+tab", line: true, off: () => panes().every((p) => p.tabs.length < 2), run: () => step(1) },
   { id: "previous", outside: "window", label: "Previous tab", menu: "View", keys: "ctrl+shift+tab", off: () => panes().every((p) => p.tabs.length < 2), run: () => step(-1) },
   { id: "game", outside: "window", label: () => (inFront() === PLAY ? "Stop" : "Play"), name: "Play", menu: "View", keys: "mod+enter", line: true, off: () => !gameScene() && inFront() !== PLAY, run: toggleGame },
@@ -83,7 +83,8 @@ export const COMMANDS: Command[] = [
   { id: "note", outside: "tool:notes", label: "Note", menu: "Insert", keys: "mod+shift+m", line: true, off: () => !canNote(), run: noteHere },
 
   { id: "keys", outside: "tool:settings", label: "Keyboard shortcuts", menu: "Help", run: () => keysOn.set(true) },
-  ...TOOLS.map((t): Command => ({ id: t.id, outside: "edit:tool", label: `${t.label} tool`, menu: "Tools", keys: t.key, off: noScene, run: () => run({ do: "tool", tool: t.id }) })),
+  // The scene's tools are off while a map is in front, so the map's own tools take their keys (R and N above all).
+  ...TOOLS.map((t): Command => ({ id: t.id, outside: "edit:tool", label: `${t.label} tool`, menu: "Tools", keys: t.key, off: () => noScene() || !!mapInFront(), run: () => run({ do: "tool", tool: t.id }) })),
 ];
 
 const SAVE_LAYOUT: Command = { id: "save-layout", outside: "tool:settings", label: "Save this layout", menu: "View", off: () => !project(), run: () => naming.set("layout") };

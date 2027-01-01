@@ -2,7 +2,7 @@
 // read is the engine's: crates/strobe-core/src/look.rs.
 import { batch, computed, signal } from "nsh";
 import { Studio } from "strobe-native";
-import { attempt, project, saveText, textOf } from "./studio";
+import { attempt, cellsOf, infoOf, project, saveText, textOf } from "./studio";
 import { goal, inFront, kindOf, panes } from "./tabs";
 
 export type MapLayer = { id: string; name: string; on: boolean };
@@ -69,6 +69,8 @@ export const goToMistake = (path: string) => goal.set({ path, line: mapOf(path)?
 export function roomFor(path: string, w: number, h: number, ratio: number) {
   rooms[path] = { w, h };
   askMap(path, { do: "room", w, h, ratio });
+  // The editor of this map, if it is open, draws in the same room, so picking and drawing agree with the view.
+  if (editorOf(path)) editMap(path, { do: "room", w, h, ratio });
 }
 
 /** Shows what others changed in the maps that are open, and forgets those that are closed. */
@@ -110,12 +112,14 @@ export function endFrom(): boolean {
 // What 930's state sends and the page draws with: the tool, the tile in hand, the layer drawn on, the selection, the
 // cell under the pointer and what may be done next. It stays in the engine; only this little crosses, never rows.
 
+/** A tool of the map editor, as the engine names it. See Tool in maps.rs of strobe-core. */
+export type MapTool = "pencil" | "box" | "line" | "fill" | "eraser" | "pick" | "select" | "height" | "stamp" | "object" | "pan";
 /** One layer of the map being edited, the front one first. */
 export type EditorLayer = { id: string; name: string; hidden: boolean; locked: boolean; count: number };
 /** The cell under the pointer while editing: where it is, how high, the tiles standing in it, the objects over it. */
 export type EditorCell = { column: number; row: number; height: number; tiles: { layer: string; tile: string }[]; objects: string[] };
 export type EditorState = {
-  path: string; name: string; size: [number, number]; view: { kind: string; size: [number, number]; up: number };
+  path: string; name: string; size: [number, number]; tiles: string; view: { kind: string; size: [number, number]; up: number };
   /** The front one first. */ layers: EditorLayer[]; layer: string | null;
   tool: string; tile: string | null;
   selection: { from: [number, number]; to: [number, number] } | null;
@@ -157,3 +161,61 @@ export const closeEditor = (path: string) => {
   attempt(() => Studio.mapEditClose(path));
   editorStates.update((all) => Object.fromEntries(Object.entries(all).filter(([p]) => p !== path)));
 };
+
+/** Saves the map in front, if there is one. A map that changed outside is left to its prompt (933). */
+export function saveEditors() {
+  const path = mapInFront();
+  if (path) editMap(path, { do: "save" });
+}
+
+// ---- the tiles of a tile set ----
+// The window reads the same CSV the engine reads, so a tile's picture, letter and columns are the ones the map is drawn
+// with. A set is read once; a set that changes on disk is read again when its map is opened again.
+
+/** One tile of a tile set, as its table row says. */
+export type TileInfo = {
+  name: string; /** The letter it is drawn with when it has no picture. */ letter: string;
+  /** The picture or clip it shows, as the table says, and its full path when it is a picture. */ show: string; picture: string | null;
+  /** How many cells it covers, columns by rows. */ covers: [number, number]; /** How many steps tall it is. */ high: number;
+  /** Every column of its row that has a value, in the table's order. */ columns: [string, string][];
+};
+const tileTables = new Map<string, TileInfo[]>();
+/** The tiles of a tile set, read from its CSV. Empty when the set cannot be read or has no tiles. */
+export function tilesOf(tileset: string): TileInfo[] {
+  const held = tileTables.get(tileset);
+  if (held) return held;
+  const told = attempt(() => JSON.parse(Studio.read(tileset)) as { text: string; stamp: string } | null);
+  const cells = told ? attempt(() => cellsOf(told.text)) ?? [] : [];
+  const out: TileInfo[] = [];
+  if (cells.length > 1) {
+    const head = cells[0].map((h) => h.trim());
+    const at = (name: string) => head.indexOf(name);
+    const [iName, iLetter, iShow, iCovers, iHigh] = [at("tile"), at("letter"), at("show"), at("covers"), at("high")];
+    for (const row of cells.slice(1)) {
+      const name = (row[iName] ?? "").trim();
+      if (!name) continue;
+      const wide = (iCovers >= 0 ? row[iCovers] ?? "" : "").trim();
+      const [a, b] = wide.split(/[xX×]/);
+      const covers: [number, number] = a && b ? [Number(a) || 1, Number(b) || 1] : [1, 1];
+      const show = (iShow >= 0 ? row[iShow] ?? "" : "").trim();
+      out.push({
+        name,
+        letter: (iLetter >= 0 ? row[iLetter] ?? "" : "").trim(),
+        show,
+        picture: pictureOf(show),
+        covers,
+        high: Number((iHigh >= 0 ? row[iHigh] ?? "" : "").trim()) || 0,
+        columns: head.map((h, i) => [h, (row[i] ?? "").trim()] as [string, string]).filter(([, v]) => v !== ""),
+      });
+    }
+  }
+  tileTables.set(tileset, out);
+  return out;
+}
+/** The full path of a tile's picture, or null when it shows a clip or nothing Strobe can draw as a picture. */
+function pictureOf(show: string): string | null {
+  if (!show || !/\.(svg|png|jpg|jpeg|gif|webp|bmp)$/i.test(show)) return null;
+  return infoOf(show)?.full ?? null;
+}
+/** The picture of a tile as a file:// URL, for an image. */
+export const pictureUrl = (tile: TileInfo) => (tile.picture ? `file://${tile.picture.split("/").map(encodeURIComponent).join("/")}` : null);

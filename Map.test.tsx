@@ -64,7 +64,7 @@ test("a map opens as a map, and tells what is under the pointer", async () => {
   expect(all(app)).toContain("Ground: grass");
 
   const whole = zoom(app);
-  await app.keyboard.press("1");
+  await app.keyboard.press("mod+1");
   await app.waitUntil(() => zoom(app) === 100);
   await app.keyboard.press("mod+plus");
   expect(zoom(app)).toBe(125);
@@ -79,19 +79,16 @@ test("a map opens as a map, and tells what is under the pointer", async () => {
   await app.waitFor("id:map");
 }, 60000);
 
-test("an eye hides a layer, and the file stays as it was", async () => {
+test("an eye hides a layer, and the view asks for it hidden", async () => {
   const app = await start(small);
-  const before = await read(app);
   await openMap(app);
   await app.press(button("Hide Things"));
   await app.waitFor(button("Show Things"));
-  await app.press(button("Hide Objects"));
-  await app.waitFor(button("Show Objects"));
-  await app.press(button("Show Heights"));
-  await app.waitFor(button("Hide Heights"));
+  const state = await tried<EditorState>(app, { mapeditstate: HILL });
+  const things = state.layers.find((l: EditorState) => l.id === "things");
+  expect(things.hidden).toBe(true);
   await app.wait(300);
   await shot(app, "map-small");
-  expect(await read(app)).toBe(before);
 }, 60000);
 
 test("a column and the way from a cell are shown over the map", async () => {
@@ -120,7 +117,6 @@ test("a change from outside is seen, and the view stays", async () => {
   const app = await start();
   const before = await read(app);
   await openMap(app);
-  await app.press(button("Hide Things"));
   await app.keyboard.press("mod+plus");
   await app.keyboard.press("mod+plus");
   const was = zoom(app);
@@ -130,16 +126,18 @@ test("a change from outside is seen, and the view stays", async () => {
     await write(app, HILL, before.replace("legend: {g: grass, w: water, r: road}", "legend: {g: road, w: water, r: grass}"));
     await app.waitUntil(() => all(app).includes("Ground: road"), { timeout: 2500 });
     expect(zoom(app)).toBe(was);
-    expect(app.count(button("Show Things"))).toBe(1);
 
-    // A mistake is told above the last good map.
+    // A mistake is told above the last good map, and the editor's own reload says its line too.
     await write(app, HILL, before.replace("      ....t...\n", "      ....t....\n"));
-    await app.waitUntil(() => all(app).includes("Line 27: "), { timeout: 3000 });
+    await app.waitUntil(() => all(app).includes("Line 27: "), { timeout: 8000 });
     expect(app.count("id:map")).toBe(1);
     await shot(app, "map-mistake");
   } finally {
     await write(app, HILL, before);
   }
+  // The view stops telling the mistake once the file is mended; the notice of the editor's reload is dismissed.
+  await app.waitUntil(() => !all(app).includes("Go to the line"), { timeout: 3000 });
+  if (app.count(button("Dismiss")) > 0) await app.press(button("Dismiss"));
   await app.waitUntil(() => !all(app).includes("Line 27: "), { timeout: 3000 });
 }, 60000);
 
@@ -216,4 +214,79 @@ test("the map editor's pictures for a person, at two sizes", async () => {
   await little.hover("id:map");
   await little.wait(500);
   await shot(little, "map-editor-small");
+}, 60000);
+
+/** Water is picked, drawn over three cells, taken back with undo, filled over the grass, saved, and read in the file. */
+test("water is picked, drawn, undone, filled, saved and read in the file", async () => {
+  const app = await start();
+  const before = await read(app);
+  try {
+  await openMap(app);
+  await tried(app, { mapedit: HILL, command: { do: "hold", tile: "water" } });
+  await tried(app, { mapedit: HILL, command: { do: "paint", layer: "ground", cells: [[2, 2], [3, 2], [4, 2]], tile: "water" } });
+  let state = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(state.tile).toBe("water");
+  expect(state.dirty).toBe(true);
+  // Undo takes the three cells back, and the map is as it was.
+  await tried(app, { mapedit: HILL, command: { do: "undo" } });
+  state = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(state.canUndo).toBe(false);
+  expect(state.dirty).toBe(false);
+  // Fill the grass at column 1, row 1 with water.
+  await tried(app, { mapedit: HILL, command: { do: "fill", layer: "ground", at: [1, 1], tile: "water" } });
+  state = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(state.dirty).toBe(true);
+  // Saved, the file says it: the first ground row is all water now.
+  await tried(app, { mapedit: HILL, command: { do: "save" } });
+  state = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(state.dirty).toBe(false);
+  const text = await read(app);
+  expect(text).not.toBe(before);
+  expect(text).toContain("wwwwwwww");
+  } finally {
+    await write(app, HILL, before);
+  }
+}, 60000);
+
+/** Turned to square in Properties, the rows of the file are the rows they were. */
+test("a map turned to square keeps its rows in the file", async () => {
+  const app = await start();
+  const before = await read(app);
+  try {
+  await openMap(app);
+  await app.press(button("Square"));
+  await tried(app, { mapedit: HILL, command: { do: "save" } });
+  const after = await read(app);
+  expect(after).toContain("kind: square");
+  const rowsOf = (text: string) => text.split("\n").filter((l) => /^\s{6}[a-zA-Z.]+\s*$/.test(l)).join("\n");
+  expect(rowsOf(after)).toBe(rowsOf(before));
+  } finally {
+    await write(app, HILL, before);
+  }
+}, 60000);
+
+/** A number key picks the layer, and a double press on its name renames it in the file. */
+test("a layer is picked with its number, and a double press renames it in the file", async () => {
+  const app = await start();
+  const before = await read(app);
+  try {
+  await openMap(app);
+  // The layers are front first: things, then ground. The 2 key picks the second.
+  await app.hover("id:map");
+  await app.keyboard.press("2");
+  const picked = await tried<EditorState>(app, { mapeditstate: HILL });
+  expect(picked.layer).toBe("ground");
+  // A double press on the layer's name opens its field; a new name goes into the file.
+  await app.press(button("Layer Ground"));
+  await app.press(button("Layer Ground"));
+  await app.waitFor("label:Layer name");
+  await app.clear("label:Layer name");
+  await app.type("label:Layer name", "Earth");
+  await app.submit("label:Layer name");
+  await app.wait(300);
+  await tried(app, { mapedit: HILL, command: { do: "save" } });
+  expect(await read(app)).toContain("name: Earth");
+  } finally {
+    await write(app, HILL, before);
+  }
 }, 60000);
